@@ -1,5 +1,5 @@
 {
-  "shellMin": 2,
+  "shellMin": 3,
   "units": [
     {
       "id": "vault",
@@ -7,17 +7,17 @@
       "actions": [
         {
           "name": "開脚跳び",
-          "page": "motions/vault/index.html",
+          "page": "pages/vault.html",
           "tech": "kaikyaku"
         },
         {
           "name": "かかえ込み跳び",
-          "page": "motions/vault/index.html",
+          "page": "pages/vault.html",
           "tech": "kakaekomi"
         },
         {
           "name": "台上前転",
-          "page": "motions/vault/index.html",
+          "page": "pages/vault.html",
           "tech": "daijou"
         }
       ]
@@ -28,17 +28,17 @@
       "actions": [
         {
           "name": "体育座り",
-          "page": "motions/roll/index.html",
+          "page": "pages/roll.html",
           "tech": "sit"
         },
         {
           "name": "前転",
-          "page": "motions/roll/index.html",
+          "page": "pages/roll.html",
           "tech": "zenten"
         },
         {
           "name": "側方倒立回転",
-          "page": "motions/cartwheel/index.html"
+          "page": "pages/cartwheel.html"
         }
       ]
     },
@@ -48,7 +48,7 @@
       "actions": [
         {
           "name": "チェストパス",
-          "page": "motions/chestpass/index.html"
+          "page": "pages/chestpass.html"
         }
       ]
     },
@@ -58,32 +58,32 @@
       "actions": [
         {
           "name": "前回し",
-          "page": "motions/jumprope/index.html",
+          "page": "pages/jumprope.html",
           "tech": "mae"
         },
         {
           "name": "駆け足跳び",
-          "page": "motions/jumprope/index.html",
+          "page": "pages/jumprope.html",
           "tech": "kake"
         },
         {
           "name": "キック跳び",
-          "page": "motions/jumprope/index.html",
+          "page": "pages/jumprope.html",
           "tech": "kick"
         },
         {
           "name": "交差跳び",
-          "page": "motions/jumprope/index.html",
+          "page": "pages/jumprope.html",
           "tech": "kousa"
         },
         {
           "name": "あや跳び",
-          "page": "motions/jumprope/index.html",
+          "page": "pages/jumprope.html",
           "tech": "aya"
         },
         {
           "name": "二重跳び",
-          "page": "motions/jumprope/index.html",
+          "page": "pages/jumprope.html",
           "tech": "niju"
         }
       ]

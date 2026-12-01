@@ -1,5 +1,5 @@
 // 接点駆動法の検証（docs/methodology/contact-driven-motion.md §5）
-// 使い方: node tools/verify/check.js motions/cartwheel/index.html [three.min.jsのパス]
+// 使い方: node tools/verify/check.js app/pages/cartwheel.html [three.min.jsのパス]
 // ページは window.__motion = {DUR, setPose(t), J, headMesh, armLen, legLen, contacts:[{name,joint,root,reach,at(t)->{w,x,y,z}|null}], support(t)->['L','R']} を公開する。
 // cdnjs に届かない環境では three.js r128 を `npm pack three@0.128.0` で取得し、build/three.min.js のパスを第2引数に渡す。
 const {chromium}=require('playwright'); const fs=require('fs'); const path=require('path');

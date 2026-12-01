@@ -1,9 +1,13 @@
-"""配るページを組み立てる。motions/<名前>/src.html の `//@include <パス>` の行を、そのファイルの中身に置き換えて index.html を書く。
+"""配るページを組み立てる。`//@include <パス>` の行を、そのファイルの中身に置き換える。
+- アプリの動きのページ：app/src/<名前>.html → app/pages/<名前>.html
+- 試作：prototypes/<名前>/src.html → prototypes/<名前>/index.html
 使い方: python3 tools/build.py   （リポジトリの一番上で）
-index.html は生成物。直す時は src.html と lib/ を直してから、これを実行する。"""
+組み立てたファイルは生成物。直す時は元（src）と lib/ を直してから、これを実行する。"""
 import pathlib, re
 root = pathlib.Path(__file__).resolve().parent.parent
-for src in sorted(list(root.glob('motions/*/src.html'))+list(root.glob('prototypes/*/src.html'))):
+jobs = [(s, root / 'app' / 'pages' / s.name) for s in sorted(root.glob('app/src/*.html'))]
+jobs += [(s, s.with_name('index.html')) for s in sorted(root.glob('prototypes/*/src.html'))]
+for src, dst in jobs:
     out = []
     for line in src.read_text(encoding='utf-8').split('\n'):
         m = re.match(r'\s*//@include\s+(\S+)', line)
@@ -14,6 +18,6 @@ for src in sorted(list(root.glob('motions/*/src.html'))+list(root.glob('prototyp
             out.append(f'// ---- {m.group(1)} ここまで')
         else:
             out.append(line)
-    dst = src.with_name('index.html')
-    dst.write_text('<!-- 生成物：src.html と lib/ から tools/build.py で組み立て。直接直さない -->\n' + '\n'.join(out), encoding='utf-8')
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    dst.write_text('<!-- 生成物：元のファイルと lib/ から tools/build.py で組み立て。直接直さない -->\n' + '\n'.join(out), encoding='utf-8')
     print('組み立て:', dst.relative_to(root))

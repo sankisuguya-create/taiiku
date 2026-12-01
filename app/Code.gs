@@ -1,5 +1,5 @@
 // 体育 うごきの教材：GAS の器。画面（index.html）を返し、単元・動きの表示／非表示の設定を持つ。
-// 動きのページと一覧（units.json）は、端末が jsDelivr から読む。貼り方は gas/README.md。
+// 動きのページと一覧（units.json）は、端末が jsDelivr から読む。貼り方は app/README.md。
 // このファイルと index.html は、器の版（index.html の SHELL_VER）が上がった時だけ、2つとも同じコミットから貼り直す。
 
 var TEACHER_DOMAIN = 'edu.nishi.or.jp'; // 教師のアドレスの @ より後ろ。児童（kyoiku.edu.nishi.or.jp）は含まない
