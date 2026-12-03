@@ -30,7 +30,7 @@ docs/methodology/           作り方の正本
 docs/mannequin.md           人形の仕様
 lib/mannequin.js            人形の組み立て（見た目の切り替え・関節）
 prototypes/                 過去の試作（参照用。改修しない）。prototypes/joints/ は関節の確認ページ（src.html から組み立て）
-tools/verify/               検証の道具（接点・加速度・可動域・干渉・腕の伸び）
+tools/verify/               検証の道具（接点・加速度・可動域・干渉・腕の伸び）。coach.js は利用者の指摘を検査にしたもの
 ```
 
 - **手本動画そのものは置かない**（著作権。動画から読んだ時刻・形だけを `notes.md` に書く）。
@@ -47,3 +47,8 @@ tools/verify/               検証の道具（接点・加速度・可動域・�
 
 `tools/verify/check.js <ページ>`（Playwright）。ページは `window.__motion` を公開する（各ページの末尾）。
 この作業環境では cdnjs に届かないため、three.js r128 を `npm pack three@0.128.0` で取得して差し替える（スクリプト内の説明）。
+
+## 利用者の指摘は検査に残す
+- 動きを直してと言われ、その指摘が数値で測れる時（「ひざを伸ばす」「床につけない」「右腕が上」など）は、直した後に `tools/verify/coach.js` の `CHECKS` に1行足す（由来に日付と言葉）。
+- 動きを直したら、毎回 `node tools/verify/coach.js <three.min.jsのパス>` を通してから渡す。崩れた項目があれば、前の指摘が後戻りしている。
+- 測れない指摘（「不自然」「キビキビしすぎ」）は足さない。数値に言い換えられる時だけ足す。
