@@ -8,6 +8,10 @@
 - 単元・動き：学習BASE の目録（`catalog/pages.json`）に、動き1つ＝1ページで書く（`unit` が単元、`params` が `{page, tech}`）。
 - 表示／非表示：学習BASE の先生の画面の「公開」で、ページ（動き）ごとに切り替える。目録の `defaultOn` が初めの状態。
 
+## 場面と表示の段階（lib/scene.js）
+URL（学習BASE が渡す）か、ページの # の後ろで指定する。`tech` 技／`phase` 局面（0から）／`speed` vslow・slow・normal／`view` 見る向きのボタンの名前／`loop=1` その局面をくり返す／`ui` kid（児童用：再生・速さ・局面だけ、ほかは「くわしく」に畳む）・kiosk（置き端末：操作を隠し、局面を大きくくり返す）。
+学習BASE の目録の `scenes`（場面の候補）を、先生が「いまの学習」で選ぶ。例：`#tech=daijou&phase=3&speed=vslow&loop=1&ui=kid`
+
 ## 学校に届くまで（自動反映）
 1. taiiku の main にマージする。
 2. 1時間以内に、学習BASE に「教科の版を上げる」PR が自動でできる（検査が通った時だけ）。
