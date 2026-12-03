@@ -10,12 +10,13 @@ jobs += [(s, s.with_name('index.html')) for s in sorted(root.glob('prototypes/*/
 for src, dst in jobs:
     out = []
     for line in src.read_text(encoding='utf-8').split('\n'):
-        m = re.match(r'\s*//@include\s+(\S+)', line)
+        m = re.match(r'\s*(?://@include\s+(\S+)|/\*@include\s+(\S+?)\s*\*/)', line)
         if m:
-            inc = (root / m.group(1)).read_text(encoding='utf-8').rstrip('\n')
-            out.append(f'// ---- {m.group(1)} ここから（tools/build.py が埋め込み。直す時は元のファイルを）')
+            name = m.group(1) or m.group(2)
+            inc = (root / name).read_text(encoding='utf-8').rstrip('\n')
+            out.append(f'/* ---- {name} ここから（tools/build.py が埋め込み。直す時は元のファイルを） */')
             out.append(inc)
-            out.append(f'// ---- {m.group(1)} ここまで')
+            out.append(f'/* ---- {name} ここまで */')
         else:
             out.append(line)
     dst.parent.mkdir(parents=True, exist_ok=True)

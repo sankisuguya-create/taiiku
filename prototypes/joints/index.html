@@ -54,7 +54,7 @@ const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio
 const scene=new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,0.75));
 const sun=new THREE.DirectionalLight(0xffffff,0.6); sun.position.set(2,4,3); scene.add(sun);
 const cam=new THREE.PerspectiveCamera(30,1.6,0.1,50);
-// ---- lib/mannequin.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
+/* ---- lib/mannequin.js ここから（tools/build.py が埋め込み。直す時は元のファイルを） */
 // 模擬人形の組み立て（共通部品）。docs/mannequin.md が仕様。
 // 見た目は2種類を切り替える：'doll'（ドール型＝ボディくん型のなめらかな人体）／'wire'（針金型＝網目と断面の輪。透けて奥が見える）
 // 関節：pelvis spine spine2 chest neck head / clR shR elR wrR（左も同じ）/ hpR knR anR（左も同じ）
@@ -362,7 +362,7 @@ function buildGym(THREE, opts){
     [-1,1].forEach(sx=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.55,8),m);a.position.set(tx+sx*0.2,1.1,tz-0.15);a.rotation.x=-1.2;g.add(a);});}
   return g;
 }
-// ---- lib/mannequin.js ここまで
+/* ---- lib/mannequin.js ここまで */
 const GYM=buildGym(THREE,{center:[0,0]}); scene.add(GYM);
 const MQ=buildMannequin(THREE,css); scene.add(MQ.root); const J_=MQ.J_;
 const floor=new THREE.Mesh(new THREE.CircleGeometry(1.2,40),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:0.06})); floor.rotation.x=-Math.PI/2; scene.add(floor); floor.visible=false; // 体育館の床を使う

@@ -1,0 +1,38 @@
+/* 共通の見た目（全ページ。各ページの <style> の最後で埋め込み、ページごとの指定を上書きする）
+   決まり：リポジトリ - の principles/site-design-philosophy.md（原則1・3）、skills/ui-layout（児童56px・段は3つまで・幅は格子で揃える）、
+   skills/color-coding（色トークン。選択中は淡い塗り＋枠＋太字、主操作は強い塗りで画面に1つ） */
+:root{
+  --bg:#F7F6F2; --fg:#1A1A1A; --muted:#616870; --panel:#FFFFFF; --line:#D5D9DE;
+  --accent:#0F5EA8; --accent-fg:#FFFFFF; --sel:#D7E8F8; --stage:#E4EBEF;
+  --font:"BIZ UDPGothic","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","IPAexGothic","IPAGothic",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141B20; --fg:#E6EDF2; --muted:#9AABB6; --panel:#1D262D; --line:#3A4752; --accent:#6FA8E0; --accent-fg:#0B1620; --sel:#1E3A5A; --stage:#22303A; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141B20; --fg:#E6EDF2; --muted:#9AABB6; --panel:#1D262D; --line:#3A4752; --accent:#6FA8E0; --accent-fg:#0B1620; --sel:#1E3A5A; --stage:#22303A; color-scheme:dark}
+body{font-size:16px;line-height:1.6}
+.wrap{gap:16px} /* 左右の余白は中央寄せの auto（ui-layout の S の注意は理由ありで残す） */
+h1{font-size:1.25rem}
+.phase{border-radius:12px;padding:12px 16px}
+.phase h2{font-size:1.2rem}
+.phase p{font-size:1.05rem}
+/* 並び：幅は内容でなく格子で揃える（同じ段は同じ寸法） */
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.row .label{grid-column:1/-1;font-size:.85rem;color:var(--muted);margin:0}
+button{height:56px;min-height:56px;padding:0 8px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;
+  font:inherit;font-weight:700;font-size:1rem;border-radius:12px;border:2px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button[aria-pressed="true"]{background:var(--sel);border-color:var(--accent);color:var(--fg);box-shadow:inset 0 0 0 1px var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* 主操作（再生）：画面に1つの強い塗り。標準の段の1.25倍以上の大きさ */
+.bar{gap:16px}
+#play{height:72px;min-height:72px;min-width:176px;font-size:1.15rem;background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.bar input[type=range]{height:56px;margin:0;accent-color:var(--accent)}
+/* まれに使う操作（見る向き・大きさ・見た目・本人の目線・表示）は「くわしく」に畳む */
+details.more{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:0 16px}
+details.more>summary{min-height:56px;display:flex;align-items:center;font-weight:700;cursor:pointer;list-style:none;color:var(--fg)}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"▼";margin-left:8px;font-size:.8rem;color:var(--muted)}
+details.more[open]>summary::after{content:"▲"}
+details.more[open]{padding-bottom:16px}
+details.more>.row{margin-top:12px}
+.note{font-size:.8rem;color:var(--muted);line-height:1.6;margin:12px 0 0}

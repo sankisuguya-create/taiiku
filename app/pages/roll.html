@@ -1,7 +1,6 @@
 <!-- 生成物：元のファイルと lib/ から tools/build.py で組み立て。直接直さない -->
 <title>体育座りと前転</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <style>
 /* 配置：上に舞台、その下に「いまの局面とこつ」、再生バー、局面ボタン、視点ボタン */
 :root{
@@ -34,6 +33,46 @@ button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);
 button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 #play{min-width:96px}
 .note{font-size:.78rem;color:var(--muted);margin:0;line-height:1.6}
+/* ---- lib/ui.css ここから（tools/build.py が埋め込み。直す時は元のファイルを） */
+/* 共通の見た目（全ページ。各ページの <style> の最後で埋め込み、ページごとの指定を上書きする）
+   決まり：リポジトリ - の principles/site-design-philosophy.md（原則1・3）、skills/ui-layout（児童56px・段は3つまで・幅は格子で揃える）、
+   skills/color-coding（色トークン。選択中は淡い塗り＋枠＋太字、主操作は強い塗りで画面に1つ） */
+:root{
+  --bg:#F7F6F2; --fg:#1A1A1A; --muted:#616870; --panel:#FFFFFF; --line:#D5D9DE;
+  --accent:#0F5EA8; --accent-fg:#FFFFFF; --sel:#D7E8F8; --stage:#E4EBEF;
+  --font:"BIZ UDPGothic","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","IPAexGothic","IPAGothic",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141B20; --fg:#E6EDF2; --muted:#9AABB6; --panel:#1D262D; --line:#3A4752; --accent:#6FA8E0; --accent-fg:#0B1620; --sel:#1E3A5A; --stage:#22303A; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141B20; --fg:#E6EDF2; --muted:#9AABB6; --panel:#1D262D; --line:#3A4752; --accent:#6FA8E0; --accent-fg:#0B1620; --sel:#1E3A5A; --stage:#22303A; color-scheme:dark}
+body{font-size:16px;line-height:1.6}
+.wrap{gap:16px} /* 左右の余白は中央寄せの auto（ui-layout の S の注意は理由ありで残す） */
+h1{font-size:1.25rem}
+.phase{border-radius:12px;padding:12px 16px}
+.phase h2{font-size:1.2rem}
+.phase p{font-size:1.05rem}
+/* 並び：幅は内容でなく格子で揃える（同じ段は同じ寸法） */
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:8px}
+.row .label{grid-column:1/-1;font-size:.85rem;color:var(--muted);margin:0}
+button{height:56px;min-height:56px;padding:0 8px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.25;
+  font:inherit;font-weight:700;font-size:1rem;border-radius:12px;border:2px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button[aria-pressed="true"]{background:var(--sel);border-color:var(--accent);color:var(--fg);box-shadow:inset 0 0 0 1px var(--accent)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+/* 主操作（再生）：画面に1つの強い塗り。標準の段の1.25倍以上の大きさ */
+.bar{gap:16px}
+#play{height:72px;min-height:72px;min-width:176px;font-size:1.15rem;background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.bar input[type=range]{height:56px;margin:0;accent-color:var(--accent)}
+/* まれに使う操作（見る向き・大きさ・見た目・本人の目線・表示）は「くわしく」に畳む */
+details.more{background:var(--panel);border:2px solid var(--line);border-radius:12px;padding:0 16px}
+details.more>summary{min-height:56px;display:flex;align-items:center;font-weight:700;cursor:pointer;list-style:none;color:var(--fg)}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"▼";margin-left:8px;font-size:.8rem;color:var(--muted)}
+details.more[open]>summary::after{content:"▲"}
+details.more[open]{padding-bottom:16px}
+details.more>.row{margin-top:12px}
+.note{font-size:.8rem;color:var(--muted);line-height:1.6;margin:12px 0 0}
+/* ---- lib/ui.css ここまで */
 </style>
 <div class="wrap">
   <h1>体育座りと前転</h1>
@@ -62,7 +101,7 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,0.75));
 const sun=new THREE.DirectionalLight(0xffffff,0.6); sun.position.set(2,4,3); scene.add(sun);
 const cam=new THREE.PerspectiveCamera(30,1.6,0.1,50);
 const M=c=>new THREE.MeshLambertMaterial({color:c});
-// ---- lib/mannequin.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
+/* ---- lib/mannequin.js ここから（tools/build.py が埋め込み。直す時は元のファイルを） */
 // 模擬人形の組み立て（共通部品）。docs/mannequin.md が仕様。
 // 見た目は2種類を切り替える：'doll'（ドール型＝ボディくん型のなめらかな人体）／'wire'（針金型＝網目と断面の輪。透けて奥が見える）
 // 関節：pelvis spine spine2 chest neck head / clR shR elR wrR（左も同じ）/ hpR knR anR（左も同じ）
@@ -370,7 +409,7 @@ function buildGym(THREE, opts){
     [-1,1].forEach(sx=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.55,8),m);a.position.set(tx+sx*0.2,1.1,tz-0.15);a.rotation.x=-1.2;g.add(a);});}
   return g;
 }
-// ---- lib/mannequin.js ここまで
+/* ---- lib/mannequin.js ここまで */
 const GYM=buildGym(THREE,{center:[0.4,0],yaw:Math.PI/2}); scene.add(GYM); // 進む方向を「前」に
 const MQ=buildMannequin(THREE,css); const fig=MQ; scene.add(fig.root);
 const J_=fig.J_, body=fig.body, handC=MQ.handC, palmC=MQ.palmC, fingers=MQ.fingers;
@@ -839,7 +878,27 @@ resize(); setT(0); requestAnimationFrame(frame);
 
 </script>
 <script>
-// ---- lib/scene.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
+/* ---- lib/ui.js ここから（tools/build.py が埋め込み。直す時は元のファイルを） */
+// 共通の並べ替え（全ページ）。まれに使う操作の並び（見る向き・大きさ・見た目・本人の目線・表示）と注記を「くわしく」に畳む。
+// 開いたかどうかは端末に覚える（覚えられなくても動く）。lang は外側の文書に無いことがあるので JS でも宣言する（原則3）。
+(function () {
+  try { document.documentElement.lang = 'ja'; } catch (e) { }
+  var wrap = document.querySelector('.wrap'); if (!wrap) return;
+  var ids = ['views', 'zooms', 'skins', 'fpv', 'shows'], rows = ids.map(function (id) { return document.getElementById(id); }).filter(Boolean);
+  var note = wrap.querySelector('.note'); if (!rows.length) return;
+  var d = document.createElement('details'); d.className = 'more'; d.id = 'more';
+  var s = document.createElement('summary'); s.textContent = 'くわしく（見る向き・大きさ・見た目）'; d.appendChild(s);
+  rows.forEach(function (r) { d.appendChild(r); }); if (note) d.appendChild(note);
+  wrap.appendChild(d);
+  try { if (localStorage.getItem('taiiku.more') === '1') d.open = true; } catch (e) { }
+  d.addEventListener('toggle', function () { try { localStorage.setItem('taiiku.more', d.open ? '1' : '0'); } catch (e) { } });
+  var play = document.getElementById('play'); if (play) play.setAttribute('data-tier', 'main');
+  var techs = document.getElementById('techs'), stage = document.querySelector('.stage'); // 順路：技を選ぶ → 見る → 再生 → 速さ・局面（全ページ同じ順）
+  if (techs && stage && techs.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_PRECEDING) stage.parentNode.insertBefore(techs, stage);
+  var fpOff = document.getElementById('fp-off'); if (fpOff && fpOff.getAttribute('aria-pressed') !== 'true') fpOff.click(); // 本人の目線の小窓は最初は閉じる（「くわしく」で選ぶ）
+})();
+/* ---- lib/ui.js ここまで */
+/* ---- lib/scene.js ここから（tools/build.py が埋め込み。直す時は元のファイルを） */
 // 場面と表示の段階（全ページ共通）。ページのボタンの作り（#techs の tech-…、#phases の ph0…、#speeds、#views、#play、#seek）を使う。
 // 指定は window.__SCENE（学習BASE のサーバー gas/Taiiku.js が渡す）か、URL の # の後ろ（プレビュー用。例 #ui=kid&tech=daijou&phase=2&speed=slow&view=横から&loop=1）。
 //   tech  技（ボタン tech-<tech> を押し、技の切り替えは隠す）
@@ -858,8 +917,8 @@ resize(); setT(0); requestAnimationFrame(frame);
   var css = document.createElement('style'); document.head.appendChild(css);
   var rules = [];
   if (S.tech) rules.push('#techs{display:none}');
-  if (S.ui === 'kid' || S.ui === 'kiosk') rules.push('#zooms,#skins,#fpv,#shows,#views,.note{display:none}');
-  if (S.ui === 'kiosk') rules.push('.bar,#speeds,#phases,h1{display:none}', '.stage{max-height:78vh;aspect-ratio:auto;height:78vh}', '.phase{font-size:1.5rem;min-height:0}', '.phase h2{font-size:1.8rem}', '.phase p{font-size:1.35rem}');
+  if (S.ui === 'kid') rules.push('#more .note{display:none}'); // 児童用：まれな操作は「くわしく」の中のまま（lib/ui.js）。注記は出さない
+  if (S.ui === 'kiosk') rules.push('.bar,#speeds,#phases,#more,h1{display:none}', '.stage{max-height:78vh;aspect-ratio:auto;height:78vh}', '.phase{font-size:1.5rem;min-height:0}', '.phase h2{font-size:1.8rem}', '.phase p{font-size:1.35rem}');
   css.textContent = rules.join('\n');
 
   function when(test, fn, n) { n = n || 0; if (test()) return fn(); if (n > 150) return; setTimeout(function () { when(test, fn, n + 1); }, 100); }
@@ -872,16 +931,7 @@ resize(); setT(0); requestAnimationFrame(frame);
     return null;
   }
   function viewBtn() { return S.view ? [].slice.call(($('views') || document).querySelectorAll('button')).filter(function (b) { return b.textContent.trim() === String(S.view); })[0] : null; }
-  function kidDetails() { // 児童用：畳んだ操作を「くわしく」から出せるように
-    if (S.ui !== 'kid') return;
-    var wrap = document.querySelector('.wrap'), rows = ['views', 'zooms', 'skins', 'fpv', 'shows'].map($).filter(Boolean); if (!wrap || !rows.length) return;
-    var d = document.createElement('details'); d.style.cssText = 'background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px';
-    var sm = document.createElement('summary'); sm.textContent = 'くわしく（見る向き・大きさ・見た目）'; sm.style.cssText = 'min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer'; d.appendChild(sm);
-    rows.forEach(function (r) { d.appendChild(r); }); wrap.insertBefore(d, wrap.querySelector('.note'));
-    css.textContent = css.textContent.replace('#zooms,#skins,#fpv,#shows,#views,.note{display:none}', '.note{display:none}');
-  }
   function start() {
-    kidDetails();
     if ((S.ui === 'kid' || S.ui === 'kiosk') && $('fp-off')) $('fp-off').click(); // 本人の目線の小窓は閉じる（見る所を1つに）
     var sb = speedBtn(); if (sb) sb.click();
     var vb = viewBtn(); if (vb) vb.click();
@@ -905,5 +955,5 @@ resize(); setT(0); requestAnimationFrame(frame);
   }
   if (document.readyState === 'complete') setTimeout(go, 50); else window.addEventListener('load', function () { setTimeout(go, 50); });
 })();
-// ---- lib/scene.js ここまで
+/* ---- lib/scene.js ここまで */
 </script>
