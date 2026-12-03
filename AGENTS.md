@@ -9,7 +9,7 @@
 
 | スケール | 例 | 表現 | 置き場 |
 |---|---|---|---|
-| 個人の体勢・運動 | 側転、チェストパス、走り方 | 関節が見える人形（3D、2D影絵） | `motions/` |
+| 個人の体勢・運動 | 側転、チェストパス、走り方 | 関節が見える人形（3D、2D影絵） | `app/`（学習BASE の体育のページ） |
 | ボール運動・少人数の位置関係 | パスの回し方、守り方 | 3Dの角柱など簡単な形 | （未作成）`plays/` |
 | 学年規模の動き | 入場、隊形移動 | 点の集まり | （未作成。`flow-line-guide` との関係を先に決める） |
 
@@ -17,24 +17,25 @@
 
 1. `docs/methodology/contact-driven-motion.md` — **動作を作る・直す時は必ず読む**（接点駆動法）
 2. `docs/mannequin.md` — 人形の仕様（寸法・色・関節）
-3. `motions/<名前>/notes.md` — その動作の手本の読み取り記録
+3. `app/src/<名前>.notes.md` — その動作の手本の読み取り記録
 
 ## 置き場
 
 ```
-motions/<名前>/src.html     再生ページの元（直すのはこれ）
-motions/<名前>/index.html   配るページ（tools/build.py が lib/ を埋め込んで作る生成物。直接直さない）
-motions/<名前>/notes.md     手本の出典・読み取った時刻表・こつ・推定した部分・未確認
+gas/Taiiku.js               学習BASE（learning-base）が取りこむサーバー。ページを返す（手順は app/README.md）
+app/src/<名前>.html         動きのページの元（直すのはこれ）
+app/pages/<名前>.html       動きのページ（tools/build.py が lib/ を埋め込んで作る生成物。直接直さない）
+app/src/<名前>.notes.md     手本の出典・読み取った時刻表・こつ・推定した部分・未確認
 docs/methodology/           作り方の正本
 docs/mannequin.md           人形の仕様
 lib/mannequin.js            人形の組み立て（見た目の切り替え・関節）
 prototypes/                 過去の試作（参照用。改修しない）。prototypes/joints/ は関節の確認ページ（src.html から組み立て）
-tools/verify/               検証の道具（接点・加速度・可動域・干渉・腕の伸び）
+tools/verify/               検証の道具（接点・加速度・可動域・干渉・腕の伸び）。coach.js は利用者の指摘を検査にしたもの
 ```
 
 - **手本動画そのものは置かない**（著作権。動画から読んだ時刻・形だけを `notes.md` に書く）。
 - 個人情報・児童の映像は置かない。
-- 再生ページは1ファイル（three.js r128 を cdnjs から読む以外は外部に依存しない）。学校へは jsDelivr でコミット番号を固定して配る（`-/principles/jsdelivr-delivery.md`）。
+- 動きのページは1ファイル（three.js r128 を jsDelivr から読む以外は外部に依存しない）。学習BASE が apps.lock.json のコミットで取りこんで配る（taiiku の main にマージすると版を上げる PR が自動でできる）。
 
 ## 共通部分
 
@@ -46,3 +47,8 @@ tools/verify/               検証の道具（接点・加速度・可動域・�
 
 `tools/verify/check.js <ページ>`（Playwright）。ページは `window.__motion` を公開する（各ページの末尾）。
 この作業環境では cdnjs に届かないため、three.js r128 を `npm pack three@0.128.0` で取得して差し替える（スクリプト内の説明）。
+
+## 利用者の指摘は検査に残す
+- 動きを直してと言われ、その指摘が数値で測れる時（「ひざを伸ばす」「床につけない」「右腕が上」など）は、直した後に `tools/verify/coach.js` の `CHECKS` に1行足す（由来に日付と言葉）。
+- 動きを直したら、毎回 `node tools/verify/coach.js <three.min.jsのパス>` を通してから渡す。崩れた項目があれば、前の指摘が後戻りしている。
+- 測れない指摘（「不自然」「キビキビしすぎ」）は足さない。数値に言い換えられる時だけ足す。
