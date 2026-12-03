@@ -46,3 +46,8 @@ details.more>.row{margin-top:12px}
 }
 @media (max-aspect-ratio: 4/3){ .stage{max-height:38vh} .wrap{gap:12px} }
 .hint{font-size:.85rem;color:var(--muted);margin:12px 0 0;line-height:1.6}
+/* 局面の説明：畳める。畳んでも局面の名前は残す（半分・実際の速さ・はやくでは自動で畳む。lib/ui.js） */
+.phase{position:relative;padding-right:120px}
+.phase-toggle{position:absolute;top:8px;right:8px;width:104px;height:56px;font-size:.9rem}
+.phase.folded p{display:none}
+.phase.folded{min-height:0}

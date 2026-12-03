@@ -82,6 +82,11 @@ details.more>.row{margin-top:12px}
 }
 @media (max-aspect-ratio: 4/3){ .stage{max-height:38vh} .wrap{gap:12px} }
 .hint{font-size:.85rem;color:var(--muted);margin:12px 0 0;line-height:1.6}
+/* 局面の説明：畳める。畳んでも局面の名前は残す（半分・実際の速さ・はやくでは自動で畳む。lib/ui.js） */
+.phase{position:relative;padding-right:120px}
+.phase-toggle{position:absolute;top:8px;right:8px;width:104px;height:56px;font-size:.9rem}
+.phase.folded p{display:none}
+.phase.folded{min-height:0}
 /* ---- lib/ui.css ここまで */
 </style>
 <div class="wrap">
@@ -943,6 +948,17 @@ resize(); setT(0); requestAnimationFrame(frame);
   var techs = document.getElementById('techs'), stage = document.querySelector('.stage'); // 順路：技を選ぶ → 見る → 再生 → 速さ・局面（全ページ同じ順）
   if (techs && stage && techs.compareDocumentPosition(stage) & Node.DOCUMENT_POSITION_PRECEDING) stage.parentNode.insertBefore(techs, stage);
   var fpOff = document.getElementById('fp-off'); if (fpOff && fpOff.getAttribute('aria-pressed') !== 'true') fpOff.click(); // 本人の目線の小窓は最初は閉じる（「くわしく」で選ぶ）
+  // 局面の説明を畳む。速さが半分・実際の速さ・はやくなら自動で畳み、ゆっくりなら開く（読む時間がないため）。手で開け閉めしたら、次に速さを変えるまで保つ
+  var ph = document.querySelector('.phase'), sp = document.getElementById('speeds');
+  if (ph) {
+    var tg = document.createElement('button'); tg.className = 'phase-toggle'; tg.type = 'button'; ph.appendChild(tg);
+    var setFold = function (on) { ph.classList.toggle('folded', on); tg.textContent = on ? '説明 ▼' : '説明 ▲'; tg.setAttribute('aria-expanded', String(!on)); tg.setAttribute('aria-label', on ? '説明をひらく' : '説明をたたむ'); };
+    setFold(false);
+    tg.onclick = function () { setFold(!ph.classList.contains('folded')); };
+    var fast = function () { var b = sp && sp.querySelector('[aria-pressed="true"]'); return !!b && /半分|実際|はやく/.test(b.textContent); };
+    var last = null, sync = function () { var b = sp && sp.querySelector('[aria-pressed="true"]'), k = b ? b.textContent : ''; if (k !== last) { last = k; setFold(fast()); } }; // 速さが変わるたびに決め直す（手で開け閉めした状態は、次に速さを変えるまで）
+    if (sp) { new MutationObserver(sync).observe(sp, { subtree: true, attributes: true, attributeFilter: ['aria-pressed'] }); sync(); }
+  }
 })();
 /* ---- lib/ui.js ここまで */
 /* ---- lib/scene.js ここから（tools/build.py が埋め込み。直す時は元のファイルを） */
