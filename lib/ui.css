@@ -36,3 +36,13 @@ details.more[open]>summary::after{content:"▲"}
 details.more[open]{padding-bottom:16px}
 details.more>.row{margin-top:12px}
 .note{font-size:.8rem;color:var(--muted);line-height:1.6;margin:12px 0 0}
+/* 見比べやすい配置：児童が自分の動画のウィンドウと並べて見る（Chromebook は画面の端へ寄せると半分の大きさになる）
+   横長（全画面・上下に分けた時など）：左に人形、右に操作。人形は画面の高さいっぱい。縦長（左右に分けた時）：縦に積み、人形の高さを抑える */
+@media (min-aspect-ratio: 4/3) and (min-width: 880px){
+  .wrap{display:grid;grid-template-columns:minmax(0,3fr) minmax(320px,2fr);column-gap:24px;align-items:start;max-width:1600px}
+  .wrap>*{grid-column:2}
+  .wrap>.stage{grid-column:1;grid-row:1/span 40;position:sticky;top:12px;height:calc(100vh - 24px);max-height:none;aspect-ratio:auto}
+  .row{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}
+}
+@media (max-aspect-ratio: 4/3){ .stage{max-height:38vh} .wrap{gap:12px} }
+.hint{font-size:.85rem;color:var(--muted);margin:12px 0 0;line-height:1.6}
