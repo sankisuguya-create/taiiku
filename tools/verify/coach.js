@@ -36,6 +36,7 @@ window.__coach=function(page,tech){
     }
     if(page==='vault'&&tech==='daijou'){ mx('台上前転：腰の前後',wp('pelvis').x); }
   }
+  if(page==='jumprope'){ let pv=null, mxd=0; for(let t=0;t<dur;t+=1/240){ M.setPose(t); const v=J.toR.rotation.x*D; if(pv!==null) mxd=Math.max(mxd,Math.abs(v-pv)); pv=v; } out['つま先の関節の1/240秒の変化']=mxd; }
   if(elR.length&&tech!=='kousa'&&tech!=='aya'){ out['ひじの曲げ（最小）']=Math.min(...elR); out['ひじの曲げの幅']=Math.max(...elR)-Math.min(...elR); }
   if(out['頭の左右（右へ）']!==undefined){ out['頭の左右の揺れ']=out['頭の左右（右へ）']-out['頭の左右（左へ）']; delete out['頭の左右（右へ）']; delete out['頭の左右（左へ）']; }
   if(out['胴の前傾']!==undefined){ out['胴の前後の動き']=out['胴の前傾']-out['胴の反り']; delete out['胴の前傾']; delete out['胴の反り']; }
@@ -59,6 +60,7 @@ const CHECKS = [
   ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, 'ひじの曲げの幅', 'max', 25, '同上']),
   ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, 'ひじと胴の中心の左右', 'max', 0.24, '「わきはせばめる」「もっとわきを閉じて」（2026-11-23）']),
   ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, '付け根が外を向く', 'min', 0.0, '「付け根はやや外側を向く（縄が体にあたらないように）」（2026-11-23）']),
+  ...ROPE.map(t => ['jumprope', t, 'つま先の関節の1/240秒の変化', 'max', 8, '「ジャンプのつま先の様子がカクついて見える」（2026-12-04。直す前は踏み切り・着地で30〜36°）']),
   ['jumprope', 'kousa', '交差：右手首が左より上', 'min', 0.05, '「右腕が上のパターンで」（2026-11-23）'],
   ['jumprope', 'kousa', '交差：前腕どうし', 'min', 0.0, '交差した腕どうしが重ならない'],
   ['jumprope', 'kake', '頭の左右の揺れ', 'min', 0.03, '「重心移動による頭部のわずかな左右ゆれ」（2026-11-23）'],

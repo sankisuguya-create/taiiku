@@ -126,7 +126,7 @@ function setTechParams(k){
 const ph=t=>((t%P)+P)%P;
 const phS=t=>((t%STEP)+STEP)%STEP; // 1歩の中の時刻（駆け足跳びは1周期に2歩）
 function pelY(t){const u=phS(t); if(u<TC) return YL-DIP*Math.sin(Math.PI*u/TC); const s=u-TC; return YL+VUP*s-G*s*s/2;}
-function heelAng(t){const u=phS(t); if(u<TC) return TECH.hMin+(TECH.hLift-TECH.hMin)*(1-Math.sin(Math.PI*u/TC)); return TECH.hLift+10*bell((u-TC)/TF);} // 空中はつま先を少し伸ばす
+function heelAng(t){const u=phS(t); if(u<TC) return TECH.hMin+(TECH.hLift-TECH.hMin)*Math.pow(Math.cos(Math.PI*u/TC),2); return TECH.hLift+10*bell((u-TC)/TF);} // 空中はつま先を少し伸ばす
 function airK(t){const u=phS(t); return u<TC?0:bell((u-TC)/TF);}
 
 // ---- 手首と持ち手（世界の座標で解析的に決める。縄の計算と人形の表示が同じ式を使う）
@@ -286,7 +286,7 @@ function footState(sd,t){ // [足首の位置, かかとの角度(度), 床に�
   if(TECH.steps===4) return kickFoot(sd,t);
   if(TECH.alt){ // 駆け足跳び：左右の足が1歩ずつ交互に床につく。浮いている足はひざを前へ少し上げる
     const tau=(((t-(sd==='L'?0:STEP))%P)+P)%P;
-    if(tau<TC){ const h=TECH.hMin+(TECH.hLift-TECH.hMin)*(1-Math.sin(Math.PI*tau/TC));
+    if(tau<TC){ const h=TECH.hMin+(TECH.hLift-TECH.hMin)*Math.pow(Math.cos(Math.PI*tau/TC),2);
       return [v3(sx*FOOT.x, ankleH+Math.sin(h*D)*BALL, FOOT.z+BALL*(1-Math.cos(h*D))), h, true]; }
     const sw=bell((tau-TC)/(P-TC)), h=TECH.hLift+12*sw, lift=Math.max(0,pelY(t)-YL);
     return [v3(sx*FOOT.x, ankleH+Math.sin(h*D)*BALL+lift+TECH.knee*sw, FOOT.z+BALL*(1-Math.cos(h*D))+0.05*sw), h, false]; }
@@ -309,7 +309,7 @@ function kickFoot(sd,t){
     if(nxt==='S') return [...blend(pose(cur),[ground(TECH.hLift,lift),TECH.hLift],smooth((u-pass)/(STEP-pass))),false]; // 空中で入れかえて、この足で着地へ（着地までに終える）
     return [...blend(pose(cur),pose(nxt),smooth((u-pass)/KBL)),false]; }
   if(u<pass && prv!==cur && cur!=='S'){ const tau=u+STEP-pass; if(tau<KBL) return [...blend(pose(prv),pose(cur),smooth(tau/KBL)),false]; } // 前の歩から振っている途中
-  if(cur==='S'){ if(u<TC){const h=TECH.hMin+(TECH.hLift-TECH.hMin)*(1-Math.sin(Math.PI*u/TC)); return [ground(h,0),h,true];} return [...airSup(),false]; }
+  if(cur==='S'){ if(u<TC){const h=TECH.hMin+(TECH.hLift-TECH.hMin)*Math.pow(Math.cos(Math.PI*u/TC),2); return [ground(h,0),h,true];} return [...airSup(),false]; }
   return [...freePos(cur),false];
 }
 function footTgt(sd,t){ return footState(sd,t)[0]; } // 足首の位置：床についている間は母指球を支点にかかとが上下、空中は体と一緒に上がる
@@ -368,7 +368,7 @@ function setPose(t){
     fig.root.updateMatrixWorld(true);
     J_['an'+sd].quaternion.set(0,0,0,1);
     setWorldQuat(J_['an'+sd],new THREE.Quaternion().setFromAxisAngle(v3(1,0,0),hh));
-    MQ.toeFlat(sd,onF?1:0);
+    { const ballY=tgt.y-ankleH-Math.sin(hh)*BALL; MQ.toeFlat(sd,smooth(1-ballY/0.03)); } // つま先は母指球が床から浮くほど、なめらかにまっすぐへ（床についている・いないで切り替えるとカクつく）。かかとの上下も着地・踏み切りで速さが急に変わらない形（cos²）
   });
   // 腕：ひじは脇の近く（後ろ・少し外へ曲がる）、手首は円を描く
   [['R',-1],['L',1]].forEach(([sd,sx])=>{
