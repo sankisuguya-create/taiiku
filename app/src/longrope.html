@@ -25,6 +25,7 @@ h1{font-size:1.25rem;margin:0}
 .hud span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-weight:700;font-size:1rem}
 .badge{position:absolute;right:10px;top:10px;border-radius:8px;padding:4px 12px;font-weight:700;font-size:1.05rem;color:#fff}
 .badge.ok{background:var(--ok)} .badge.ng{background:var(--ng)}
+.hud,.badge{display:none} /* 2026-12-06 利用者の指摘：画面上部の説明は出さない（数える処理は検証用に残す） */
 .flash{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-weight:700;font-size:1.6rem;padding:6px 16px;border-radius:10px;background:var(--panel);border:2px solid var(--line);display:none}
 .phase{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:4.2em}
 .phase h2{margin:0 0 2px;font-size:1.15rem}
@@ -50,11 +51,13 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="bar"><button id="play">▶ 再生</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
   <div class="row" id="techs"><p class="label">場面</p></div>
   <div class="row" id="kinds"><p class="label">くらべる</p></div>
-  <div class="row" id="speeds"><p class="label">速さ</p></div>
+  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p></div>
+  <div class="row" id="speeds"><p class="label">再生の速さ</p></div>
+  <div class="row" id="sounds"><p class="label">音</p></div>
   <div class="row" id="phases"><p class="label">局面へとぶ</p></div>
   <div class="row" id="views"><p class="label">見る向き（指でドラッグしても回せます）</p></div>
   <div class="row" id="zooms"><p class="label">大きさ（2本指でつまんでも変えられます）</p></div>
-  <p class="note">試作。関節の見える人形は回し手2人と、注目する1人（いま入る子）だけ。ほかの子は簡単な形で表す。縄は物理計算ではなく形を決めて描いたもの（回し手の手を結ぶ線のまわりを回る輪。床では平らに滑る）。1回転1.3秒は想定の値で、手本からは測っていない。「止まった時間」は、縄が止まってから回り始めるまでの合計。</p>
+  <p class="note">試作。関節の見える人形は回し手2人と、注目する1人（いま入る子）だけ。ほかの子は簡単な形で表す。縄は物理計算ではなく形を決めて描いたもの（回し手の手を結ぶ線のまわりを回る輪。床では平らに滑る）。回す速さ（1分間に回す回数）は想定の値で、手本からは測っていない。縄が床に当たる音は再生中だけ鳴る。</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -76,14 +79,14 @@ const lerp=(a,b,f)=>a+(b-a)*f;
 
 // ---- 場の寸法（m・秒）
 // 回し手は x=±TX に向かい合う（A：x<0、B：x>0）
-const TX=1.6, HX=1.22, HY=1.0, HR=0.30, RMAX=1.02, PR=1.2, OMEGA=TAU/PR, LEAD=0.5; // 2026-12-06 利用者の指摘：縄と回し手の間隔を短く（縄の長さ約3.2m）
+const TX=1.6, HX=1.22, HY=1.0, HR=0.30, RMAX=1.02, LEAD=0.5; let BPM=50, PR=60/BPM, OMEGA=TAU/PR, AC=null, soundOn=true; // 回す速さ（1分間に回す回数）。ボタンで変えられる // 2026-12-06 利用者の指摘：縄と回し手の間隔を短く（縄の長さ約3.2m）
 // 八の字：全員が回し手A（x<0）の右手側（+Z）の列から入り、Bの横（−Z）へ抜け、Bの外を回ってBの列（+Z）へ。
 // 全員が跳び終えたら、Bの列から全員が入り、Aの横（−Z）へ抜け、Aの外を回ってAの列へ。2本の通り道は真ん中で交差する（八の字）
 const W0={x:-1.58,z:0.62}, QD={x:-0.18,z:0.47}, C0={x:0,z:0}, E0={x:1.58,z:-0.62}; // 列の先頭は回し手のすぐ隣（回す腕にぶつからないぎりぎり）
 const SIDE={A:{W:W0,Q:QD,E:E0,ret:[{x:2.3,z:-1.05},{x:2.85,z:-0.1},{x:2.95,z:1.3}]},
             B:{W:{x:1.58,z:0.62},Q:{x:0.18,z:0.47},E:{x:-1.58,z:-0.62},ret:[{x:-2.3,z:-1.05},{x:-2.85,z:-0.1},{x:-2.95,z:1.3}]}};
 const OTHER={A:'B',B:'A'};
-const DEP=(Math.PI/2+LEAD)/OMEGA; // 出る時刻：回し手の手が前で下へ回る瞬間（縄の底が真ん中を通る DEP 秒前）。縄のすぐ後ろについて入る
+let DEP=(Math.PI/2+LEAD)/OMEGA; // 出る時刻：回し手の手が前で下へ回る瞬間（縄の底が真ん中を通る DEP 秒前）。縄のすぐ後ろについて入る
 const LH=Math.hypot(W0.x,W0.z), V1=1.6; // 通り道の半分の長さ、真ん中での速さ
 const N=8, FOCUS=2; // 跳ぶ子の人数、注目する子（関節の見える人形）
 
@@ -127,7 +130,7 @@ function ropePts(psi,slack,out,wide){ const A=handPos(-1,psi,slack,wide), B=hand
 // 予定：jump＝跳ぶ時刻（縄の底が真ん中を通る時刻）、dep＝待つ位置を出る時刻、caught＝引っかかる時刻
 const SCN={
   timing:{name:'① 入るタイミング',
-    kinds:{ok:{name:'よい：「トン」で入る',bad:false}, early:{name:'よくない：早すぎ',bad:true}, late:{name:'よくない：おそすぎ',bad:true}},
+    kinds:{ok:{name:'よい：腕が下がったら入る',bad:false}, early:{name:'よくない：早すぎ',bad:true}, late:{name:'よくない：おそすぎ',bad:true}},
     phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、回し手Bのすぐ横へ斜めに抜ける。'],['反対側からも跳ぶ','抜けたらBの外を回ってBの列へ。全員がAから跳び終えたら、今度はBの横から全員が入り、Aの横へ抜けてAの列へ。くり返すと動線が八の字になる。']],
             early:[['縄が床に当たる前','縄がまだ上から下りてくるのに、待ちきれずに出てしまう。'],['縄にぶつかる','下りてくる縄が体に当たり、縄が止まる。'],['立て直し','引っかかった子は抜けて列へ。次の子は「トン」を待って入る。']],
             late:[['縄が床に当たる','「トン」が聞こえても、まだ待っている。'],['空回し','入りおくれて、真ん中にだれもいないまま縄が1回まわる（空回し）。'],['次の回で入る','1回分おくれて入る。3分間でこれが続くと回数が大きく減る。']]}},
@@ -142,7 +145,7 @@ SCN.mix={name:'⑦ 苦手な子がまざる',
           none:[['赤：おそい子に合わせない','いつもと同じ速さで回すと、下りてくる縄が赤い子に当たる。'],['青：早い子に合わせない','いつもと同じ速さで回すと、青い子は真ん中で待ってしまい、足に縄が当たる。']]}};
 let scnKey='timing', kindKey='ok', PLAN=null;
 const WEAK={3:'red',5:'blue'}; // 苦手な子（場面「苦手な子がまざる」だけ）：赤＝入るのがおそい、青＝早い
-const WOFF={red:0.6,blue:-0.35}, PRE=0; // 赤：入り始めがおそい（秒）。青：入り始めは同じだが速く走りこみ、真ん中に早く着く（秒）
+const WOFF={red:0.5,blue:-0.29}, PRE=0; // 1回転の時間に対する割合。赤：入り始めがおそい。青：入り始めは同じだが速く走りこみ、真ん中に早く着く
 function buildPlan(){
   const k=kindKey, sc=scnKey, segs=[];
   const out={segs,count:[],empty:[],stops:[],marks:[],caughts:[],legs:[],qrec:{A:[],B:[]}};
@@ -177,7 +180,7 @@ function buildPlan(){
     if(!cand){ addRot(PR); out.empty.push(tPrev); continue; }
     const kid=cand.kid, focus=kid===FOCUS&&focusFirst&&sd==='A'&&(sc==='timing'||sc==='restart'), weak=sc==='mix'?WEAK[kid]:null;
     if(kid===FOCUS) focusDone++;
-    if(weak){ const off=WOFF[weak], dep=tPrev-DEP+(weak==='red'?off:0); cand.leave=dep;
+    if(weak){ const off=WOFF[weak]*PR, dep=tPrev-DEP+(weak==='red'?off:0); cand.leave=dep;
       if(k==='adapt'){ const tb=tPrev+PR+off; out.marks.push(dep,dep+(weak==='red'?0.7:0.45)); addRot(PR+off,weak==='red',weak==='blue'); mkX(kid,sd,dep,tPrev); }
       else { out.marks.push(dep); const tc=weak==='red'?tPrev+PR-0.12:tPrev+PR-0.03; mkC(kid,sd,dep,tc,weak==='red'?0.6:1.0,true,weak==='blue'?tc-0.32:null); addRot(PR); stopAt(tc,1.5); }
       continue; }
@@ -293,7 +296,6 @@ function frameAt(t){
   PLAN.empty.forEach(x=>{ if(t>=x-0.05&&t<x+0.7) msg='空回し'; });
   PLAN.caughts.forEach(x=>{ if(t>=x&&t<x+0.9) msg='ひっかかった'; });
   // 「トン」：縄の底が +Z 側で床に当たる瞬間（回っている時だけ）
-  if(!rs.stop){ const ph=((rs.psi%TAU)+TAU)%TAU; if(ph>TAU-0.62&&ph<TAU-0.38) msg=msg||'トン'; }
   flash.style.display=msg?'block':'none'; flash.textContent=msg;
   flash.style.color=msg==='ひっかかった'||msg==='空回し'?css('--ng'):css('--fg');
 }
@@ -324,12 +326,18 @@ function useKind(k){ kindKey=k; PLAN=buildPlan();
   document.getElementById('hudLegend').style.display=scnKey==='mix'?'':'none'; window.__motion.DUR=PLAN.DUR; const bad=SCN[scnKey].kinds[k].bad;
   badge.textContent=bad?'よくない動き':'よい動き'; badge.className='badge '+(bad?'ng':'ok');
   [...kindRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='kind-'+k))); buildPhases(); setT(0); }
-function useTech(k){ scnKey=k; kindKey=Object.keys(SCN[k].kinds)[0]; buildKinds(); useKind(kindKey);
+function useTech(k){ scnKey=k; if(k==='mix'&&BPM!==50) document.getElementById('bpm50').click(); [...document.querySelectorAll('#bpms button')].forEach(b=>{ b.disabled=k==='mix'&&b.id!=='bpm50'; b.style.opacity=b.disabled?0.4:1; }); const nb=document.getElementById('bpmNote'); if(nb) nb.style.display=k==='mix'?'':'none'; kindKey=Object.keys(SCN[k].kinds)[0]; buildKinds(); useKind(kindKey);
   [...techRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='tech-'+k))); }
 Object.entries(SCN).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='tech-'+k; b.onclick=()=>{ setPlaying(false); useTech(k); }; techRow.appendChild(b); });
 const speedRow=document.getElementById('speeds');
 [[0.1,'とてもゆっくり（1/10）'],[0.25,'ゆっくり（1/4）'],[0.5,'半分'],[1,'実際の速さ']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.id='sp'+v;
   b.setAttribute('aria-pressed',String(v===speed)); b.onclick=()=>{ speed=v; [...speedRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; speedRow.appendChild(b); });
+const bpmRow=document.getElementById('bpms');
+[[40,'ゆっくり（40）'],[50,'ふつう（50）'],[60,'はやい（60）'],[70,'とてもはやい（70）']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.id='bpm'+v;
+  b.setAttribute('aria-pressed',String(v===BPM)); b.onclick=()=>{ setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); [...bpmRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; bpmRow.appendChild(b); });
+const soundRow=document.getElementById('sounds');
+[[true,'音あり（バシッ）'],[false,'音なし']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.setAttribute('aria-pressed',String(v===soundOn));
+  b.onclick=()=>{ soundOn=v; if(v) slap(); [...soundRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; soundRow.appendChild(b); });
 const viewRow=document.getElementById('views');
 [['ななめ',0.55,0.32,false],['横から（入る子の目線）',Math.PI*0.25+Math.PI,0.12,false],['回し手のうしろ',-Math.PI/2,0.18,false],['上から（動線）',0,1.45,true]].forEach(([n,a,e,tp])=>{
   const b=document.createElement('button'); b.textContent=n; b.onclick=()=>{ az=a; el=e; top=tp; zoom=1; dirty=true; [...viewRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; viewRow.appendChild(b); });
@@ -348,8 +356,19 @@ stage.addEventListener('pointermove',e=>{ if(!pts.has(e.pointerId)) return; cons
 let W=0,Hh=0; function resize(){ W=stage.clientWidth; Hh=stage.clientHeight; renderer.setSize(W,Hh,false); dirty=true; }
 new ResizeObserver(resize).observe(stage);
 let lastDraw=0;
+// ---- 音：縄の真ん中が床に当たる瞬間に「バシッ」（Web Audio で作る。再生中だけ）
+const HIT=-Math.acos(Math.min(1,HY/RMAX)); // 縄の真ん中が床に着く角度（列の側で下りてくる時）
+function slap(){ if(!soundOn) return; try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume();
+  const n=AC.currentTime, len=0.12, buf=AC.createBuffer(1,Math.floor(AC.sampleRate*len),AC.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++){ const x=i/d.length; d[i]=(Math.random()*2-1)*Math.pow(1-x,6); } // はじける音（雑音を短く）
+  const src=AC.createBufferSource(); src.buffer=buf; const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1800; bp.Q.value=0.8;
+  const g=AC.createGain(); g.gain.setValueAtTime(0.9,n); g.gain.exponentialRampToValueAtTime(0.001,n+len); src.connect(bp).connect(g).connect(AC.destination); src.start(n);
+  const o=AC.createOscillator(), og=AC.createGain(); o.frequency.setValueAtTime(140,n); o.frequency.exponentialRampToValueAtTime(60,n+0.08); // 床を打つ低い音
+  og.gain.setValueAtTime(0.5,n); og.gain.exponentialRampToValueAtTime(0.001,n+0.1); o.connect(og).connect(AC.destination); o.start(n); o.stop(n+0.12); }catch(e){} }
+let lastPsi=null;
 function frame(now){
-  if(playing){ const dt=Math.min(0.1,(now-last)/1000); last=now; setT(t+dt*speed); }
+  if(playing){ const dt=Math.min(0.1,(now-last)/1000); last=now; const r0=ropeState(t); setT(t+dt*speed); const r1=ropeState(t);
+    if(!r0.stop&&!r1.stop&&r1.psi>r0.psi&&Math.floor((r1.psi-HIT)/TAU)>Math.floor((r0.psi-HIT)/TAU)) slap(); }
   if(dirty&&W&&now-lastDraw>30){ dirty=false; lastDraw=now; // 描くのは1秒に30回まで
     const dist=(top?8:6.6)*zoom, cy=0.7;
     cam.aspect=W/Hh; cam.position.set(Math.sin(az)*Math.cos(el)*dist,cy+Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);
@@ -357,7 +376,7 @@ function frame(now){
     renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); }
   requestAnimationFrame(frame); }
 // 検証用
-window.__motion={DUR:1,setPose:x=>{frameAt(x);dirty=true;},useTech,useKind,plan:()=>PLAN,rope:x=>{const r=ropeState(x);return Array.from(ropePts(r.psi,r.slack,new Float32Array(RN*3),r.wide));},person:personAt,
+window.__motion={setBPM:v=>document.getElementById('bpm'+v).click(),DUR:1,setPose:x=>{frameAt(x);dirty=true;},useTech,useKind,plan:()=>PLAN,rope:x=>{const r=ropeState(x);return Array.from(ropePts(r.psi,r.slack,new Float32Array(RN*3),r.wide));},person:personAt,
   figs:{TL,TR:TRn,JF},view:(a,e,z,tp)=>{az=a;el=e;zoom=z;top=!!tp;dirty=true;}};
 resize(); useTech('timing'); requestAnimationFrame(frame);
 })();
