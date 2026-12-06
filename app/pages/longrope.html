@@ -33,7 +33,12 @@ h1{font-size:1.25rem;margin:0}
 .phase h2{margin:0 0 2px;font-size:1.15rem}
 .phase p{margin:0;font-size:1rem;line-height:1.6}
 .bar{display:flex;gap:8px;align-items:center}
-.bar #speedBtn{min-width:8.5em}
+.bar #speedBtn{display:flex;align-items:center;gap:6px;padding:0 10px}
+#speedBtn .sp-ic{font-size:1.1rem;color:var(--accent);transition:transform .25s}
+#speedBtn.spin .sp-ic{transform:rotate(360deg)}
+#speedBtn .sp-st{display:flex;gap:3px}
+#speedBtn .sp-st span{font-size:.85rem;padding:4px 7px;border-radius:7px;color:var(--muted);background:transparent;transition:background .15s,color .15s}
+#speedBtn .sp-st span.on{background:var(--accent);color:#fff}
 .bar input[type=range]{flex:1;min-width:0;height:48px;accent-color:var(--accent)}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 #bpmIn{font:inherit;font-weight:700;font-size:1.2rem;width:4.5em;min-height:48px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
@@ -52,7 +57,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <div class="flash" id="flash"></div>
   </div>
   <div class="phase" aria-live="polite" hidden><h2 id="phName"></h2><p id="phTip"></p></div>
-  <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ（押すたびに変わる）">半分</button><button id="fadeBtn" aria-pressed="false" title="人形をタップしてえらぶ">ほかをうすく</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
+  <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ。押すたびに 1/4・1/2・1 と変わる"><span class="sp-ic" aria-hidden="true">⟳</span><span class="sp-st"><span data-v="0.25">1/4</span><span data-v="0.5" class="on">1/2</span><span data-v="1">1</span></span></button><button id="fadeBtn" aria-pressed="false" title="人形をタップしてえらぶ">ほかをうすく</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
   <div class="row" id="techs"><p class="label">場面</p></div>
   <div class="row" id="kinds" hidden></div>
   <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="30" max="70" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
@@ -647,7 +652,10 @@ function useTech(k){ scnKey=k; kindKey=Object.keys(SCN[k].kinds)[0]; if(k==='mix
   [...techRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='tech-'+k))); }
 Object.entries(SCN).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='tech-'+k; b.onclick=()=>{ setPlaying(false); useTech(k); }; techRow.appendChild(b); });
 const SPEEDS=[[0.25,'ゆっくり'],[0.5,'半分'],[1,'実際の速さ']], speedBtn=document.getElementById('speedBtn');
-speedBtn.onclick=()=>{ const i=(SPEEDS.findIndex(x=>x[0]===speed)+1)%SPEEDS.length; speed=SPEEDS[i][0]; speedBtn.textContent=SPEEDS[i][1]; };
+// 2026-12-06 押すと切り替わることが分かる形に：3段すべてを見せ、いまの速さを塗る。押すと塗りが右へ移り、⟳が回る（循環ボタンは選択肢が見えないと押せると気づきにくい）
+speedBtn.onclick=()=>{ const i=(SPEEDS.findIndex(x=>x[0]===speed)+1)%SPEEDS.length; speed=SPEEDS[i][0];
+  speedBtn.querySelectorAll('.sp-st span').forEach(x=>x.classList.toggle('on',+x.dataset.v===speed));
+  speedBtn.classList.remove('spin'); void speedBtn.offsetWidth; speedBtn.classList.add('spin'); setTimeout(()=>speedBtn.classList.remove('spin'),260); };
 const bpmRow=document.getElementById('bpms'), bpmIn=document.getElementById('bpmIn');
 function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(30,Math.min(70,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
 bpmRow.querySelectorAll('button').forEach(b=>b.onclick=()=>setBPM(BPM+ +b.dataset.d));
