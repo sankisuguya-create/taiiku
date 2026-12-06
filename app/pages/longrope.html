@@ -425,8 +425,8 @@ function updateTube(mesh,X,rad){ const pos=mesh.geometry.attributes.position.arr
     for(let s=0;s<RS;s++){const a=s/RS*TAU,c=Math.cos(a)*rad,si=Math.sin(a)*rad,o=(i*RS+s)*3; pos[o]=X[i*3]+n.x*c+b.x*si; pos[o+1]=X[i*3+1]+n.y*c+b.y*si; pos[o+2]=X[i*3+2]+n.z*c+b.z*si;}}
   mesh.geometry.attributes.position.needsUpdate=true; mesh.geometry.computeVertexNormals(); }
 const off=(a,r)=>({y:-Math.cos(a)*r, z:-Math.sin(a)*r});
-function handPos(side,psi,slack,wide){ // side −1 左の回し手 / +1 右。slack 0〜1：止まった時は手を下ろす
-  const o=off(psi+LEAD,HR*(1-slack)*(1+1.0*(wide||0)*Math.max(0,-Math.sin(psi+LEAD)))); return v3(side*HX, HY+o.y-0.25*slack, (side<0?0.10:-0.10)+o.z); }
+function handPos(side,psi,slack,wide,fast){ // side −1 左の回し手 / +1 右。slack 0〜1：止まった時は手を下ろす
+  const o=off(psi+LEAD,HR*(1-slack)*(1+1.0*(wide||0)*Math.max(0,-Math.sin(psi+LEAD))+0.35*(fast||0)*(1-Math.cos(psi))/2)); return v3(side*HX, HY+o.y-0.25*slack, (side<0?0.10:-0.10)+o.z); }
 function ropePts(psi,slack,out,wide){ const A=handPos(-1,psi,slack,wide), B=handPos(1,psi,slack,wide);
   for(let i=0;i<RN;i++){ const s=i/(RN-1), w=Math.pow(Math.sin(Math.PI*s),0.5), a=psi+0.35*(1-Math.sin(Math.PI*s)), o=off(a,RMAX*w*(1+0.6*(wide||0)*Math.max(0,-Math.sin(a))));
     let x=lerp(A.x,B.x,s), y=lerp(A.y,B.y,s)+o.y*(1-slack)+(-lerp(A.y,B.y,s)*Math.sin(Math.PI*s))*slack, z=lerp(A.z,B.z,s)+o.z*(1-slack);
@@ -466,7 +466,7 @@ function buildPlan(){
     q.push({kid,join:ready,leave:Infinity,ready,ret:pts,t0,spd,end}); return out.qrec[sd][out.qrec[sd].length-1]; }
   // 縄：回っている区間 {t0,t1,psi0,psi1,wide}（1回転ごと。速さは回転ごとに変えられる）と止まっている区間 {stop}
   let tPrev=0.48, psiPrev=0; segs.push({t0:0,t1:tPrev,psi0:-0.8*Math.PI,psi1:0});
-  const addRot=(d,wide)=>{ segs.push({t0:tPrev,t1:tPrev+d,psi0:psiPrev,psi1:psiPrev+TAU,wide:!!wide}); tPrev+=d; psiPrev+=TAU; };
+  const addRot=(d,wide,fast)=>{ segs.push({t0:tPrev,t1:tPrev+d,psi0:psiPrev,psi1:psiPrev+TAU,wide:!!wide,fast:!!fast}); tPrev+=d; psiPrev+=TAU; };
   function stopAt(tc,pause){ // tc で縄を止め、pause 秒後に上から回し始める
     while(segs.length&&segs[segs.length-1].t0>=tc) segs.pop();
     const L=segs[segs.length-1]; if(L&&!L.stop&&L.t1>tc){ L.psi1=L.psi0+(L.psi1-L.psi0)*(tc-L.t0)/(L.t1-L.t0); L.t1=tc; }
@@ -487,7 +487,7 @@ function buildPlan(){
     const kid=cand.kid, focus=kid===FOCUS&&focusFirst&&sd==='A'&&(sc==='timing'||sc==='restart'), weak=sc==='mix'?WEAK[kid]:null;
     if(kid===FOCUS) focusDone++;
     if(weak){ const off=WOFF[weak], dep=tPrev-DEP+(weak==='red'?off:0); cand.leave=dep;
-      if(k==='adapt'){ const tb=tPrev+PR+off; out.marks.push(dep,dep+(weak==='red'?0.7:0.45)); addRot(PR+off,weak==='red'); mkX(kid,sd,dep,tPrev); }
+      if(k==='adapt'){ const tb=tPrev+PR+off; out.marks.push(dep,dep+(weak==='red'?0.7:0.45)); addRot(PR+off,weak==='red',weak==='blue'); mkX(kid,sd,dep,tPrev); }
       else { out.marks.push(dep); const tc=weak==='red'?tPrev+PR-0.12:tPrev+PR-0.03; mkC(kid,sd,dep,tc,weak==='red'?0.6:1.0,true,weak==='blue'?tc-0.32:null); addRot(PR); stopAt(tc,1.5); }
       continue; }
     if(!focus){ const dep=tPrev-DEP; cand.leave=dep; const nxt=q.filter(r=>r!==cand&&r.leave===Infinity).sort((x,y)=>x.join-y.join)[0];
@@ -511,7 +511,7 @@ function buildPlan(){
   return out;
 }
 function ropeState(t){ for(const s of PLAN.segs){ if(t>=s.t0&&t<s.t1){ if(s.stop){ const u=smooth((t-s.t0)/0.35), ur=smooth((s.t1-t)/0.35); return {psi:s.psiS,slack:Math.min(u,ur)*0.85,stop:true}; }
-  return {psi:lerp(s.psi0,s.psi1,(t-s.t0)/(s.t1-s.t0)),slack:0,wide:s.wide?1:0}; } } return {psi:0,slack:0}; }
+  return {psi:lerp(s.psi0,s.psi1,(t-s.t0)/(s.t1-s.t0)),slack:0,wide:s.wide?1:0,fast:s.fast?1:0}; } } return {psi:0,slack:0}; }
 
 // ---- 跳ぶ子の位置：列で待つ→（出る）→斜めに通り抜けながら跳ぶ→抜けた側の回し手の外を回る→反対の列の後ろ
 function along(pts,d){ let tot=0; for(let i=1;i<pts.length;i++) tot+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); if(d>tot) return null;
@@ -567,15 +567,16 @@ function poseTurner(f,side,rs,t,lookAt){ const J_=f.J_;
   ['R','L'].forEach(sd=>{J_['cl'+sd].rotation.set(0,0,0);J_['fr'+sd].quaternion.set(0,0,0,1);J_['wr'+sd].rotation.set(0,0,0);});
   // 大きく回す回（おそい子の時）：体全体を使う。縄が上がる間は伸び上がってかかとを上げ、列の側へ下ろす間は腰を列の側へ寄せ、ひざを曲げて沈み、胴をひねる
   const a=rs.wide||0, ph=((rs.psi%TAU)+TAU)%TAU, up=a*(1-Math.cos(ph))/2, dn=a*Math.max(0,-Math.sin(ph))**1.5; // どちらも縄の底（ph=0）で0
+  const fa=rs.fast||0, fe=fa*(1-Math.cos(ph))/2, fs=fa*Math.sin(ph); // 速く回す回（早い子の時）：縄の底で0
   const bob=rs.stop?0:0.015*(1+Math.cos(rs.psi*1));
-  f.body.position.set(side*0.13*dn,-0.03-bob+0.05*up-0.13*dn,0);
-  J_.pelvis.rotation.set(0,0,side*-6*D*dn); J_.spine.rotation.set((8+10*dn)*D,side*18*D*dn,side*8*D*dn); J_.chest.rotation.set((2-10*up+6*dn)*D,side*12*D*dn,0); J_.neck.rotation.set(0,0,0); J_.head.rotation.set(0,0,0);
+  f.body.position.set(side*0.13*dn-side*0.12*fe,-0.03-bob+0.05*up-0.13*dn-0.05*fe,0);
+  J_.pelvis.rotation.set(0,0,side*-6*D*dn+side*7*D*fe); J_.spine.rotation.set((8+10*dn+6*fe)*D,side*18*D*dn-side*14*D*fs,side*8*D*dn-side*12*D*fe); J_.chest.rotation.set((2-10*up+6*dn+8*fs)*D,side*12*D*dn-side*10*D*fs,-side*6*D*fe); J_.neck.rotation.set(0,0,0); J_.head.rotation.set(0,0,0);
   f.root.updateMatrixWorld(true);
   [['L',1],['R',-1]].forEach(([sd,sx])=>{ const fz=(side<0?-sx:sx)*0.15; // 足は床に置いたまま（世界の位置で固定）。伸び上がる時はかかとを上げる
     MQ_solveLeg(f,sd,v3(f.root.position.x,DIM.ankleH+0.05*up,fz),sx); });
-  f.armIK('R',handPos(side,rs.psi,rs.slack,rs.wide),v3(-0.5,-1,-0.15).normalize()); // ひじは下・やや外へ（肩から腕全体で大きく回す）
+  f.armIK('R',handPos(side,rs.psi,rs.slack,rs.wide,rs.fast),v3(-0.5,-1,-0.15).normalize()); // ひじは下・やや外へ（肩から腕全体で大きく回す）
   f.fingers.R.forEach(g=>{g.base.rotation.set(-75*D,0,0); g.j2.rotation.set(-85*D,0,0);}); f.fingers.R.thumb.tj.rotation.set(-0.6,0,0); // 縄をにぎる
-  J_.shL.rotation.set(-0.1-0.5*dn,0,0.12+0.5*up); J_.elL.rotation.set(-0.25-0.4*up,0,0); // 回さない手：ふだんは体の横、大きく回す時は釣り合いをとって広げる
+  J_.shL.rotation.set(-0.1-0.5*dn+0.4*fs,0,0.12+0.5*up+0.35*fe); J_.elL.rotation.set(-0.25-0.4*up-0.6*fe,0,0); // 回さない手：ふだんは体の横、大きく回す時は釣り合いをとって広げる
   f.root.updateMatrixWorld(true); if(lookAt) f.aimHead(lookAt,0.7); }
 
 // ---- 1コマ
