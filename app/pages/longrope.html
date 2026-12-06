@@ -60,7 +60,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ。押すたびに 1/4・1/2・1 と変わる"><span class="sp-ic" aria-hidden="true">⟳</span><span class="sp-st"><span data-v="0.25">1/4</span><span data-v="0.5" class="on">1/2</span><span data-v="1">1</span></span></button><button id="fadeBtn" aria-pressed="false" title="人形をタップしてえらぶ">ほかをうすく</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
   <div class="row" id="techs"><p class="label">場面</p></div>
   <div class="row" id="kinds" hidden></div>
-  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="30" max="70" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
+  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
     <div class="row" id="phases" hidden></div><div id="views" hidden></div><div id="zooms" hidden></div><!-- 2026-12-06 利用者の指摘：局面・見る向き・大きさのボタンは出さない（指でドラッグ・2本指でつまむ操作は残す） -->
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -399,7 +399,7 @@ const SIDE={A:{W:W0,Q:QD,E:E0,ret:[{x:2.3,z:-1.05},{x:2.85,z:-0.1},{x:2.95,z:1.3
             B:{W:{x:1.58,z:0.62},Q:{x:0.18,z:0.47},E:{x:-1.58,z:-0.62},ret:[{x:-2.3,z:-1.05},{x:-2.85,z:-0.1},{x:-2.95,z:1.3}]}};
 const OTHER={A:'B',B:'A'};
 let DEP=(Math.PI/2+LEAD)/OMEGA; // 出る時刻：回し手の手が前で下へ回る瞬間（縄の底が真ん中を通る DEP 秒前）。縄のすぐ後ろについて入る
-const LH=Math.hypot(W0.x,W0.z), V1=1.6, JH=0.23; // JH：縄の底が通る前後に浮いている時間（秒）。踏み切りを早く・着地を遠くして、跳ぶ距離を約0.75mに // 通り道の半分の長さ、真ん中での速さ
+const LH=Math.hypot(W0.x,W0.z); let V1=1.6, VK=70; const JH=0.23; /* 2026-12-06 速く回す時は、走りこむ・抜ける速さを上げる（ダッシュ） */ // JH：縄の底が通る前後に浮いている時間（秒）。踏み切りを早く・着地を遠くして、跳ぶ距離を約0.75mに // 通り道の半分の長さ、真ん中での速さ
 const N=8, FOCUS=2; // 跳ぶ子の人数、注目する子（関節の見える人形）
 
 // ---- 人形（回し手2人＋注目する1人）
@@ -553,21 +553,21 @@ function personAt(j,t){ // 戻り値 {x,z,h,y,run,spd,air,tuck,caught}
 const tmpQ=new THREE.Quaternion();
 function poseRunner(f,p,t){ const J_=f.J_; f.root.position.set(p.x,0,p.z); f.root.rotation.y=p.h;
   ['R','L'].forEach(sd=>{J_['cl'+sd].rotation.set(0,0,0);J_['fr'+sd].quaternion.set(0,0,0,1);J_['wr'+sd].rotation.set(0,0,0);});
-  const ph=p.run*TAU*0.55, k=p.spd||0, bob=k*0.03*Math.abs(Math.sin(ph));
+  const DS=Math.max(0,Math.min(1,(BPM-VK)/30))*(p.spd&&!p.air&&p.spd>=1?1:0), ph=p.run*TAU*0.55*(1+0.5*DS), k=p.spd||0, /* DS：80回以上のダッシュ（前傾・大また・速い足） */ bob=k*0.03*Math.abs(Math.sin(ph));
   const crouch=p.caught?0.04:0;
   f.body.position.set(0,p.y-crouch+bob-0.02*k,0); f.body.quaternion.set(0,0,0,1);
-  J_.pelvis.rotation.set(0,0,0); J_.spine.rotation.set((6*k+(p.caught?14:0))*D,0,0); J_.chest.rotation.set(3*k*D,0,0); J_.neck.rotation.set(-4*k*D,0,0); J_.head.rotation.set(0,0,0);
+  J_.pelvis.rotation.set(0,0,0); J_.spine.rotation.set((6*k+14*DS+(p.caught?14:0))*D,0,0); J_.chest.rotation.set(3*k*D,0,0); J_.neck.rotation.set(-4*k*D,0,0); J_.head.rotation.set(0,0,0);
   f.root.updateMatrixWorld(true);
   [['L',1],['R',-1]].forEach(([sd,sx])=>{ const s=sd==='L'?1:-1, sw=Math.sin(ph)*s*k;
     const hip=J_['hp'+sd]; const hw=v3(0,0,0); hip.getWorldPosition(hw);
     const fwd=v3(Math.sin(p.h),0,Math.cos(p.h)), side=v3(Math.cos(p.h),0,-Math.sin(p.h));
-    const lift=Math.max(0,-Math.sin(ph)*s)*0.12*k, ah=DIM.ankleH;
-    let tgt=v3(hw.x,0,hw.z).add(fwd.clone().multiplyScalar(0.22*sw)).add(v3(0,ah+lift+(p.y||0),0));
+    const lift=Math.max(0,-Math.sin(ph)*s)*(0.12+0.10*DS)*k, ah=DIM.ankleH;
+    let tgt=v3(hw.x,0,hw.z).add(fwd.clone().multiplyScalar((0.22+0.12*DS)*sw)).add(v3(0,ah+lift+(p.y||0),0));
     if(p.air){ const k2=p.tuck||0; tgt=v3(hw.x,0,hw.z).add(fwd.clone().multiplyScalar(sd==='L'?0.04:-0.02-0.10*k2)).add(v3(0,ah+(p.y||0)+0.20*k2*(sd==="L"?0.8:1),0)); }
     if(p.caught) tgt=v3(hw.x,ah,hw.z).add(fwd.clone().multiplyScalar(sd==='L'?0.12:-0.05));
     MQ_solveLeg(f,sd,tgt,sx);
     const ar=Math.sin(ph)*-s*k; // 腕は脚と逆に振る
-    J_['sh'+sd].rotation.set(-ar*0.6-(p.air?0.2:0),0,sx*0.12-(p.caught?sx*0.25:0)); J_['el'+sd].rotation.set(-(0.5+0.6*k)*1,0,0); });
+    J_['sh'+sd].rotation.set(-ar*(0.6+0.5*DS)-(p.air?0.2:0),0,sx*0.12-(p.caught?sx*0.25:0)); J_['el'+sd].rotation.set(-(0.5+0.6*k)*1,0,0); });
   f.root.updateMatrixWorld(true); }
 function MQ_solveLeg(f,sd,tgtW,sx){ const J_=f.J_; f.root.updateMatrixWorld(true);
   f.solve2(J_['hp'+sd],J_['kn'+sd],J_.pelvis.worldToLocal(tgtW.clone()),v3(sx*0.06,0.1,1).normalize(),T1,T2,1); J_['an'+sd].rotation.set(0,0,0); }
@@ -602,7 +602,7 @@ function frameAt(t){
     const sh=SHAD[j]; sh.visible=!!(p&&p.air); if(sh.visible){ sh.position.set(p.x,0.006,p.z); sh.scale.setScalar(1+2.5*(p.y||0)); }
     if(j===FOCUS){ o.visible=false; JF.root.visible=!!p; if(p) poseRunner(JF,p,t); continue; }
     o.visible=!!p; if(!p) continue; o.position.set(p.x,(p.y||0)+(p.spd?0.02*Math.abs(Math.sin(p.run*TAU*0.55)):0),p.z);
-    o.rotation.y=watch?Math.atan2(fp.x-p.x,fp.z-p.z):p.h; }
+    o.rotation.y=watch?Math.atan2(fp.x-p.x,fp.z-p.z):p.h; o.rotation.order='YXZ'; o.rotation.x=(p.spd>=1&&!p.air?0.22:0)*Math.max(0,Math.min(1,(BPM-VK)/30)); }
   { const ps=personAt(SEL,t); selMark.visible=!!ps; if(ps) selMark.position.set(ps.x,(ps.y||0)+(SEL===FOCUS?1.75:1.6),ps.z); }
   // 数える
   const cnt=PLAN.count.filter(x=>x<=t).length, emp=PLAN.empty.filter(x=>x<=t).length;
@@ -657,7 +657,7 @@ speedBtn.onclick=()=>{ const i=(SPEEDS.findIndex(x=>x[0]===speed)+1)%SPEEDS.leng
   speedBtn.querySelectorAll('.sp-st span').forEach(x=>x.classList.toggle('on',+x.dataset.v===speed));
   speedBtn.classList.remove('spin'); void speedBtn.offsetWidth; speedBtn.classList.add('spin'); setTimeout(()=>speedBtn.classList.remove('spin'),260); };
 const bpmRow=document.getElementById('bpms'), bpmIn=document.getElementById('bpmIn');
-function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(30,Math.min(70,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
+function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(40,Math.min(100,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; V1=1.6*Math.max(1,BPM/VK); PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
 bpmRow.querySelectorAll('button').forEach(b=>b.onclick=()=>setBPM(BPM+ +b.dataset.d));
 bpmIn.onchange=()=>setBPM(bpmIn.value); bpmIn.onkeydown=e=>{ if(e.key==='Enter') bpmIn.blur(); };
 const viewRow=document.getElementById('views');
