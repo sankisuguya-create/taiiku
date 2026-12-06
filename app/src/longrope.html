@@ -25,12 +25,14 @@ h1{font-size:1.25rem;margin:0}
 .hud span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-weight:700;font-size:1rem}
 .badge{position:absolute;right:10px;top:10px;border-radius:8px;padding:4px 12px;font-weight:700;font-size:1.05rem;color:#fff}
 .badge.ok{background:var(--ok)} .badge.ng{background:var(--ng)}
+[hidden]{display:none!important}
 .hud,.badge{display:none} /* 2026-12-06 利用者の指摘：画面上部の説明は出さない（数える処理は検証用に残す） */
 .flash{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-weight:700;font-size:1.6rem;padding:6px 16px;border-radius:10px;background:var(--panel);border:2px solid var(--line);display:none}
 .phase{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:4.2em}
 .phase h2{margin:0 0 2px;font-size:1.15rem}
 .phase p{margin:0;font-size:1rem;line-height:1.6}
 .bar{display:flex;gap:8px;align-items:center}
+.bar #speedBtn{min-width:8.5em}
 .bar input[type=range]{flex:1;min-width:0;height:48px;accent-color:var(--accent)}
 .row{display:flex;flex-wrap:wrap;gap:8px}
 .label{font-size:.8rem;color:var(--muted);width:100%;margin:0}
@@ -48,15 +50,12 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <div class="flash" id="flash"></div>
   </div>
   <div class="phase" aria-live="polite"><h2 id="phName"></h2><p id="phTip"></p></div>
-  <div class="bar"><button id="play">▶ 再生</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
+  <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ（押すたびに変わる）">半分</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
   <div class="row" id="techs"><p class="label">場面</p></div>
   <div class="row" id="kinds"><p class="label">くらべる</p></div>
   <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p></div>
-  <div class="row" id="speeds"><p class="label">再生の速さ</p></div>
   <div class="row" id="sounds"><p class="label">音</p></div>
-  <div class="row" id="phases"><p class="label">局面へとぶ</p></div>
-  <div class="row" id="views"><p class="label">見る向き（指でドラッグしても回せます）</p></div>
-  <div class="row" id="zooms"><p class="label">大きさ（2本指でつまんでも変えられます）</p></div>
+  <div class="row" id="phases" hidden></div><div id="views" hidden></div><div id="zooms" hidden></div><!-- 2026-12-06 利用者の指摘：局面・見る向き・大きさのボタンは出さない（指でドラッグ・2本指でつまむ操作は残す） -->
   <p class="note">試作。関節の見える人形は回し手2人と、注目する1人（いま入る子）だけ。ほかの子は簡単な形で表す。縄は物理計算ではなく形を決めて描いたもの（回し手の手を結ぶ線のまわりを回る輪。床では平らに滑る）。回す速さ（1分間に回す回数）は想定の値で、手本からは測っていない。縄が床に当たる音は再生中だけ鳴る。</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -309,10 +308,9 @@ function phList(){ return SCN[scnKey].phases[kindKey]; }
 function phTimes(){ const m=PLAN.marks, n=phList().length; const out=[]; for(let i=0;i<n;i++) out.push(m[Math.min(i,m.length-1)]); return out; }
 let shown=-1;
 function phaseIndex(t){ const ts=phTimes(); let i=0; while(i<ts.length-1&&t>=ts[i+1]-0.01) i++; return i; }
-function setT(nt){ t=Math.max(0,nt); if(t>PLAN.DUR) t=PLAN.DUR; frameAt(t); seek.value=Math.round(t/PLAN.DUR*1000);
+function setT(nt){ t=Math.max(0,nt); if(t>PLAN.DUR) t=playing?t-PLAN.DUR:PLAN.DUR; /* 再生中は終わりまで来たら初めにもどってくり返す */ frameAt(t); seek.value=Math.round(t/PLAN.DUR*1000);
   const i=phaseIndex(t); if(i!==shown){ shown=i; const p=phList()[i]; phName.textContent=p[0]; phTip.textContent=p[1];
     [...phaseRow.querySelectorAll('button')].forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i))); }
-  if(t>=PLAN.DUR&&playing) setPlaying(false);
   dirty=true; }
 function setPlaying(p){ playing=p; playB.textContent=p?'❚❚ 止める':'▶ 再生'; last=performance.now(); if(p&&t>=PLAN.DUR) setT(0); }
 playB.onclick=()=>setPlaying(!playing);
@@ -331,9 +329,8 @@ function useKind(k){ kindKey=k; PLAN=buildPlan();
 function useTech(k){ scnKey=k; if(k==='mix'&&BPM!==50) document.getElementById('bpm50').click(); [...document.querySelectorAll('#bpms button')].forEach(b=>{ b.disabled=k==='mix'&&b.id!=='bpm50'; b.style.opacity=b.disabled?0.4:1; }); const nb=document.getElementById('bpmNote'); if(nb) nb.style.display=k==='mix'?'':'none'; kindKey=Object.keys(SCN[k].kinds)[0]; buildKinds(); useKind(kindKey);
   [...techRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='tech-'+k))); }
 Object.entries(SCN).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='tech-'+k; b.onclick=()=>{ setPlaying(false); useTech(k); }; techRow.appendChild(b); });
-const speedRow=document.getElementById('speeds');
-[[0.1,'とてもゆっくり（1/10）'],[0.25,'ゆっくり（1/4）'],[0.5,'半分'],[1,'実際の速さ']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.id='sp'+v;
-  b.setAttribute('aria-pressed',String(v===speed)); b.onclick=()=>{ speed=v; [...speedRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; speedRow.appendChild(b); });
+const SPEEDS=[[0.25,'ゆっくり'],[0.5,'半分'],[1,'実際の速さ']], speedBtn=document.getElementById('speedBtn');
+speedBtn.onclick=()=>{ const i=(SPEEDS.findIndex(x=>x[0]===speed)+1)%SPEEDS.length; speed=SPEEDS[i][0]; speedBtn.textContent=SPEEDS[i][1]; };
 const bpmRow=document.getElementById('bpms');
 [[40,'ゆっくり（40）'],[50,'ふつう（50）'],[60,'はやい（60）'],[70,'とてもはやい（70）']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.id='bpm'+v;
   b.setAttribute('aria-pressed',String(v===BPM)); b.onclick=()=>{ setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); [...bpmRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; bpmRow.appendChild(b); });
