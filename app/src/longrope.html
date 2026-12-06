@@ -77,8 +77,8 @@ const lerp=(a,b,f)=>a+(b-a)*f;
 // ---- 場の寸法（m・秒）
 // 回し手は x=±TX に向かい合う（A：x<0、B：x>0）
 const TX=1.6, HX=1.22, HY=1.0, HR=0.30, RMAX=1.02, PR=1.2, OMEGA=TAU/PR, LEAD=0.5; // 2026-12-06 利用者の指摘：縄と回し手の間隔を短く（縄の長さ約3.2m）
-// 八の字：回し手A（x<0）の右手側（+Z）から入り、Bの左手側（−Z）へ抜け、Bの外を回ってBの右手側…ではなく、Bの左手側（+Z）の列へ。
-// Bの列から入り、Aの左手側（−Z）へ抜け、Aの外を回ってAの列へ。2本の通り道は真ん中で交差する（八の字）
+// 八の字：全員が回し手A（x<0）の右手側（+Z）の列から入り、Bの横（−Z）へ抜け、Bの外を回ってBの列（+Z）へ。
+// 全員が跳び終えたら、Bの列から全員が入り、Aの横（−Z）へ抜け、Aの外を回ってAの列へ。2本の通り道は真ん中で交差する（八の字）
 const W0={x:-1.58,z:0.62}, QD={x:-0.18,z:0.47}, C0={x:0,z:0}, E0={x:1.58,z:-0.62}; // 列の先頭は回し手のすぐ隣（回す腕にぶつからないぎりぎり）
 const SIDE={A:{W:W0,Q:QD,E:E0,ret:[{x:2.3,z:-1.05},{x:2.85,z:-0.1},{x:2.95,z:1.3}]},
             B:{W:{x:1.58,z:0.62},Q:{x:0.18,z:0.47},E:{x:-1.58,z:-0.62},ret:[{x:-2.3,z:-1.05},{x:-2.85,z:-0.1},{x:-2.95,z:1.3}]}};
@@ -128,7 +128,7 @@ function ropePts(psi,slack,out,wide){ const A=handPos(-1,psi,slack,wide), B=hand
 const SCN={
   timing:{name:'① 入るタイミング',
     kinds:{ok:{name:'よい：「トン」で入る',bad:false}, early:{name:'よくない：早すぎ',bad:true}, late:{name:'よくない：おそすぎ',bad:true}},
-    phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、回し手Bのすぐ横へ斜めに抜ける。'],['反対側からも跳ぶ','抜けたらBの外を回ってBの列へ。Bの横から入ってAの横へ抜け、Aの外を回ってAの列へ。くり返すと動線が八の字になる。']],
+    phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、回し手Bのすぐ横へ斜めに抜ける。'],['反対側からも跳ぶ','抜けたらBの外を回ってBの列へ。全員がAから跳び終えたら、今度はBの横から全員が入り、Aの横へ抜けてAの列へ。くり返すと動線が八の字になる。']],
             early:[['縄が床に当たる前','縄がまだ上から下りてくるのに、待ちきれずに出てしまう。'],['縄にぶつかる','下りてくる縄が体に当たり、縄が止まる。'],['立て直し','引っかかった子は抜けて列へ。次の子は「トン」を待って入る。']],
             late:[['縄が床に当たる','「トン」が聞こえても、まだ待っている。'],['空回し','入りおくれて、真ん中にだれもいないまま縄が1回まわる（空回し）。'],['次の回で入る','1回分おくれて入る。3分間でこれが続くと回数が大きく減る。']]}},
   restart:{name:'⑤ 引っかかった後',
@@ -141,14 +141,14 @@ SCN.mix={name:'⑦ 苦手な子がまざる',
   phases:{adapt:[['赤：入るのがおそい子','赤い子は、入り始めるのがおそい。'],['縄を大きく列の側へ','回し手は縄を列の側へ大きく回し、下りてくるのを少し待つ。縄は赤い子に当たらず、赤い子は真ん中で跳べる。'],['青：入るのが早い子','青い子は、入り始めるのが早い。'],['縄を速く回す','回し手は縄を速く回し、上がっていく縄を青い子より先に通す。青い子は早めに跳べる。']],
           none:[['赤：おそい子に合わせない','いつもと同じ速さで回すと、下りてくる縄が赤い子に当たる。'],['青：早い子に合わせない','いつもと同じ速さで回すと、青い子は真ん中で待ってしまい、足に縄が当たる。']]}};
 let scnKey='timing', kindKey='ok', PLAN=null;
-const WEAK={4:'red',5:'blue'}; // 苦手な子（場面「苦手な子がまざる」だけ）：赤＝入るのがおそい、青＝早い
-const WOFF={red:0.4,blue:-0.3}; // 入り始める時刻のずれ（秒）
+const WEAK={3:'red',5:'blue'}; // 苦手な子（場面「苦手な子がまざる」だけ）：赤＝入るのがおそい、青＝早い
+const WOFF={red:0.4,blue:-0.2}; // 入り始める時刻のずれ（秒）
 function buildPlan(){
   const k=kindKey, sc=scnKey, segs=[];
   const out={segs,count:[],empty:[],stops:[],marks:[],caughts:[],legs:[],qrec:{A:[],B:[]}};
   for(let j=0;j<N;j++) out.legs.push([]);
-  // 初めの列：A に 0,2,4,6、B に 1,3,5,7
-  for(let j=0;j<N;j++){ const sd=j%2?'B':'A'; out.qrec[sd].push({kid:j,join:-10+j*0.001,leave:Infinity,ready:-10,from:null}); }
+  // 初めは全員 A の列（0〜7の順）。A から全員が跳び終えたら、B の列から全員が跳ぶ。これをくり返す
+  for(let j=0;j<N;j++){ const sd='A'; out.qrec[sd].push({kid:j,join:-10+j*0.001,leave:Infinity,ready:-10,from:null}); }
   const slotPos=(sd,c)=>({x:SIDE[sd].W.x+SIDE[sd].Q.x*c,z:SIDE[sd].W.z+SIDE[sd].Q.z*c});
   const plen=pts=>{let d=0; for(let i=1;i<pts.length;i++) d+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); return d;};
   function enqueue(kid,sd,fromPts,t0,spd){ // 抜けた後、回し手の外を回って反対の列の後ろへ
@@ -168,9 +168,10 @@ function buildPlan(){
   const mkC=(kid,sd,dep,tc,frac,trip)=>{ const P0={x:lerp(SIDE[sd].W.x,0,frac),z:lerp(SIDE[sd].W.z,0,frac)};
     out.legs[kid].push({type:'c',sd,dep,caught:tc,frac,trip}); if(trip) out.caughts.push(tc);
     out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[P0,SIDE[sd].E],tc+0.4,2.4); };
-  let rot=0, focusFirst=true, focusDone=0;
+  let rot=0, focusFirst=true, focusDone=0, cur='A';
   while(rot<60&&focusDone<2){
-    const sd=rot%2?'B':'A', q=out.qrec[sd];
+    if(!out.qrec[cur].some(r=>r.leave===Infinity)) cur=OTHER[cur]; // いまの列が空になったら、反対の列から
+    const sd=cur, q=out.qrec[sd];
     const cand=q.filter(r=>r.leave===Infinity&&r.ready<=tPrev-DEP-0.3).sort((x,y)=>x.join-y.join)[0];
     rot++;
     if(!cand){ addRot(PR); out.empty.push(tPrev); continue; }
