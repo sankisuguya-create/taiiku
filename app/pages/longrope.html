@@ -465,6 +465,12 @@ SCN.mix={name:'② 現実',
 let scnKey='timing', kindKey='ok', PLAN=null;
 const WEAK={3:'red',5:'blue'}; // 苦手な子（場面「現実」だけ）：赤＝入るのがおそい、青＝早い
 let FA=0.5; const WOFF={red:0.5,blue:-0.29}, PRE=0; // 1回転の時間に対する割合。赤：入り始めがおそい。青：入り始めは同じだが速く走りこみ、真ん中に早く着く
+function smoothPath(c){ // 通る点を Catmull-Rom でなめらかにつなぐ（端点は通る）
+  const P=[c[0]].concat(c,[c[c.length-1]]), out=[];
+  for(let i=1;i<P.length-2;i++){ const p0=P[i-1],p1=P[i],p2=P[i+1],p3=P[i+2];
+    for(let k=0;k<12;k++){ const t=k/12, t2=t*t, t3=t2*t; const f=(a,b,c2,d)=>0.5*((2*b)+(-a+c2)*t+(2*a-5*b+4*c2-d)*t2+(-a+3*b-3*c2+d)*t3);
+      out.push({x:f(p0.x,p1.x,p2.x,p3.x),z:f(p0.z,p1.z,p2.z,p3.z)}); } }
+  out.push(c[c.length-1]); return out; }
 function buildPlan(){
   const k=kindKey, sc=scnKey, segs=[];
   V1=sc==='mix'?1.6*BPM/50:1.6*Math.max(1,BPM/VK); // 現実は50回で合わせた動きを、回す速さに比例して速く・おそく（苦手な子への合わせ方を同じ形に保つ）
@@ -474,9 +480,12 @@ function buildPlan(){
   for(let j=0;j<N;j++){ const sd='A'; out.qrec[sd].push({kid:j,join:-10+j*0.001,leave:Infinity,ready:-10,from:null}); }
   const slotPos=(sd,c)=>({x:SIDE[sd].W.x+SIDE[sd].Q.x*c,z:SIDE[sd].W.z+SIDE[sd].Q.z*c});
   const plen=pts=>{let d=0; for(let i=1;i<pts.length;i++) d+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); return d;};
-  function enqueue(kid,sd,fromPts,t0,spd){ // 抜けた後、回し手の外を回って反対の列の後ろへ
+  function enqueue(kid,sd,fromPts,t0,spd){ spd*=Math.max(1,BPM/75); // 速く回す時は、列へもどるのも速く（空回しを出さない） // 抜けた後、回し手の外を回って反対の列の後ろへ
     const q=out.qrec[sd], waiting=q.filter(r=>r.leave===Infinity).length, end=slotPos(sd,waiting);
-    const pts=fromPts.concat(SIDE[OTHER[sd]].ret,[end]), ready=t0+plen(pts)/spd;
+    // 2026-12-06 利用者の指摘：上から見て8の字に。回し手の外を回ったら、列の最後尾の外・後ろを回りこみ、列の向きのまま最後尾に着く（なめらかな曲線にする）
+    const S=SIDE[sd], ql=Math.hypot(S.Q.x,S.Q.z), u={x:S.Q.x/ql,z:S.Q.z/ql}, sg=Math.sign(S.W.x), n={x:u.z*sg,z:-u.x*sg};
+    const P1={x:end.x+u.x*0.75+n.x*0.5,z:end.z+u.z*0.75+n.z*0.5}, P2={x:end.x+u.x*0.55,z:end.z+u.z*0.55};
+    const pts=smoothPath(fromPts.concat(SIDE[OTHER[sd]].ret.slice(0,2),[P1,P2,end])), ready=t0+plen(pts)/spd;
     q.push({kid,join:ready,leave:Infinity,ready,ret:pts,t0,spd,end}); return out.qrec[sd][out.qrec[sd].length-1]; }
   // 縄：回っている区間 {t0,t1,psi0,psi1,wide}（1回転ごと。速さは回転ごとに変えられる）と止まっている区間 {stop}
   let tPrev=0.48, psiPrev=0; segs.push({t0:0,t1:tPrev,psi0:-0.8*Math.PI,psi1:0});
@@ -487,7 +496,7 @@ function buildPlan(){
     const psiS=L?L.psi1:0; segs.push({t0:tc,t1:tc+pause,psiS,stop:true}); out.stops.push([tc,tc+pause]);
     const t0=tc+pause; segs.push({t0,t1:t0+PR/2,psi0:Math.PI,psi1:TAU}); tPrev=t0+PR/2; psiPrev=TAU; }
   const mkX=(kid,sd,dep,tb)=>{ const tE=tb+LH/V1; out.legs[kid].push({type:'x',sd,dep,jump:tb,tE}); out.count.push(tb);
-    out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[SIDE[sd].E],tE,2.2); };
+    const E=SIDE[sd].E, Wp=SIDE[sd].W, dl=Math.hypot(E.x-Wp.x,E.z-Wp.z); out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[E,{x:E.x+(E.x-Wp.x)/dl*0.3,z:E.z+(E.z-Wp.z)/dl*0.3}],tE,2.2); }; // 抜けた勢いのまま少し進んでから曲がる
   const mkC=(kid,sd,dep,tc,frac,trip,arrive)=>{ const P0={x:lerp(SIDE[sd].W.x,0,frac),z:lerp(SIDE[sd].W.z,0,frac)};
     out.legs[kid].push({type:'c',sd,dep,caught:tc,frac,trip,arrive}); if(trip) out.caughts.push(tc);
     out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[P0,SIDE[sd].E],tc+0.4,2.4); };
