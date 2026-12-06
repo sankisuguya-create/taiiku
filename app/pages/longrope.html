@@ -384,11 +384,16 @@ const smooth=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
 const lerp=(a,b,f)=>a+(b-a)*f;
 
 // ---- 場の寸法（m・秒）
-// 回し手は x=±TX に向かい合う。跳ぶ子は +Z 側の列から斜めに入り、−Z 側へ斜めに抜け、右の回し手のまわりを回って列の後ろへ戻る
+// 回し手は x=±TX に向かい合う（A：x<0、B：x>0）
 const TX=1.6, HX=1.22, HY=1.0, HR=0.30, RMAX=1.02, PR=1.2, OMEGA=TAU/PR, LEAD=0.5; // 2026-12-06 利用者の指摘：縄と回し手の間隔を短く（縄の長さ約3.2m）
-const W0={x:-1.58,z:0.62}, QD={x:-0.18,z:0.47}, C0={x:0,z:0}, E0={x:1.58,z:-0.62}; // 列の先頭は回し手のすぐ隣（回す腕にぶつからないぎりぎり）。抜けるのも反対の回し手のすぐ隣
+// 八の字：回し手A（x<0）の右手側（+Z）から入り、Bの左手側（−Z）へ抜け、Bの外を回ってBの右手側…ではなく、Bの左手側（+Z）の列へ。
+// Bの列から入り、Aの左手側（−Z）へ抜け、Aの外を回ってAの列へ。2本の通り道は真ん中で交差する（八の字）
+const W0={x:-1.58,z:0.62}, QD={x:-0.18,z:0.47}, C0={x:0,z:0}, E0={x:1.58,z:-0.62}; // 列の先頭は回し手のすぐ隣（回す腕にぶつからないぎりぎり）
+const SIDE={A:{W:W0,Q:QD,E:E0,ret:[{x:2.3,z:-1.05},{x:2.85,z:-0.1},{x:2.95,z:1.3}]},
+            B:{W:{x:1.58,z:0.62},Q:{x:0.18,z:0.47},E:{x:-1.58,z:-0.62},ret:[{x:-2.3,z:-1.05},{x:-2.85,z:-0.1},{x:-2.95,z:1.3}]}};
+const OTHER={A:'B',B:'A'};
 const DEP=(Math.PI/2+LEAD)/OMEGA; // 出る時刻：回し手の手が前で下へ回る瞬間（縄の底が真ん中を通る DEP 秒前）。縄のすぐ後ろについて入る
-const RET=[{x:1.55,z:-1.05},{x:2.25,z:-0.55},{x:2.25,z:0.75},{x:1.2,z:1.6},{x:-0.6,z:2.3}]; // 戻り道（右の回し手の外側を回る）
+const LH=Math.hypot(W0.x,W0.z), V1=1.6; // 通り道の半分の長さ、真ん中での速さ
 const N=8, FOCUS=2; // 跳ぶ子の人数、注目する子（関節の見える人形）
 
 // ---- 人形（回し手2人＋注目する1人）
@@ -402,8 +407,8 @@ const TOK=[]; for(let i=0;i<N;i++){ const g=new THREE.Group(); const b=new THREE
 // 床の目印：八の字の動線（入る線・抜ける線）と待つ位置
 (function(){ const m=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8});
   const seg=(a,b)=>{const l=Math.hypot(b.x-a.x,b.z-a.z); const o=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.004,l),m); o.position.set((a.x+b.x)/2,0.003,(a.z+b.z)/2); o.rotation.y=Math.atan2(b.x-a.x,b.z-a.z); scene.add(o);};
-  seg(W0,C0); seg(C0,E0);
-  const ring=new THREE.Mesh(new THREE.RingGeometry(0.22,0.28,28),new THREE.MeshBasicMaterial({color:css('--accent')})); ring.rotation.x=-Math.PI/2; ring.position.set(W0.x,0.004,W0.z); scene.add(ring); })();
+  ['A','B'].forEach(k=>{ const S=SIDE[k]; seg(S.W,S.E); let pr=S.E; S.ret.forEach(q=>{seg(pr,q); pr=q;}); seg(pr,{x:S.W.x*0+SIDE[OTHER[k]].W.x+SIDE[OTHER[k]].Q.x*4,z:SIDE[OTHER[k]].W.z+SIDE[OTHER[k]].Q.z*4});
+    const ring=new THREE.Mesh(new THREE.RingGeometry(0.22,0.28,28),new THREE.MeshBasicMaterial({color:css('--accent')})); ring.rotation.x=-Math.PI/2; ring.position.set(S.W.x,0.004,S.W.z); scene.add(ring); }); })();
 
 // ---- 縄（形を決めて描く）：両手を結ぶ線のまわりの輪。ψ=0 で真下（このとき輪の底は −Z へ進む）。床より下へは行かない
 const RN=41, RS=6, RRAD=0.012;
@@ -429,7 +434,7 @@ function ropePts(psi,slack,out){ const A=handPos(-1,psi,slack), B=handPos(1,psi,
 const SCN={
   timing:{name:'① 入るタイミング',
     kinds:{ok:{name:'よい：「トン」で入る',bad:false}, early:{name:'よくない：早すぎ',bad:true}, late:{name:'よくない：おそすぎ',bad:true}},
-    phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、反対側の回し手の方へ斜めに抜ける。']],
+    phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、回し手Bのすぐ横へ斜めに抜ける。'],['反対側からも跳ぶ','抜けたらBの外を回ってBの列へ。Bの横から入ってAの横へ抜け、Aの外を回ってAの列へ。くり返すと動線が八の字になる。']],
             early:[['縄が床に当たる前','縄がまだ上から下りてくるのに、待ちきれずに出てしまう。'],['縄にぶつかる','下りてくる縄が体に当たり、縄が止まる。'],['立て直し','引っかかった子は抜けて列へ。次の子は「トン」を待って入る。']],
             late:[['縄が床に当たる','「トン」が聞こえても、まだ待っている。'],['空回し','入りおくれて、真ん中にだれもいないまま縄が1回まわる（空回し）。'],['次の回で入る','1回分おくれて入る。3分間でこれが続くと回数が大きく減る。']]}},
   restart:{name:'⑤ 引っかかった後',
@@ -439,69 +444,80 @@ const SCN={
 };
 let scnKey='timing', kindKey='ok', PLAN=null;
 function buildPlan(){
-  const k=kindKey, sc=scnKey, segs=[], jobs=[]; let t=0, psi=-Math.PI*0.6, n=0; // ψ：縄の角度
-  // 縄が回っている区間 {t0,t1,psi0} と、止まっている区間 {t0,t1,psiS,stop:true}
-  const tBottom=i=>((Math.ceil((psi)/TAU)+i)*TAU-psi)/OMEGA; // いまの区間で、i 回目に縄の底が真ん中を通るまでの時間
-  let seg={t0:0,psi0:psi}; segs.push(seg);
-  const nextBottoms=[]; for(let i=0;i<40;i++) nextBottoms.push(tBottom(i));
-  let bi=1; const out={jobs,segs,empty:[],count:[],stops:[],marks:[]};
-  for(let j=0;j<N;j++){
-    const focus=j===FOCUS; let tb=seg.t0+nextBottoms[bi];
-    let mode='ok';
-    if(focus&&sc==='timing'&&k==='early') mode='early';
-    if(focus&&sc==='timing'&&k==='late') mode='late';
-    if(focus&&sc==='restart') mode='early';
-    if(mode==="ok"){ jobs.push({j,dep:tb-PR-DEP,jump:tb}); out.count.push(tb); if(focus) out.marks.push(tb-PR-0.3,tb-PR-DEP,tb,tb+0.45); bi++; continue; }
-    if(mode==='late'){ out.empty.push(tb); jobs.push({j,dep:tb+0.25,jump:tb+PR,wait:tb-0.25}); out.count.push(tb+PR); out.marks.push(tb-PR-0.08,tb-0.1,tb+PR); bi+=2; continue; }
-    // 引っかかる。早すぎ：前の子が跳ぶ前に、下りてくる縄に入り口でぶつかる（前の子も跳べなくなる）。⑤：真ん中で足に当たる
-    const early=sc==='timing', tbPrev=tb-PR;
-    const tc=early?tbPrev-0.15:tb-0.05, psiC=seg.psi0+OMEGA*(tc-seg.t0); const pause=(sc==='restart'&&k==='bad')?5.0:1.5;
-    const dep=early?tbPrev-0.45:tb-PR-DEP;
-    jobs.push({j,dep,caught:tc,frac:early?0.18:0.93,trip:true,jump:null,pause});
-    if(early&&j>0){ const pj=jobs[j-1]; pj.caught=tc; pj.frac=0.97; pj.trip=false; pj.jump=null; out.count.pop(); }
-    seg.t1=tc; const st={t0:tc,t1:tc+pause,psiS:psiC,stop:true}; segs.push(st); out.stops.push([tc,tc+pause]);
+  const k=kindKey, sc=scnKey, segs=[]; let seg={t0:0,psi0:-Math.PI*0.6}; segs.push(seg);
+  const nextBottom=(sg,after)=>{ const n=Math.ceil((sg.psi0+OMEGA*(after-sg.t0))/TAU); return sg.t0+(n*TAU-sg.psi0)/OMEGA; };
+  const out={segs,count:[],empty:[],stops:[],marks:[],caughts:[],legs:[],qrec:{A:[],B:[]}};
+  for(let j=0;j<N;j++) out.legs.push([]);
+  // 初めの列：A に 0,2,4,6、B に 1,3,5,7
+  for(let j=0;j<N;j++){ const sd=j%2?'B':'A'; out.qrec[sd].push({kid:j,join:-10+j*0.001,leave:Infinity,ready:-10,from:null}); }
+  const slotPos=(sd,c)=>({x:SIDE[sd].W.x+SIDE[sd].Q.x*c,z:SIDE[sd].W.z+SIDE[sd].Q.z*c});
+  const plen=pts=>{let d=0; for(let i=1;i<pts.length;i++) d+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); return d;};
+  function enqueue(kid,sd,fromPts,t0,spd){ // 抜けた後、回し手の外を回って反対の列の後ろへ
+    const q=out.qrec[sd], waiting=q.filter(r=>r.leave===Infinity).length, end=slotPos(sd,waiting);
+    const pts=fromPts.concat(SIDE[OTHER[sd]].ret,[end]), ready=t0+plen(pts)/spd;
+    q.push({kid,join:ready,leave:Infinity,ready,ret:pts,t0,spd,end}); return ready; }
+  let t=nextBottom(seg,PR+DEP+0.05), rot=0, focusFirst=true, focusDone=0, extra=99;
+  while(rot<60&&extra>0){
+    const sd=rot%2?'B':'A', tb=t, q=out.qrec[sd];
+    const cand=q.filter(r=>r.leave===Infinity&&r.ready<=tb-PR-DEP).sort((x,y)=>x.join-y.join)[0];
+    if(!cand){ out.empty.push(tb); rot++; t=nextBottom(seg,tb+0.01); continue; }
+    const kid=cand.kid, focus=kid===FOCUS&&focusFirst&&sd==='A';
+    let mode='ok'; if(focus){ if(sc==='timing') mode=k; else mode=k==='ok'?'trip':'trip'; }
+    if(mode==='late'){ out.empty.push(tb); focusFirst=false; out.marks.push(tb-PR-DEP-0.25,tb-0.15,tb+PR-DEP); rot++; t=nextBottom(seg,tb+0.01); continue; }
+    if(mode==='ok'){ cand.leave=tb-PR-DEP; const tE=tb+LH/V1;
+      out.legs[kid].push({type:'x',sd,dep:tb-PR-DEP,jump:tb,tE}); out.count.push(tb);
+      const r=enqueue(kid,OTHER[sd],[SIDE[sd].E],tE,2.2); out.legs[kid][out.legs[kid].length-1].rec=out.qrec[OTHER[sd]][out.qrec[OTHER[sd]].length-1];
+      if(focus){ out.marks.push(tb-PR-DEP-0.25,tb-PR-DEP,tb,tb+0.45); focusFirst=false; }
+      if(kid===FOCUS){ focusDone++; if(focusDone===2&&sc==='timing'&&k==='ok') out.marks.push(tb-PR-DEP); if(focusDone>=2) extra=Math.min(extra,1); }
+      rot++; t=nextBottom(seg,tb+0.01); if(extra<99) extra--; continue; }
+    // 引っかかる（早すぎ：入り口で、前の子が跳ぶ前に。⑤：真ん中で足に）
+    const early=mode==='early', tbPrev=tb-PR;
+    const tc=early?tbPrev-0.15:tb-0.05, psiC=seg.psi0+OMEGA*(tc-seg.t0), pause=(sc==='restart'&&k==='bad')?5.0:1.5;
+    const dep=early?tbPrev-0.45:tb-PR-DEP, frac=early?0.18:0.93;
+    cand.leave=dep;
+    const P0={x:lerp(SIDE[sd].W.x,0,frac),z:lerp(SIDE[sd].W.z,0,frac)};
+    out.legs[kid].push({type:"c",sd,dep,caught:tc,frac,trip:true}); out.caughts.push(tc); if(kid===FOCUS) focusDone++;
+    enqueue(kid,OTHER[sd],[P0,SIDE[sd].E],tc+0.4,2.4); out.legs[kid][out.legs[kid].length-1].rec=out.qrec[OTHER[sd]][out.qrec[OTHER[sd]].length-1];
+    if(early){ // 前の子（反対側から入って真ん中にいる）も跳べない
+      for(let j=0;j<N;j++){ const L=out.legs[j][out.legs[j].length-1]; if(L&&L.type==='x'&&Math.abs(L.jump-tbPrev)<1e-6){
+        const os=L.sd, P1={x:lerp(SIDE[os].W.x,0,0.97),z:lerp(SIDE[os].W.z,0,0.97)};
+        Object.assign(L,{type:'c',caught:tc,frac:0.97,trip:false}); delete L.jump; out.count.splice(out.count.indexOf(tbPrev),1);
+        const R=L.rec; const pts=[P1,SIDE[os].E].concat(SIDE[OTHER[OTHER[os]]].ret).concat([R.end]); R.ret=pts; R.t0=tc+0.4; R.spd=2.4; R.ready=R.join=R.t0+plen(pts)/2.4; } } }
+    seg.t1=tc; segs.push({t0:tc,t1:tc+pause,psiS:psiC,stop:true}); out.stops.push([tc,tc+pause]);
     out.marks.push(early?dep:tbPrev-0.08, tc, tc+Math.min(1.0,pause*0.4));
-    // 再開：回し手は縄を上へ持ち上げて回し始める（ψ=π から）
-    const psi0=Math.PI*1.0; seg={t0:tc+pause,psi0}; segs.push(seg);
-    nextBottoms.length=0; psi=psi0; for(let i=0;i<40;i++) nextBottoms.push(((Math.ceil(psi/TAU)+i)*TAU-psi)/OMEGA);
-    bi=(nextBottoms[0]<0.5)?2:1; // 次の子は最初の「トン」の後に入る
-    // 再開の局面の印
-    if(sc==='restart') out.marks.push(seg.t0+0.2);
+    seg={t0:tc+pause,psi0:Math.PI}; segs.push(seg); if(sc==='restart') out.marks.push(seg.t0+0.2);
+    focusFirst=false; rot++; t=nextBottom(seg,seg.t0+PR+DEP+0.05);
   }
-  seg.t1=Infinity;
-  const lastJ=jobs[jobs.length-1]; out.DUR=(lastJ.jump||lastJ.caught)+1.6;
-  if(out.marks.length) out.marks.sort((a,b)=>a-b);
+  seg.t1=Infinity; out.DUR=t-PR+2.2; out.marks.sort((a,b)=>a-b);
   return out;
 }
 function ropeState(t){ for(const s of PLAN.segs){ if(t>=s.t0&&t<s.t1){ if(s.stop){ const u=smooth((t-s.t0)/0.35), ur=smooth((s.t1-t)/0.35); return {psi:s.psiS,slack:Math.min(u,ur)*0.85,stop:true}; } return {psi:s.psi0+OMEGA*(t-s.t0),slack:0}; } } return {psi:0,slack:0}; }
 
-// ---- 跳ぶ子の位置：列で待つ→（出る）→真ん中→（跳ぶ）→抜ける→戻り道→列の後ろ
-function pathPts(){ return [C0,E0].concat(RET); }
+// ---- 跳ぶ子の位置：列で待つ→（出る）→斜めに通り抜けながら跳ぶ→抜けた側の回し手の外を回る→反対の列の後ろ
 function along(pts,d){ let tot=0; for(let i=1;i<pts.length;i++) tot+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); if(d>tot) return null;
-  for(let i=1;i<pts.length;i++){ const a=pts[i-1],b=pts[i],l=Math.hypot(b.x-a.x,b.z-a.z); if(d<=l) return {x:lerp(a.x,b.x,d/l),z:lerp(a.z,b.z,d/l),h:Math.atan2(b.x-a.x,b.z-a.z)}; d-=l; }
-  const a=pts[pts.length-2], b=pts[pts.length-1]; return {x:b.x,z:b.z,h:Math.atan2(b.x-a.x,b.z-a.z)}; }
-function personAt(j,t){ // 戻り値 {x,z,h(向き),y(跳ぶ高さ),run(走りの位相),spd,air,caught}。止まらずに斜めに通り抜け、真ん中で跳びながら進む
-  const J=PLAN.jobs[j]; const qpos=q=>({x:W0.x+QD.x*q,z:W0.z+QD.z*q,h:Math.atan2(-W0.x,-W0.z)});
-  const hIn=Math.atan2(E0.x-W0.x,E0.z-W0.z), LH=Math.hypot(W0.x,W0.z); // 通り抜ける線の向き・半分の長さ
-  const onLine=s=>({x:W0.x+(E0.x-W0.x)*s/(2*LH), z:W0.z+(E0.z-W0.z)*s/(2*LH), h:hIn});
-  const dep=J.wait?J.jump-PR-DEP:J.dep;
-  if(t<dep){ let q=0; for(let i=0;i<j;i++){ const Ji=PLAN.jobs[i], di=Ji.wait?Ji.jump-PR-DEP:Ji.dep; if(t<di) q++; } const p=qpos(q), pq=qpos(q+1);
-    let f=0; for(let i=0;i<j;i++){ const Ji=PLAN.jobs[i], di=Ji.wait?Ji.jump-PR-DEP:Ji.dep; if(t>=di&&t<di+0.4) f=Math.max(f,1-(t-di)/0.4); }
-    return {x:lerp(p.x,pq.x,f),z:lerp(p.z,pq.z,f),h:p.h,y:0,run:0,spd:f>0?1:0}; }
-  if(J.caught!=null){ // 縄が当たって止まり、その後そのまま抜けて列へ
-    const sC=J.frac*LH, P0=onLine(sC);
-    if(t<J.caught){ const f=Math.min(1,(t-dep)/Math.max(0.2,J.caught-dep)); return Object.assign(onLine(sC*f),{y:0,run:(t-dep)*3.2,spd:1}); }
-    if(t<J.caught+0.4) return {x:P0.x,z:P0.z,h:hIn,y:0,run:0,spd:0,caught:J.trip};
-    const r=along([P0,E0].concat(RET),(t-J.caught-0.4)*2.4); return r&&Object.assign(r,{y:0,run:(t-J.caught)*3.0,spd:1}); }
-  // 通り抜け：出てから真ん中まではだんだん速く（縄の底が来る時刻に真ん中）、跳びながら進み、抜けたら同じ速さで回し手の横へ
-  const tb=J.jump, T1=tb-dep, V1=1.6; // 真ん中での速さ（m/秒）
-  let sPos;
-  if(t<tb){ const u=(t-dep)/T1, v0=Math.max(0.2,2*LH/T1-V1); sPos=(v0*u+(LH/T1*3-2*v0-V1)*u*u+(v0+V1-2*LH/T1)*u*u*u)*T1; } // 位置と速さがつながる3次式
-  else sPos=LH+V1*(t-tb);
-  // 跳ぶ：縄の底が足の下を通る前後0.16秒だけ浮く（低く、ひざから下をたたむ）
-  const ua=(t-(tb-0.16))/0.32, air=ua>0&&ua<1, y=air?0.07*Math.sin(Math.PI*ua):0;
-  if(sPos<=2*LH) return Object.assign(onLine(sPos),{y,run:(t-dep)*3.0,spd:air?0.3:1,air,tuck:air?Math.sin(Math.PI*ua):0});
-  const r=along([E0].concat(RET),sPos-2*LH); return r&&Object.assign(r,{y:0,run:(t-dep)*3.2,spd:1});
+  for(let i=1;i<pts.length;i++){ const a=pts[i-1],b=pts[i],l=Math.hypot(b.x-a.x,b.z-a.z); if(d<=l) return {x:lerp(a.x,b.x,d/l),z:lerp(a.z,b.z,d/l),h:Math.atan2(b.x-a.x,b.z-a.z)}; d-=l; } return null; }
+function qCount(sd,R,t){ // 列で自分より前にいる人数（前の人が出たら0.4秒で詰める）
+  let c=0; PLAN.qrec[sd].forEach(r=>{ if(r===R||r.join>=R.join||r.join>t) return; if(r.leave>t) c+=1; else if(t-r.leave<0.4) c+=1-(t-r.leave)/0.4; }); return c; }
+function personAt(j,t){ // 戻り値 {x,z,h,y,run,spd,air,tuck,caught}
+  // 1) 列にいる時
+  for(const sd of ['A','B']) for(const R of PLAN.qrec[sd]){ if(R.kid!==j) continue;
+    if(R.ret&&t>=R.t0&&t<R.join){ const r=along(R.ret,(t-R.t0)*R.spd); if(r) return Object.assign(r,{y:0,run:(t-R.t0)*3.2,spd:1}); }
+    if(t>=R.join&&t<R.leave){ const S=SIDE[sd], c=qCount(sd,R,t), p={x:S.W.x+S.Q.x*c,z:S.W.z+S.Q.z*c}, h=Math.atan2(-S.W.x,-S.W.z);
+      if(R.end&&t<R.join+0.4){ const f=smooth((t-R.join)/0.4); return {x:lerp(R.end.x,p.x,f),z:lerp(R.end.z,p.z,f),h,y:0,run:(t-R.join)*3,spd:1}; }
+      let moving=false; PLAN.qrec[sd].forEach(r=>{ if(r.join<R.join&&t>=r.leave&&t-r.leave<0.4) moving=true; });
+      return {x:p.x,z:p.z,h,y:0,run:t*3,spd:moving?1:0}; } }
+  // 2) 通り抜け・引っかかり
+  for(const L of PLAN.legs[j]){ const S=SIDE[L.sd], hIn=Math.atan2(S.E.x-S.W.x,S.E.z-S.W.z);
+    const onLine=s=>({x:S.W.x+(S.E.x-S.W.x)*s/(2*LH), z:S.W.z+(S.E.z-S.W.z)*s/(2*LH), h:hIn});
+    if(L.type==='c'){ if(t<L.dep||t>=L.caught+0.4) continue; const sC=L.frac*LH;
+      if(t<L.caught){ const f=Math.min(1,(t-L.dep)/Math.max(0.2,L.caught-L.dep)); return Object.assign(onLine(sC*f),{y:0,run:(t-L.dep)*3.2,spd:1}); }
+      const P0=onLine(sC); return {x:P0.x,z:P0.z,h:hIn,y:0,run:0,spd:0,caught:L.trip}; }
+    if(t<L.dep||t>=L.tE) continue;
+    const tb=L.jump, T1=tb-L.dep; let sPos;
+    if(t<tb){ const u=(t-L.dep)/T1, v0=Math.max(0.2,2*LH/T1-V1); sPos=(v0*u+(LH/T1*3-2*v0-V1)*u*u+(v0+V1-2*LH/T1)*u*u*u)*T1; } else sPos=LH+V1*(t-tb);
+    const ua=(t-(tb-0.16))/0.32, air=ua>0&&ua<1, y=air?0.07*Math.sin(Math.PI*ua):0;
+    return Object.assign(onLine(Math.min(sPos,2*LH)),{y,run:(t-L.dep)*3.0,spd:air?0.3:1,air,tuck:air?Math.sin(Math.PI*ua):0}); }
+  return null;
 }
 
 // ---- 注目する子の姿勢（走る・跳ぶ・引っかかって止まる）
@@ -558,7 +574,7 @@ function frameAt(t){
   // 出来事の表示
   let msg='';
   PLAN.empty.forEach(x=>{ if(t>=x-0.05&&t<x+0.7) msg='空回し'; });
-  PLAN.jobs.forEach(J=>{ if(J.caught!=null&&t>=J.caught&&t<J.caught+0.9) msg='ひっかかった'; });
+  PLAN.caughts.forEach(x=>{ if(t>=x&&t<x+0.9) msg='ひっかかった'; });
   // 「トン」：縄の底が +Z 側で床に当たる瞬間（回っている時だけ）
   if(!rs.stop){ const ph=((rs.psi%TAU)+TAU)%TAU; if(ph>TAU-0.62&&ph<TAU-0.38) msg=msg||'トン'; }
   flash.style.display=msg?'block':'none'; flash.textContent=msg;
