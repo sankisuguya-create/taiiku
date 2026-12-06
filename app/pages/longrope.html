@@ -736,7 +736,7 @@ function frame(now){
       const jv=JF.root.visible, mv=selMark.visible; if(POV==='J'){ JF.root.visible=false; if(SEL===FOCUS) selMark.visible=false; }
       renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); JF.root.visible=jv; selMark.visible=mv; requestAnimationFrame(frame); return; }
     cam.fov=32;
-    const dist=(top?8:6.6)*zoom, cy=0.7;
+    const dist=(top?8:7.6)*zoom, cy=0.7;
     cam.aspect=W/Hh; cam.position.set(Math.sin(az)*Math.cos(el)*dist,cy+Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);
     cam.up.set(top?Math.sin(az+Math.PI)*0+0:0,1,0); cam.lookAt(0.3,top?0:cy,0); cam.updateProjectionMatrix();
     renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); }
