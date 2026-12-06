@@ -205,7 +205,8 @@ function buildPlan(){
   return out;
 }
 function ropeState(t){ for(const s of PLAN.segs){ if(t>=s.t0&&t<s.t1){ if(s.stop){ const u=smooth((t-s.t0)/0.35), ur=smooth((s.t1-t)/0.35); return {psi:s.psiS,slack:Math.min(u,ur)*0.85,stop:true}; }
-  return {psi:lerp(s.psi0,s.psi1,(t-s.t0)/(s.t1-s.t0)),slack:0,wide:s.wide?1:0,fast:s.fast?1:0}; } } return {psi:0,slack:0}; }
+  let u=(t-s.t0)/(s.t1-s.t0); if(s.fast) u=u-0.5*Math.sin(TAU*u)/TAU; // 速く回す回は、後半（手が下へ回る所から）グイッと速く
+  return {psi:lerp(s.psi0,s.psi1,u),slack:0,wide:s.wide?1:0,fast:s.fast?1:0}; } } return {psi:0,slack:0}; }
 
 // ---- 跳ぶ子の位置：列で待つ→（出る）→斜めに通り抜けながら跳ぶ→抜けた側の回し手の外を回る→反対の列の後ろ
 function along(pts,d){ let tot=0; for(let i=1;i<pts.length;i++) tot+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); if(d>tot) return null;
@@ -261,16 +262,17 @@ function poseTurner(f,side,rs,t,lookAt){ const J_=f.J_;
   ['R','L'].forEach(sd=>{J_['cl'+sd].rotation.set(0,0,0);J_['fr'+sd].quaternion.set(0,0,0,1);J_['wr'+sd].rotation.set(0,0,0);});
   // 大きく回す回（おそい子の時）：体全体を使う。縄が上がる間は伸び上がってかかとを上げ、列の側へ下ろす間は腰を列の側へ寄せ、ひざを曲げて沈み、胴をひねる
   const a=rs.wide||0, ph=((rs.psi%TAU)+TAU)%TAU, up=a*(1-Math.cos(ph))/2, dn=a*Math.max(0,-Math.sin(ph))**1.5; // どちらも縄の底（ph=0）で0
-  const fa=rs.fast||0, fe=fa*(1-Math.cos(ph))/2, fs=fa*Math.sin(ph); // 速く回す回（早い子の時）：縄の底で0
+  // 速く回す回（早い子の時）：回す手が上から列の側へ回り、下へ、上へと回る間（手の角度 1.5π〜縄の底）だけ、体を列と反対へ少し倒し、ひじを反対の腕の方へ寄せてグイッと回す
+  const fa=rs.fast||0, WS=1.5*Math.PI-LEAD, fw=ph>WS?(ph-WS)/(TAU-WS):0, fe=fa*Math.sin(Math.PI*fw)**2, fs=fe;
   const bob=rs.stop?0:0.015*(1+Math.cos(rs.psi*1));
-  f.body.position.set(side*0.13*dn-side*0.12*fe,-0.03-bob+0.05*up-0.13*dn-0.05*fe,0);
-  J_.pelvis.rotation.set(0,0,side*-6*D*dn+side*7*D*fe); J_.spine.rotation.set((8+10*dn+6*fe)*D,side*18*D*dn-side*14*D*fs,side*8*D*dn-side*12*D*fe); J_.chest.rotation.set((2-10*up+6*dn+8*fs)*D,side*12*D*dn-side*10*D*fs,-side*6*D*fe); J_.neck.rotation.set(0,0,0); J_.head.rotation.set(0,0,0);
+  f.body.position.set(side*0.13*dn-side*0.045*fe,-0.03-bob+0.05*up-0.13*dn-0.02*fe,0);
+  J_.pelvis.rotation.set(0,0,side*-6*D*dn+side*3*D*fe); J_.spine.rotation.set((8+10*dn+3*fe)*D,side*18*D*dn-side*8*D*fs,side*8*D*dn-side*4*D*fe); J_.chest.rotation.set((2-10*up+6*dn+4*fs)*D,side*12*D*dn-side*6*D*fs,-side*2*D*fe); J_.neck.rotation.set(0,0,0); J_.head.rotation.set(0,0,0);
   f.root.updateMatrixWorld(true);
   [['L',1],['R',-1]].forEach(([sd,sx])=>{ const fz=(side<0?-sx:sx)*0.15; // 足は床に置いたまま（世界の位置で固定）。伸び上がる時はかかとを上げる
     MQ_solveLeg(f,sd,v3(f.root.position.x,DIM.ankleH+0.05*up,fz),sx); });
-  f.armIK('R',handPos(side,rs.psi,rs.slack,rs.wide,rs.fast),v3(-0.5,-1,-0.15).normalize()); // ひじは下・やや外へ（肩から腕全体で大きく回す）
+  f.armIK('R',handPos(side,rs.psi,rs.slack,rs.wide,rs.fast),v3(-0.5,-1,-0.15).lerp(v3(0.8,-0.5,0.2),fe).normalize()); // 速く回す時は、ひじを反対の腕の方へ寄せる // ひじは下・やや外へ（肩から腕全体で大きく回す）
   f.fingers.R.forEach(g=>{g.base.rotation.set(-75*D,0,0); g.j2.rotation.set(-85*D,0,0);}); f.fingers.R.thumb.tj.rotation.set(-0.6,0,0); // 縄をにぎる
-  J_.shL.rotation.set(-0.1-0.5*dn+0.4*fs,0,0.12+0.5*up+0.35*fe); J_.elL.rotation.set(-0.25-0.4*up-0.6*fe,0,0); // 回さない手：ふだんは体の横、大きく回す時は釣り合いをとって広げる
+  J_.shL.rotation.set(-0.1-0.5*dn+0.15*fs,0,0.12+0.5*up+0.12*fe); J_.elL.rotation.set(-0.25-0.4*up-0.3*fe,0,0); // 回さない手：ふだんは体の横、大きく回す時は釣り合いをとって広げる
   f.root.updateMatrixWorld(true); if(lookAt) f.aimHead(lookAt,0.7); }
 
 // ---- 1コマ
