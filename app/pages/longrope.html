@@ -1,0 +1,818 @@
+<!-- 生成物：元のファイルと lib/ から tools/build.py で組み立て。直接直さない -->
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大なわ 八の字とびの注意点</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+/* 配置は jumprope と同じ（舞台→いまの局面とこつ→再生バー→場面・よい／よくない・速さ・局面・視点）。寸法も jumprope に合わせる（ボタンの高さ48px） */
+:root{
+  --bg:#eef3f6; --fg:#1d2a33; --muted:#5b6b76; --panel:#ffffff; --line:#d3dde4;
+  --stage:#dfe8ee; --accent:#e0761c; --accent-fg:#ffffff;
+  --joint:#e0761c; --rope:#c2255c; --token:#9aa7b3; --ok:#0b7a3b; --ng:#b3261e;
+  --font:"Zen Maru Gothic","Hiragino Maru Gothic ProN","BIZ UDPGothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141b20; --fg:#e6edf2; --muted:#9aabb6; --panel:#1d262d; --line:#2f3c46;
+  --stage:#22303a; --accent:#f08a3a; --accent-fg:#141b20; --ok:#5cc98a; --ng:#ff8a80; color-scheme:dark}}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+.wrap{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1{font-size:1.25rem;margin:0}
+.stage{position:relative;width:100%;aspect-ratio:16/10;max-height:58vh;border-radius:12px;overflow:hidden;background:var(--stage);touch-action:none}
+.fadeBtn{position:absolute;left:10px;bottom:10px;width:56px;height:56px;min-height:56px;padding:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--panel) 88%,transparent);color:var(--fg);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.fadeBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.seekrow{display:flex;align-items:center;min-height:48px;margin-top:-4px}.seekrow input{width:100%}
+.stage canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;left:10px;top:10px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.hud span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-weight:700;font-size:1rem}
+.badge{position:absolute;right:10px;top:10px;border-radius:8px;padding:4px 12px;font-weight:700;font-size:1.05rem;color:#fff}
+.badge.ok{background:var(--ok)} .badge.ng{background:var(--ng)}
+[hidden]{display:none!important}
+.hud,.badge{display:none} /* 2026-12-06 利用者の指摘：画面上部の説明は出さない（数える処理は検証用に残す） */
+.flash{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);font-weight:700;font-size:1.6rem;padding:6px 16px;border-radius:10px;background:var(--panel);border:2px solid var(--line);display:none}
+.phase{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:4.2em}
+.phase h2{margin:0 0 2px;font-size:1.15rem}
+.phase p{margin:0;font-size:1rem;line-height:1.6}
+.bar{display:flex;gap:8px;align-items:center}
+.bar #speedBtn{display:flex;align-items:center;gap:6px;padding:0 10px}
+#speedBtn .sp-ic{font-size:1.1rem;color:var(--accent);transition:transform .25s}
+#speedBtn.spin .sp-ic{transform:rotate(360deg)}
+#speedBtn .sp-st{display:flex;gap:3px}
+#speedBtn .sp-st span{min-width:2.6em;text-align:center;box-sizing:border-box;font-size:.85rem;padding:4px 7px;border-radius:7px;color:var(--muted);background:transparent;transition:background .15s,color .15s}
+#speedBtn .sp-st span.on{background:var(--accent);color:#fff}
+.seekrow input[type=range]{flex:1;min-width:0;height:48px;accent-color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#bpmIn{font:inherit;font-weight:700;font-size:1.2rem;width:4.5em;min-height:48px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
+.label{font-size:.8rem;color:var(--muted);width:100%;margin:0}
+button{font:inherit;font-weight:700;min-height:48px;padding:0 16px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#play{min-width:96px}
+.note{font-size:.78rem;color:var(--muted);margin:0;line-height:1.6}
+</style>
+<div class="wrap">
+  <h1>大なわ 八の字とびの注意点</h1>
+  <div class="stage" id="stage">
+    <div class="hud"><span id="hudCount">0回</span><span id="hudEmpty">空回し 0</span><span id="hudStop">止まった時間 0.0秒</span><span id="hudLegend" style="display:none">赤＝入るのがおそい子　青＝早い子</span></div>
+    <div class="badge ok" id="badge">よい動き</div>
+    <div class="flash" id="flash"></div>
+    <button id="fadeBtn" class="fadeBtn" aria-pressed="false" aria-label="えらんだ子と回し手以外をうすくする" title="ほかをうすく（人形をタップしてえらぶ）"><svg viewBox="0 0 36 28" width="42" height="33" aria-hidden="true"><g fill="currentColor"><circle cx="18" cy="6" r="4"/><rect x="14" y="11" width="8" height="15" rx="3"/></g><g fill="currentColor" opacity=".3"><circle cx="6" cy="9" r="3.2"/><rect x="3" y="13.5" width="6.4" height="12.5" rx="2.5"/><circle cx="30" cy="9" r="3.2"/><rect x="26.6" y="13.5" width="6.4" height="12.5" rx="2.5"/></g></svg></button>
+  </div>
+  <div class="seekrow"><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
+  <div class="phase" aria-live="polite" hidden><h2 id="phName"></h2><p id="phTip"></p></div>
+  <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ。押すたびに 1/4・1/2・1 と変わる"><span class="sp-ic" aria-hidden="true">⟳</span><span class="sp-st"><span data-v="0.25">1/4</span><span data-v="0.5" class="on">1/2</span><span data-v="1">1</span></span></button></div>
+  <div class="row" id="techs"><p class="label">場面</p></div>
+  <div class="row" id="povs"><p class="label">見る目</p></div>
+  <div class="row" id="kinds" hidden></div>
+  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）</p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
+    <div class="row" id="phases" hidden></div><div id="views" hidden></div><div id="zooms" hidden></div><!-- 2026-12-06 利用者の指摘：局面・見る向き・大きさのボタンは出さない（指でドラッグ・2本指でつまむ操作は残す） -->
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script>
+(function(){
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.25)); // 児童端末（4GB）向けに抑える
+stage.insertBefore(renderer.domElement,stage.firstChild);
+const scene=new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.6); sun.position.set(2,4,3); scene.add(sun);
+const cam=new THREE.PerspectiveCamera(32,1.6,0.1,60);
+// ---- lib/mannequin.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
+// 模擬人形の組み立て（共通部品）。docs/mannequin.md が仕様。
+// 見た目は2種類を切り替える：'doll'（ドール型＝ボディくん型のなめらかな人体）／'wire'（針金型＝網目と断面の輪。透けて奥が見える）
+// 関節：pelvis spine spine2 chest neck head / clR shR elR wrR（左も同じ）/ hpR knR anR（左も同じ）
+//   spine＝腰椎、spine2＝下の胸椎、chest＝上の胸椎（3つで背中を反る・丸める）。clR/clL＝鎖骨（肩を引く・すくめる＝胸を張る）
+// 前は +Z、人形の右は −X。腕・脚は下（−Y）へ伸びる。各ページは //@include で埋め込む（tools/build.py）。
+function buildMannequin(THREE, css){
+  const H=1.6, HEADS=6, GIRTH=1.1;
+  // 体節の長さは身長比の実測値（Drillis & Contini）
+  const R={chin:0.870,shoulder:0.818,hipJ:0.530,knee:0.285,ankle:0.039,upperArm:0.186,forearm:0.146,hand:0.108,hipJW:0.10,footL:0.152};
+  // 周径から出した半径（身長比）。[位置t, 半径]。ふくらはぎ・太もも・上腕のふくらみを残す
+  const PROF={upper:[[0,.030],[.35,.029],[.8,.023],[1,.021]], fore:[[0,.023],[.25,.024],[.8,.017],[1,.015]],
+              thigh:[[0,.050],[.15,.052],[.6,.040],[1,.031]], shank:[[0,.031],[.3,.035],[.75,.022],[1,.019]]};
+  const hh=H/HEADS, s=(H-hh)/(R.chin*H), L=v=>v*H*s, G=v=>v*H*s*GIRTH;
+  const v3=(x,y,z)=>new THREE.Vector3(x,y,z);
+  // 見た目（役割ごとの材質）
+  const lam=c=>new THREE.MeshLambertMaterial({color:c});
+  const lam2=c=>new THREE.MeshLambertMaterial({color:c,side:THREE.DoubleSide});
+  const wir=c=>new THREE.MeshBasicMaterial({color:c,wireframe:true,transparent:true,opacity:0.85});
+  const solid=c=>new THREE.MeshBasicMaterial({color:c});
+  const SKIN={
+    doll:{R:lam('#4f6f9a'),L:lam('#dce5ee'),T:lam('#c9d1da'),S:lam('#d4dbe2'),J:lam('#aeb8c3'),A:lam('#4a545e'),O:lam(css('--joint')||'#e0761c'),
+          BR:lam('#243f66'),BL:lam('#8fa6bf'),BS:lam('#8e9aa7'),G:lam('#7d8894'),P:lam('#e8c4a0')},   // P＝手のひらと指（肌色）   // B*＝腕の裏側（二の腕の後ろ・前腕と手の甲側）
+    wire:{R:wir('#1f4b99'),L:wir('#5fa8e6'),T:wir('#55636e'),S:wir('#55636e'),J:solid('#e0761c'),A:solid('#22303a'),O:solid('#e0761c'),BR:wir('#1f4b99'),BL:wir('#5fa8e6'),BS:wir('#55636e'),G:solid('#7d8894'),P:wir('#55636e')},
+  };
+  const root=new THREE.Group(), body=new THREE.Group(); root.add(body);
+  const J_={}, allMeshes=[];
+  const J=(p,name,x,y,z)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);if(name)J_[name]=g;return g;};
+  const mesh=(geo,role,p,x,y,z,opt)=>{const o=new THREE.Mesh(geo,SKIN.doll[role]);o.position.set(x||0,y||0,z||0);o.userData.role=role;
+    if(opt)Object.assign(o.userData,opt);p.add(o);allMeshes.push(o);return o;};
+  const ell=(p,rx,ry,rz,y,role,z)=>{const o=mesh(new THREE.SphereGeometry(1,20,14),role,p,0,y,z);o.scale.set(rx,ry,rz);return o;};
+  const ring=(p,r,y,role)=>{const o=mesh(new THREE.TorusGeometry(r,0.0025,4,24),role,p,0,y,0,{wireOnly:true});o.rotation.x=Math.PI/2;return o;};
+  const joint=(p,r)=>mesh(new THREE.SphereGeometry(r,14,10),'J',p);
+  function limb(p,len,prof,role){
+    const pts=prof.map(([t,r])=>[t,G(r)]);
+    const v=[new THREE.Vector2(0,0)]; pts.forEach(([t,r])=>v.push(new THREE.Vector2(r,-t*len))); v.push(new THREE.Vector2(0,-len));
+    v.reverse(); // 下から上の順にすると面が外を向く（逆だと内側が見えて透けて見える）
+    mesh(new THREE.LatheGeometry(v,18),role,p);
+    [.25,.5,.75].forEach(u=>{let r=pts[0][1];for(let i=1;i<pts.length;i++)if(pts[i][0]>=u){const [t0,a0]=pts[i-1],[t1,a1]=pts[i];r=a0+(a1-a0)*(u-t0)/(t1-t0);break;} ring(p,r,-u*len,role);});
+  }
+  function backHalf(p,len,prof,role){ // 体節の後ろ半分を、わずかに大きい半円の回転体で覆う
+    const v=[]; prof.forEach(([t,r])=>v.push(new THREE.Vector2(G(r)*1.012,-t*len))); v.reverse();
+    const g=new THREE.LatheGeometry(v,12,Math.PI/2,Math.PI);   // phi=π が −Z（後ろ）
+    mesh(g,role,p,0,0,0,{dollOnly:true});
+  }
+  const DEP=0.68;
+  function trunk(p,pts,role){ // pts: [y, 半幅(身長比)]。断面は前後に薄い楕円
+    const v=[new THREE.Vector2(0,pts[0][0])]; pts.forEach(([y,r])=>v.push(new THREE.Vector2(G(r),y))); v.push(new THREE.Vector2(0,pts[pts.length-1][0]));
+    const o=mesh(new THREE.LatheGeometry(v,20),role,p); o.scale.z=DEP; return o;
+  }
+  // ---- 骨格 ----
+  const hipY=L(R.hipJ), shY=L(R.shoulder), spineLen=(shY-hipY)*0.38, chestH=shY-hipY-L(0.05)-spineLen;
+  J(body,'pelvis',0,hipY,0);
+  J(J_.pelvis,'spine',0,L(0.05),0);          // 腰椎
+  J(J_.spine,'spine2',0,spineLen*0.5,0);     // 下の胸椎
+  J(J_.spine2,'chest',0,spineLen*0.5,0);     // 上の胸椎
+  const neckLen=L(R.chin-R.shoulder);
+  J(J_.chest,'neck',0,chestH,0); J(J_.neck,'head',0,neckLen*0.8,0);
+  // 胴（関節ごとに分け、重ねて継ぎ目を隠す。反る・丸めると背中がカーブする）
+  trunk(J_.pelvis,[[-L(.06),.071],[-L(.03),.095],[L(.03),.092],[L(.06),.074]],'T');
+  trunk(J_.spine,[[-spineLen*.05,.075],[spineLen*.3,.073],[spineLen*.58,.075]],'T');
+  trunk(J_.spine2,[[-spineLen*.06,.075],[spineLen*.3,.078],[spineLen*.58,.083]],'T');
+  trunk(J_.chest,[[-chestH*.05,.083],[chestH*.45,.097],[chestH*.85,.095],[chestH,.074],[chestH*1.08,.03]],'T');
+  [J_.spine,J_.spine2].forEach(j=>joint(j,G(.018)));
+  // 背中の印：肩甲骨のマーク。背中の面に貼った絵（左肩甲骨＝後ろから見て「」」、右肩甲骨＝その左右反転。内側の縦線＋下の横線、灰色）
+  // 胸の回転体と同じ形の薄い面（左右に分けて）に描く。腕を上げると絵が少し下がり、下の角が外へ回る（applyRhythm）
+  const scap={}, paints=[]; // paints：背中と顔の絵（針金の見た目では消す）
+  [['L',1],['R',-1]].forEach(([sd,sx])=>{ // sx=1：人形の左（+X）
+    const c=document.createElement('canvas'); c.width=128; c.height=256; const x=c.getContext('2d');
+    // u：左は外側→背骨、右は背骨→外側。縦線は背骨寄り、横線は下で外へ
+    const uIn=sx>0?0.82:0.18, uOut=sx>0?0.30:0.70, vTop=0.80, vBot=0.30, lw=10;
+    x.strokeStyle='#7d8894'; x.lineWidth=lw; x.lineCap='round'; x.beginPath();
+    x.moveTo(uIn*128,(1-vTop)*256); x.lineTo(uIn*128,(1-vBot)*256); x.lineTo(uOut*128,(1-vBot)*256); x.stroke();
+    const tex=new THREE.CanvasTexture(c); tex.center.set(uIn,vBot);
+    const pts=[[chestH*.12,.0855],[chestH*.45,.097],[chestH*.78,.0955]].map(([y,r])=>new THREE.Vector2(G(r)*1.03,y));
+    const phi0=sx>0?Math.PI/2+0.35:Math.PI, phiL=Math.PI/2-0.35;      // phi=π が背中の中央
+    const patch=new THREE.Mesh(new THREE.LatheGeometry(pts,16,phi0,phiL),new THREE.MeshLambertMaterial({map:tex,transparent:true,depthWrite:false}));
+    patch.scale.z=DEP; patch.userData.fixed=true; paints.push(patch); J_.chest.add(patch);   // 見た目の切り替えで材質を変えない
+    scap[sd]=tex;
+  });
+  // 首・頭（鼻で向きを示す）
+  mesh(new THREE.CylinderGeometry(G(.022),G(.026),neckLen,14),'S',J_.neck,0,neckLen/2);
+  joint(J_.neck,G(.016));
+  const headMesh=ell(J_.head,hh*0.37,hh*0.5,hh*0.43,hh*0.5,'S');
+  const nose=mesh(new THREE.ConeGeometry(hh*0.045,hh*0.1,10),'P',J_.head,0,hh*0.45,hh*0.45); nose.rotation.x=Math.PI/2;
+  { // 顔の正面の太字Tの肌色（目・鼻・口がある所）。頭の面に貼った絵
+    const c=document.createElement('canvas'); c.width=256; c.height=256; const x=c.getContext('2d');
+    x.fillStyle='#e8c4a0'; const r=18;
+    const rr=(X,Y,W,H)=>{x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.fill();};
+    rr(28,40,200,62);   // 横の太い棒（両目の高さ）
+    rr(90,40,76,190);   // 縦の太い棒（鼻から口まで）
+    const tex=new THREE.CanvasTexture(c);
+    const g=new THREE.SphereGeometry(1.012,32,20,Math.PI/2-0.75,1.5,Math.PI*0.3,Math.PI*0.42);
+    const face=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex,transparent:true,depthWrite:false}));
+    face.scale.copy(headMesh.scale); face.position.copy(headMesh.position); face.userData.fixed=true; paints.push(face); J_.head.add(face);
+  }
+  [-1,1].forEach(x=>mesh(new THREE.SphereGeometry(hh*0.035,8,6),'A',J_.head,x*hh*0.14,hh*0.56,hh*0.39,{wireOnly:true}));
+  // ---- 手足 ----
+  const handC={}, palmC={}, fingers={R:[],L:[]};
+  const fseg=(len,r)=>{const g=new THREE.Group();mesh(new THREE.CylinderGeometry(r,r*0.9,len,6),'P',g,0,-len/2);mesh(new THREE.SphereGeometry(r*0.9,6,4),'P',g,0,-len);return g;};
+  [['R',-1],['L',1]].forEach(([k,sx])=>{
+    const role=k;
+    const shX=sx*(G(.095)+G(.012)), clX=sx*G(.02);
+    const cl=J(J_.chest,'cl'+k,clX,chestH*0.9,0);                         // 鎖骨（胸の上端の内側を支点に）
+    const sh=J(cl,'sh'+k,shX-clX,chestH*0.85-chestH*0.9,0); joint(sh,G(.03));
+    limb(sh,L(R.upperArm),PROF.upper,role); backHalf(sh,L(R.upperArm),PROF.upper,'B'+k);
+    const el=J(sh,'el'+k,0,-L(R.upperArm),0); joint(el,G(.024));
+    const fr=J(el,'fr'+k,0,0,0);                                            // 前腕のひねり（手のひらを上・下に向ける回転）
+    limb(fr,L(R.forearm),PROF.fore,role); backHalf(fr,L(R.forearm),PROF.fore,'B'+k);   // 前腕の裏（手の甲側）
+    const wr=J(fr,'wr'+k,0,-L(R.forearm),0); joint(wr,G(.0105)); // 手首の球は小さく（手のひらを隠さない）
+    // 手：手のひら＋指4本（各2節）＋親指（2節）
+    const pl=0.058, pw=0.06, pt=0.02; // 手のひらを少し長く
+    mesh(new THREE.BoxGeometry(pw,pl,pt),'P',wr,0,-pl/2);
+    mesh(new THREE.BoxGeometry(pw*1.01,pl*1.01,pt*0.35),'BS',wr,0,-pl/2,-pt*0.35,{dollOnly:true});   // 手の甲
+    { // 手のひらのしわの印：右手＝「て」、左手＝その左右反転（手のひら側から見て）。手のひらの面に貼った絵
+      const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
+      x.save(); if(k==='L'){x.translate(128,0);x.scale(-1,1);}
+      x.fillStyle='#6f7b88'; x.font='bold 112px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('て',64,70); x.restore();
+      const pm=new THREE.Mesh(new THREE.PlaneGeometry(pw*0.95,pl*0.95),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
+      pm.position.set(0,-pl/2,pt/2+0.0015); pm.rotation.z=Math.PI; pm.userData.fixed=true; wr.add(pm); // 指先が下なので絵を180°回して、指を上にして見た時に正しい向き
+    }
+    [[.021,.030,.020,.0058],[.007,.033,.022,.006],[-.007,.031,.021,.0058],[-.021,.024,.017,.0052]].forEach(([x,l1,l2,r],i)=>{
+      const base=new THREE.Group(); base.position.set(sx*x,-pl,0); wr.add(base);
+      const p1=fseg(l1,r); base.add(p1);
+      const j2=new THREE.Group(); j2.position.y=-l1; p1.add(j2); j2.add(fseg(l2,r*0.92));
+      const tip=new THREE.Object3D(); tip.position.y=-l2*0.95; j2.add(tip);
+      fingers[k].push({base,j2,tip,spread:(1.5-i)*sx});
+    });
+    const tb=new THREE.Group(); tb.position.set(sx*pw/2,-0.012,0.004); wr.add(tb);
+    const t1=fseg(0.026,0.0075); tb.add(t1);
+    const tj=new THREE.Group(); tj.position.y=-0.026; t1.add(tj); tj.add(fseg(0.022,0.0068));
+    const ttip=new THREE.Object3D(); ttip.position.y=-0.022; tj.add(ttip);
+    fingers[k].thumb={tb,tj,sx,tip:ttip};
+    const c=new THREE.Object3D(); c.position.y=-0.06; wr.add(c); handC[k]=c;
+    const pc=new THREE.Object3D(); pc.position.set(0,-0.03,pt/2); wr.add(pc); palmC[k]=pc;
+    // 脚
+    const hp=J(J_.pelvis,'hp'+k,sx*L(R.hipJW/2),0,0); joint(hp,G(.034));
+    limb(hp,hipY-L(R.knee),PROF.thigh,role);
+    const kn=J(hp,'kn'+k,0,-(hipY-L(R.knee)),0); joint(kn,G(.03));
+    limb(kn,L(R.knee-R.ankle),PROF.shank,role);
+    const an=J(kn,'an'+k,0,-L(R.knee-R.ankle),0); joint(an,G(.02));
+    // 足：かかと側とつま先に分け、母指球の位置につま先の関節
+    const fL=L(R.footL), ballZ=fL*0.55, fy=-L(R.ankle)*0.5;
+    const heel=mesh(new THREE.BoxGeometry(1,1,1),role,an,0,fy,(-0.2*fL+ballZ)/2); heel.scale.set(G(.034),L(R.ankle),ballZ+0.2*fL);
+    const to=J(an,'to'+k,0,-L(R.ankle),ballZ);                              // つま先（足の指の付け根）
+    const toe=mesh(new THREE.BoxGeometry(1,1,1),role,to,0,L(R.ankle)*0.42,(0.8*fL-ballZ)/2); toe.scale.set(G(.033),L(R.ankle)*0.84,0.8*fL-ballZ);
+    joint(to,G(.012)).position.y=L(R.ankle)*0.4;
+  });
+  // 指の部品にも役割を付ける（fsegで作った分）
+  root.traverse(o=>{if(o.isMesh&&!o.userData.role&&!o.userData.fixed){o.userData.role='S';allMeshes.push(o);}});
+  function setSkin(kind){
+    const sk=SKIN[kind]||SKIN.doll;
+    allMeshes.forEach(o=>{o.material=sk[o.userData.role]; o.visible=o.userData.wireOnly?kind==='wire':(o.userData.dollOnly?kind!=='wire':true);
+      if(o.userData.role==='J'){ if(!o.userData.s0)o.userData.s0=o.scale.x; o.scale.setScalar(o.userData.s0*(kind==='wire'?0.55:1)); } }); // 針金では関節を小さな点に
+  }
+  setSkin('doll');
+  const D=Math.PI/180;
+  // 関節の可動域（度、関節の局所の回転 YXZ）。x:前後に曲げる y:ひねる z:横に曲げる。正の向きは docs/mannequin.md
+  // 数値は一般的な可動域の参考値を、背骨は3つに分けた1つあたりに割った目安（根拠：一般値。個人差が大きい）
+  const ROM={
+    spine:{x:[-20,25],y:[-8,8],z:[-10,10]}, spine2:{x:[-12,18],y:[-12,12],z:[-10,10]}, chest:{x:[-12,15],y:[-15,15],z:[-10,10]},
+    neck:{x:[-30,30],y:[-45,45],z:[-25,25]}, head:{x:[-25,25],y:[-30,30],z:[-15,15]},
+    clR:{x:[-5,5],y:[-25,20],z:[-35,5]}, clL:{x:[-5,5],y:[-20,25],z:[-5,35]},
+    frR:{x:[0,0],y:[-90,90],z:[0,0]}, frL:{x:[0,0],y:[-90,90],z:[0,0]},
+    toR:{x:[-70,10],y:[0,0],z:[0,0]}, toL:{x:[-70,10],y:[0,0],z:[0,0]},
+    knR:{x:[0,150]}, knL:{x:[0,150]},
+  };
+  // 背骨3つへの配分（腰は少なめ、背中の上は多め）。x,y,z は背骨全体での角度（度）。範囲を超えた分は切る
+  const SPLIT={spine:[.35,.25,.25],spine2:[.3,.35,.35],chest:[.35,.4,.4]};
+  function bendSpine(x,y,z){ ['spine','spine2','chest'].forEach(n=>{const r=ROM[n],w=SPLIT[n],c=(v,[a,b])=>Math.max(a,Math.min(b,v));
+    J_[n].rotation.set(c(x*w[0],r.x)*D,c(y*w[1],r.y)*D,c(z*w[2],r.z)*D,'YXZ');}); }
+  // 2関節の逆運動学（親の座標で目標T・曲がる向きP）。sign=-1:ひじ +1:ひざ。伸びきる直前だけやわらかく止める
+  function solve2(j1,j2,T,P,A,B,sign){
+    const S=j1.position.clone();
+    const d=T.clone().sub(S); const Rr=(A+B), raw=d.length(), k0=0.99*Rr, sp=0.0095*Rr;
+    const len=raw<k0?raw:k0+sp*(1-Math.exp(-(raw-k0)/sp)); d.setLength(Math.max(len,Math.abs(A-B)*1.01));
+    const l=d.length(), dirT=d.clone().normalize();
+    const a=Math.acos(Math.min(1,Math.max(-1,(A*A+l*l-B*B)/(2*A*l))));
+    const pole=P.clone().sub(dirT.clone().multiplyScalar(P.dot(dirT))).normalize();
+    const dirU=dirT.clone().multiplyScalar(Math.cos(a)).add(pole.clone().multiplyScalar(Math.sin(a))).normalize();
+    const E=S.clone().add(dirU.clone().multiplyScalar(A));
+    const dirF=S.clone().add(d).sub(E).normalize();
+    const Y=dirU.clone().negate();
+    let Z=dirF.clone().sub(dirU.clone().multiplyScalar(dirF.dot(dirU)));
+    if(Z.lengthSq()<1e-8) Z=pole.clone().multiplyScalar(-sign);
+    Z.normalize(); if(sign>0) Z.negate();
+    const X=new THREE.Vector3().crossVectors(Y,Z).normalize();
+    j1.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z));
+    const bend=Math.acos(Math.min(1,Math.max(-1,dirU.dot(dirF))));
+    j2.rotation.set(sign*bend,0,0);
+  }
+  const ARM1=L(R.upperArm), ARM2=L(R.forearm);
+  // 肩甲上腕リズム：腕を横・上に上げた角度に合わせて鎖骨（肩の付け根）を上げる。腕の角度:肩の付け根の角度＝おおよそ2:1（Inman 1944。個人差あり）
+  function applyRhythm(sd){
+    const v=v3(0,-1,0).applyQuaternion(J_['sh'+sd].quaternion);           // 上腕の向き（鎖骨の座標）
+    const th=Math.acos(Math.max(-1,Math.min(1,-v.y)))/D;                     // 下に下ろした向きからの角度
+    const up=Math.max(0,Math.min(1,(th-30)/150))*28;                         // 30°を超えた分を、最大28°まで
+    const back=Math.max(0,Math.min(1,-v.z/0.8))*8;                           // 腕を後ろへ引くと少し寄せる
+    const sx=sd==='R'?-1:1, r=ROM['cl'+sd];
+    const c=(x,[a,b])=>Math.max(a,Math.min(b,x));
+    J_['cl'+sd].rotation.set(0,c(-sx*back,r.y)*D,c(sx*up,r.z)*D,'YXZ');
+    const k=up/28, tx=scap[sd]; tx.offset.set(0,0.12*k); tx.rotation=sx*k*18*D;   // 肩甲骨のマーク：絵を少し下げ、下の角を外へ回す
+  }
+  // 腕を世界の座標の目標へ（鎖骨の連動を含めて2回解く）。pole は鎖骨の座標での曲がる向き
+  function armIK(sd,target,pole){
+    J_['cl'+sd].rotation.set(0,0,0); J_['fr'+sd].quaternion.set(0,0,0,1);
+    for(let it=0;it<3;it++){ root.updateMatrixWorld(true);   // 解く→鎖骨を合わせる→解く→…（最後は解いて終える）
+      solve2(J_['sh'+sd],J_['el'+sd],J_['cl'+sd].worldToLocal(target.clone()),pole,ARM1,ARM2,-1);
+      if(it<2) applyRhythm(sd); }
+    root.updateMatrixWorld(true);
+  }
+  // 手首のひねりを前腕へ移す（手首に残すのは曲げと横への傾きだけ）。手首の向きを決めた後に呼ぶ
+  const qa=new THREE.Quaternion(), qb=new THREE.Quaternion();
+  function distributeTwist(sd){
+    const wr=J_['wr'+sd], fr=J_['fr'+sd];
+    const q=wr.quaternion; // 前腕の座標での手首の回転
+    const tw=new THREE.Quaternion(0,q.y,0,q.w); if(tw.lengthSq()<1e-9) return; tw.normalize(); // 軸Yまわりのひねり成分
+    let ang=2*Math.atan2(tw.y,tw.w); ang=Math.atan2(Math.sin(ang),Math.cos(ang));
+    const r=ROM['fr'+sd].y, a2=Math.max(r[0]*D,Math.min(r[1]*D,ang));
+    const qt=new THREE.Quaternion().setFromAxisAngle(v3(0,1,0),a2);
+    fr.quaternion.multiply(qt);                                // 前腕をひねる
+    wr.quaternion.premultiply(qt.clone().invert());            // 手首からひねりを抜く（世界での手の向きは同じ）
+    root.updateMatrixWorld(true);
+  }
+  // つま先を床に：足が傾いた分だけつま先の関節を反らせる（w=床についている重み）
+  function toeFlat(sd,w){
+    const an=J_['an'+sd]; an.updateMatrixWorld(true);
+    const f=v3(0,0,1).transformDirection(an.matrixWorld); const pitch=Math.asin(Math.max(-1,Math.min(1,-f.y)))/D; // つま先が下がる向きが正
+    const r=ROM['to'+sd].x; J_['to'+sd].rotation.set(Math.max(r[0],Math.min(r[1],-Math.max(0,pitch)*w))*D,0,0);
+  }
+  // 本人の目線：目の位置から、顔の向きへ。頭の部品は目線を描く間だけ隠す
+  const headParts=[]; J_.head.children.forEach(o=>{if(o.isMesh)headParts.push(o);});
+  const eye=new THREE.Object3D(); eye.position.set(0,hh*0.56,hh*0.3); J_.head.add(eye);
+  function eyeCamera(cam,target){
+    root.updateMatrixWorld(true);
+    const p=new THREE.Vector3(); eye.getWorldPosition(p);
+    const q=new THREE.Quaternion(); eye.getWorldQuaternion(q);
+    cam.position.copy(p); cam.up.copy(v3(0,1,0).applyQuaternion(q));
+    if(target) cam.lookAt(target);                                          // 目で目標を見る（頭が向ききらない分は目が動く）
+    else cam.lookAt(p.clone().add(v3(0,-0.25,1).normalize().applyQuaternion(q))); // 目標がなければ少し下（人の視線の目安）
+    cam.updateProjectionMatrix();
+  }
+  function aimHead(target,k){ // 目標の方へ頭を k の割合だけ向ける（残りは目で見る）。首・頭の可動域で止める
+    if(!target||k<=0) return;
+    root.updateMatrixWorld(true);
+    const p=new THREE.Vector3(); eye.getWorldPosition(p);
+    const q=new THREE.Quaternion(); J_.head.getWorldQuaternion(q);
+    const fwd=v3(0,-0.25,1).normalize().applyQuaternion(q), want=target.clone().sub(p).normalize();
+    const full=new THREE.Quaternion().setFromUnitVectors(fwd,want), part=new THREE.Quaternion().slerp(full,k*0.5);
+    ['neck','head'].forEach(n=>{const j=J_[n]; const pq=new THREE.Quaternion(); j.parent.getWorldQuaternion(pq); const wq=new THREE.Quaternion(); j.getWorldQuaternion(wq);
+      const nw=part.clone().multiply(wq); j.quaternion.copy(pq.invert().multiply(nw));
+      const e=new THREE.Euler().setFromQuaternion(j.quaternion,'YXZ'), r=ROM[n], c=(v,[a,b])=>Math.max(a*D,Math.min(b*D,v));
+      j.rotation.set(c(e.x,r.x),c(e.y,r.y),c(e.z,r.z),'YXZ'); j.updateMatrixWorld(true);});
+  }
+  function showHead(on){ headParts.forEach(o=>{ o.userData.hid=!on; o.visible=on&&!(o.userData.wireOnly&&!wireOn)&&!(wireOn&&paints.includes(o)); }); }
+  let wireOn=false; const _setSkin=setSkin;
+  function setSkin2(k){ wireOn=k==='wire'; _setSkin(k); paints.forEach(o=>{o.visible=!wireOn&&!o.userData.hid;}); }
+  const dims={L1:ARM1,L2:ARM2,T1:hipY-L(R.knee),T2:L(R.knee-R.ankle),hipY,chestH,ankleH:hipY-(hipY-L(R.knee))-L(R.knee-R.ankle),ball:L(R.footL)*0.55,footH:L(R.ankle)};
+  // 腕・脚が体の中心線を越えて交差しないように、目標点を自分の側へ寄せる（世界の座標で受けて返す）
+  function noCross(sd,target,kind){
+    const sx=sd==='R'?-1:1, ref=kind==='leg'?J_.pelvis:J_.chest, min=kind==='leg'?L(R.hipJW/2)*0.5:G(.03);
+    root.updateMatrixWorld(true); const p=ref.worldToLocal(target.clone());
+    if(p.x*sx<min) p.x=sx*min; return ref.localToWorld(p);
+  }
+  // 体の重心（体節ごとの重さの割合：Winter『Biomechanics and Motor Control of Human Movement』の表。体節の中点で近似）
+  const MASS=[['head',null,.081],['pelvis','neck',.497],['shL','elL',.028],['shR','elR',.028],['elL','wrL',.016],['elR','wrR',.016],['wrL',null,.006],['wrR',null,.006],
+              ['hpL','knL',.1],['hpR','knR',.1],['knL','anL',.0465],['knR','anR',.0465],['anL',null,.0145],['anR',null,.0145]];
+  function com(){ root.updateMatrixWorld(true); const c=v3(0,0,0); let m=0; const a=new THREE.Vector3(), b=new THREE.Vector3();
+    MASS.forEach(([p,q,w])=>{ if(p==='head') headMesh.getWorldPosition(a); else J_[p].getWorldPosition(a); if(q){J_[q].getWorldPosition(b); a.add(b).multiplyScalar(0.5);} c.add(a.multiplyScalar(w)); m+=w; });
+    return c.multiplyScalar(1/m); }
+  return {root,body,J_,handC,palmC,fingers,headMesh,setSkin:setSkin2,com,noCross,eyeCamera,showHead,aimHead,ROM,bendSpine,solve2,armIK,applyRhythm,distributeTwist,toeFlat,dims};
+}
+
+// 体育館（本人の目線で、どちらを向いているか分かる目印つき）。opts.center:[x,z] 中心、opts.yaw 向き、opts.target:[x,z] 相手の位置（体育館の中の座標）
+function buildGym(THREE, opts){
+  opts=opts||{}; const g=new THREE.Group(); const [gx,gz]=opts.center||[0,0]; const cx=0, cz=0;
+  g.position.set(gx,0,gz); g.rotation.y=opts.yaw||0;   // 体育館の中心と向き（yaw=π/2 で「前」が +X）。target は体育館の中での位置
+  const lam=c=>new THREE.MeshLambertMaterial({color:c});
+  const floorM=lam('#d9b98c');
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(28,28),floorM); fl.rotation.x=-Math.PI/2; fl.position.set(cx,-0.002,cz); g.add(fl);
+  const line=(x1,z1,x2,z2,c)=>{const l=Math.hypot(x2-x1,z2-z1);const m=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.004,l),new THREE.MeshBasicMaterial({color:c||0xffffff}));
+    m.position.set(cx+(x1+x2)/2,0.001,cz+(z1+z2)/2); m.rotation.y=Math.atan2(x2-x1,z2-z1); g.add(m);};
+  // コートの線と中央の円
+  line(-7,-12,-7,12); line(7,-12,7,12); line(-7,-12,7,-12); line(-7,12,7,12); line(-7,0,7,0);
+  for(let i=0;i<32;i++){const a=i/32*Math.PI*2,b=(i+1)/32*Math.PI*2; line(Math.sin(a)*1.8,Math.cos(a)*1.8,Math.sin(b)*1.8,Math.cos(b)*1.8);}
+  // 壁：前（+Z）は青に白い丸、後ろは白、左右は薄い緑と薄い橙。高い所に窓の帯
+  const wall=(w,h,x,z,ry,c)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lam(c)); m.position.set(cx+x,h/2,cz+z); m.rotation.y=ry; g.add(m); return m;};
+  wall(28,7,0,14,Math.PI,'#7aa6d6'); wall(28,7,0,-14,0,'#eef0ec'); wall(28,7,14,0,-Math.PI/2,'#b8d8b0'); wall(28,7,-14,0,Math.PI/2,'#f0c9a0');
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(1.4,40),lam('#ffffff')); disc.position.set(cx,3.2,cz+13.98); disc.rotation.y=Math.PI; g.add(disc);
+  [[0,13.97,Math.PI],[0,-13.97,0],[13.97,0,-Math.PI/2],[-13.97,0,Math.PI/2]].forEach(([x,z,ry])=>{const b=new THREE.Mesh(new THREE.PlaneGeometry(26,0.9),lam('#f7fbff'));b.position.set(cx+x,5.8,cz+z);b.rotation.y=ry;g.add(b);});
+  // 大きな文字（前・後・右・左・天井）。前を向いた時の右は −X 側
+  const label=(txt,w,x,y,z,rx,ry,col)=>{const c=document.createElement('canvas');c.width=c.height=256;const x2=c.getContext('2d');
+    x2.fillStyle=col||'#1d2a33';x2.font='bold '+(txt.length>1?110:200)+'px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif';x2.textAlign='center';x2.textBaseline='middle';x2.fillText(txt,128,138);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
+    m.position.set(cx+x,y,cz+z);m.rotation.set(rx,ry,0,'YXZ');g.add(m);};
+  label('前',2.4,0,3.2,13.95,0,Math.PI);
+  label('後',3.4,0,3.2,-13.95,0,0);
+  label('右',3.4,-13.95,3.2,0,0,Math.PI/2);
+  label('左',3.4,13.95,3.2,0,0,-Math.PI/2);
+  const ceil=new THREE.Mesh(new THREE.PlaneGeometry(28,28),new THREE.MeshBasicMaterial({color:0xe9edf1})); // 下からの光がないので、照明に頼らない色 ceil.position.set(cx,7,cz); ceil.rotation.x=Math.PI/2; g.add(ceil);
+  [[0,0],[0,7],[0,-7],[7,0],[-7,0]].forEach(([x,z])=>label('天井',4,x,6.98,z,Math.PI/2,Math.PI)); // 見上げた角度でも見えるよう5か所
+  // 相手（パスを受ける人の目印）
+  if(opts.target){const [tx,tz]=opts.target; const m=lam('#e0761c');
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,1.2,16),m); body.position.set(tx,0.6,tz); g.add(body);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.13,16,12),m); hd.position.set(tx,1.36,tz); g.add(hd);
+    [-1,1].forEach(sx=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.55,8),m);a.position.set(tx+sx*0.2,1.1,tz-0.15);a.rotation.x=-1.2;g.add(a);});}
+  return g;
+}
+// ---- lib/mannequin.js ここまで
+scene.add(buildGym(THREE,{center:[0,0]}));
+const D=Math.PI/180, TAU=Math.PI*2, v3=(x,y,z)=>new THREE.Vector3(x,y,z);
+const smooth=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
+const lerp=(a,b,f)=>a+(b-a)*f;
+
+// ---- 場の寸法（m・秒）
+// 回し手は x=±TX に向かい合う（A：x<0、B：x>0）
+const TX=1.6, HX=1.22, HY=1.0, HR=0.30, RMAX=1.02, LEAD=0.5; let BPM=50, PR=60/BPM, OMEGA=TAU/PR, AC=null, soundOn=true; // 回す速さ（1分間に回す回数）。ボタンで変えられる // 2026-12-06 利用者の指摘：縄と回し手の間隔を短く（縄の長さ約3.2m）
+// 八の字：全員が回し手A（x<0）の右手側（+Z）の列から入り、Bの横（−Z）へ抜け、Bの外を回ってBの列（+Z）へ。
+// 全員が跳び終えたら、Bの列から全員が入り、Aの横（−Z）へ抜け、Aの外を回ってAの列へ。2本の通り道は真ん中で交差する（八の字）
+const W0={x:-1.58,z:0.62}, QD={x:-0.18,z:0.47}, C0={x:0,z:0}, E0={x:1.58,z:-0.62}; // 列の先頭は回し手のすぐ隣（回す腕にぶつからないぎりぎり）
+const SIDE={A:{W:W0,Q:QD,E:E0,ret:[{x:2.3,z:-1.05},{x:2.85,z:-0.1},{x:2.95,z:1.3}]},
+            B:{W:{x:1.58,z:0.62},Q:{x:0.18,z:0.47},E:{x:-1.58,z:-0.62},ret:[{x:-2.3,z:-1.05},{x:-2.85,z:-0.1},{x:-2.95,z:1.3}]}};
+const OTHER={A:'B',B:'A'};
+// 2026-12-06 利用者の指摘（赤線の図）：抜けたら回し手のまわりを小さく回って、列の先頭（W）へもどる輪にする。列はこの輪の下側に沿って並ぶ
+// LOOP[sd]：sd の列へもどる道。反対側の E（抜けた所）から始まり、回し手の外を回って sd の W で終わる
+const SP=0.45; // 列の間隔（輪に沿った長さ）
+const LOOP={}; ['A','B'].forEach(sd=>{ const sx=Math.sign(SIDE[sd].W.x), F=(x,z)=>({x:sx*x,z});
+  const pts=smoothPath([F(1.58,-0.62),F(1.86,-0.73),F(2.45,-0.92),F(2.92,-0.45),F(3.0,0.25),F(2.62,0.92),F(1.97,0.82),F(1.58,0.62)]);
+  const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z));
+  LOOP[sd]={pts,cum,len:cum[cum.length-1]}; });
+function loopAt(sd,d){ const L=LOOP[sd]; d=Math.max(0,Math.min(L.len,d)); let i=1; while(i<L.pts.length-1&&L.cum[i]<d) i++;
+  const a=L.pts[i-1], b=L.pts[i], f=(d-L.cum[i-1])/Math.max(1e-9,L.cum[i]-L.cum[i-1]); return {x:lerp(a.x,b.x,f),z:lerp(a.z,b.z,f),h:Math.atan2(b.x-a.x,b.z-a.z)}; }
+function loopTo(sd,d){ const L=LOOP[sd], out=[]; for(let i=0;i<L.pts.length&&L.cum[i]<d;i++) out.push(L.pts[i]); const e=loopAt(sd,d); out.push({x:e.x,z:e.z}); return out; }
+function slotAt(sd,c){ return loopAt(sd,LOOP[sd].len-c*SP); } // 列で前から c 番目の位置（0＝先頭＝W）
+let DEP=(Math.PI/2+LEAD)/OMEGA; // 出る時刻：回し手の手が前で下へ回る瞬間（縄の底が真ん中を通る DEP 秒前）。縄のすぐ後ろについて入る
+const LH=Math.hypot(W0.x,W0.z); let V1=1.6, VK=70; const JH=0.23; /* 2026-12-06 速く回す時は、走りこむ・抜ける速さを上げる（ダッシュ） */ // JH：縄の底が通る前後に浮いている時間（秒）。踏み切りを早く・着地を遠くして、跳ぶ距離を約0.75mに // 通り道の半分の長さ、真ん中での速さ
+const N=8, FOCUS=2; // 跳ぶ子の人数、注目する子（関節の見える人形）
+
+// ---- 人形（回し手2人＋注目する1人）
+function mkFig(x,z,yaw){ const f=buildMannequin(THREE,css); f.root.position.set(x,0,z); f.root.rotation.y=yaw; scene.add(f.root); return f; }
+const TL=mkFig(-TX,0,Math.PI/2), TRn=mkFig(TX,0,-Math.PI/2), JF=mkFig(W0.x,W0.z,Math.PI);
+const DIM=JF.dims, hipY=DIM.hipY, T1=DIM.T1, T2=DIM.T2;
+// 簡単な形の子（胴の円柱＋頭の球）
+const tokM=new THREE.MeshLambertMaterial({color:css('--token')});
+const TOK=[]; for(let i=0;i<N;i++){ const g=new THREE.Group(); const tm=tokM.clone(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.17,1.05,14),tm); g.userData.mat=tm; b.position.y=0.62; g.add(b);
+  const h=new THREE.Mesh(new THREE.SphereGeometry(0.12,14,10),tm); h.position.y=1.32; g.add(h); scene.add(g); TOK.push(g); }
+// 2026-12-06 利用者の指摘：タップした人形と回し手以外を半透明にするボタン（えらんでいない時は注目する子）
+JF.root.traverse(o=>{ if(o.material) o.material=o.material.clone(); });
+let SEL=FOCUS, fadeOn=false;
+const selMark=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.16,16),new THREE.MeshBasicMaterial({color:css('--accent')})); selMark.rotation.x=Math.PI; scene.add(selMark);
+function setFade(o,f){ o.traverse(m=>{ if(!m.material) return; m.material.transparent=f; m.material.opacity=f?0.18:1; m.material.depthWrite=!f; }); }
+function applyFade(){ TOK.forEach((g,j)=>setFade(g,fadeOn&&j!==SEL)); setFade(JF.root,fadeOn&&SEL!==FOCUS); if(typeof PLAN!=="undefined"&&PLAN) frameAt(t); dirty=true; }
+// 跳んでいる時だけ足もとに出す影（浮いている高さが分かるように）
+const shM=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.32,depthWrite:false});
+const SHAD=[]; for(let i=0;i<N;i++){ const m=new THREE.Mesh(new THREE.CircleGeometry(0.2,24),shM); m.rotation.x=-Math.PI/2; m.visible=false; scene.add(m); SHAD.push(m); }
+// 床の目印：八の字の動線（入る線・抜ける線）と待つ位置
+(function(){ const m=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8});
+  const seg=(a,b)=>{const l=Math.hypot(b.x-a.x,b.z-a.z); const o=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.004,l),m); o.position.set((a.x+b.x)/2,0.003,(a.z+b.z)/2); o.rotation.y=Math.atan2(b.x-a.x,b.z-a.z); scene.add(o);};
+  ['A','B'].forEach(k=>{ const S=SIDE[k]; seg(S.W,S.E); const P=LOOP[k].pts; for(let i=1;i<P.length;i++) seg(P[i-1],P[i]);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(0.22,0.28,28),new THREE.MeshBasicMaterial({color:css('--accent')})); ring.rotation.x=-Math.PI/2; ring.position.set(S.W.x,0.004,S.W.z); scene.add(ring); }); })();
+
+// ---- 縄（形を決めて描く）：両手を結ぶ線のまわりの輪。ψ=0 で真下（このとき輪の底は −Z へ進む）。床より下へは行かない
+const RN=41, RS=6, RRAD=0.012;
+function makeTube(color){ const g=new THREE.BufferGeometry(), pos=new Float32Array(RN*RS*3), idx=[];
+  for(let i=0;i<RN-1;i++) for(let s=0;s<RS;s++){const a=i*RS+s,b=i*RS+(s+1)%RS,c=a+RS,d=b+RS; idx.push(a,c,b,b,c,d);}
+  g.setIndex(idx); g.setAttribute('position',new THREE.BufferAttribute(pos,3)); const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({color})); m.frustumCulled=false; return m; }
+const rope=makeTube(css('--rope')); scene.add(rope); const RB=new Float32Array(RN*3);
+function updateTube(mesh,X,rad){ const pos=mesh.geometry.attributes.position.array, t=v3(0,0,0), n=v3(0,0,0), b=v3(0,0,0), up=v3(0,1,0), sd=v3(0,0,1);
+  for(let i=0;i<RN;i++){const i0=Math.max(0,i-1)*3,i1=Math.min(RN-1,i+1)*3; t.set(X[i1]-X[i0],X[i1+1]-X[i0+1],X[i1+2]-X[i0+2]).normalize();
+    n.crossVectors(t,Math.abs(t.y)<0.9?up:sd).normalize(); b.crossVectors(t,n);
+    for(let s=0;s<RS;s++){const a=s/RS*TAU,c=Math.cos(a)*rad,si=Math.sin(a)*rad,o=(i*RS+s)*3; pos[o]=X[i*3]+n.x*c+b.x*si; pos[o+1]=X[i*3+1]+n.y*c+b.y*si; pos[o+2]=X[i*3+2]+n.z*c+b.z*si;}}
+  mesh.geometry.attributes.position.needsUpdate=true; mesh.geometry.computeVertexNormals(); }
+const off=(a,r)=>({y:-Math.cos(a)*r, z:-Math.sin(a)*r});
+function handPos(side,psi,slack,wide,fast){ // side −1 左の回し手 / +1 右。slack 0〜1：止まった時は手を下ろす
+  const o=off(psi+LEAD,HR*(1-slack)*(1+1.0*(wide||0)*Math.max(0,-Math.sin(psi+LEAD))+0.35*(fast||0)*(1-Math.cos(psi))/2)); return v3(side*HX, HY+o.y-0.25*slack, (side<0?0.10:-0.10)+o.z); }
+function ropePts(psi,slack,out,wide){ const A=handPos(-1,psi,slack,wide), B=handPos(1,psi,slack,wide);
+  for(let i=0;i<RN;i++){ const s=i/(RN-1), w=Math.pow(Math.sin(Math.PI*s),0.5), a=psi+0.35*(1-Math.sin(Math.PI*s)), o=off(a,RMAX*w*(1+0.6*(wide||0)*Math.max(0,-Math.sin(a))));
+    let x=lerp(A.x,B.x,s), y=lerp(A.y,B.y,s)+o.y*(1-slack)+(-lerp(A.y,B.y,s)*Math.sin(Math.PI*s))*slack, z=lerp(A.z,B.z,s)+o.z*(1-slack);
+    if(y<RRAD) y=RRAD; out[i*3]=x; out[i*3+1]=y; out[i*3+2]=z; } return out; }
+
+// ---- 筋書き：場面×よい/よくない から、縄の動き（回っている区間・止まっている区間）と各自の予定を作る
+// 予定：jump＝跳ぶ時刻（縄の底が真ん中を通る時刻）、dep＝待つ位置を出る時刻、caught＝引っかかる時刻
+const SCN={
+  timing:{name:'① 理想',
+    kinds:{ok:{name:'よい：腕が下がったら入る',bad:false}, early:{name:'よくない：早すぎ',bad:true}, late:{name:'よくない：おそすぎ',bad:true}},
+    phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、回し手Bのすぐ横へ斜めに抜ける。'],['反対側からも跳ぶ','抜けたらBの外を回ってBの列へ。全員がAから跳び終えたら、今度はBの横から全員が入り、Aの横へ抜けてAの列へ。くり返すと動線が八の字になる。']],
+            early:[['縄が床に当たる前','縄がまだ上から下りてくるのに、待ちきれずに出てしまう。'],['縄にぶつかる','下りてくる縄が体に当たり、縄が止まる。'],['立て直し','引っかかった子は抜けて列へ。次の子は「トン」を待って入る。']],
+            late:[['縄が床に当たる','「トン」が聞こえても、まだ待っている。'],['空回し','入りおくれて、真ん中にだれもいないまま縄が1回まわる（空回し）。'],['次の回で入る','1回分おくれて入る。3分間でこれが続くと回数が大きく減る。']]}},
+};
+SCN.mix={name:'② 現実',
+  kinds:{adapt:{name:'よい：回し手が合わせる',bad:false}, none:{name:'よくない：合わせない',bad:true}},
+  phases:{adapt:[['赤：入るのがおそい子','赤い子は、入り始めるのがおそい。'],['縄を大きく列の側へ','回し手は縄を列の側へ大きく回し、下りてくるのを少し待つ。縄は赤い子に当たらず、赤い子は真ん中で跳べる。'],['青：入るのが早い子','青い子は、入り始めるのが早い。'],['縄を速く回す','回し手は縄を速く回し、上がっていく縄を青い子より先に通す。青い子は早めに跳べる。']],
+          none:[['赤：おそい子に合わせない','いつもと同じ速さで回すと、下りてくる縄が赤い子に当たる。'],['青：早い子に合わせない','いつもと同じ速さで回すと、青い子は真ん中で待ってしまい、足に縄が当たる。']]}};
+let scnKey='timing', kindKey='ok', PLAN=null;
+const WEAK={3:'red',5:'blue'}; // 苦手な子（場面「現実」だけ）：赤＝入るのがおそい、青＝早い
+let FA=0.5; const WOFF={red:0.5,blue:-0.29}, PRE=0; // 1回転の時間に対する割合。赤：入り始めがおそい。青：入り始めは同じだが速く走りこみ、真ん中に早く着く
+function smoothPath(c){ // 通る点を Catmull-Rom でなめらかにつなぐ（端点は通る）
+  const P=[c[0]].concat(c,[c[c.length-1]]), out=[];
+  for(let i=1;i<P.length-2;i++){ const p0=P[i-1],p1=P[i],p2=P[i+1],p3=P[i+2];
+    for(let k=0;k<12;k++){ const t=k/12, t2=t*t, t3=t2*t; const f=(a,b,c2,d)=>0.5*((2*b)+(-a+c2)*t+(2*a-5*b+4*c2-d)*t2+(-a+3*b-3*c2+d)*t3);
+      out.push({x:f(p0.x,p1.x,p2.x,p3.x),z:f(p0.z,p1.z,p2.z,p3.z)}); } }
+  out.push(c[c.length-1]); return out; }
+function buildPlan(){
+  const k=kindKey, sc=scnKey, segs=[];
+  V1=sc==='mix'?1.6*BPM/50:1.6*Math.max(1,BPM/VK); // 現実は50回で合わせた動きを、回す速さに比例して速く・おそく（苦手な子への合わせ方を同じ形に保つ）
+  const out={segs,count:[],empty:[],stops:[],marks:[],caughts:[],legs:[],qrec:{A:[],B:[]}};
+  for(let j=0;j<N;j++) out.legs.push([]);
+  // 初めは全員 A の列（0〜7の順）。A から全員が跳び終えたら、B の列から全員が跳ぶ。これをくり返す
+  for(let j=0;j<N;j++){ const sd='A'; out.qrec[sd].push({kid:j,join:-10+j*0.001,leave:Infinity,ready:-10,from:null}); }
+  const slotPos=(sd,c)=>slotAt(sd,c);
+  const plen=pts=>{let d=0; for(let i=1;i<pts.length;i++) d+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); return d;};
+  function enqueue(kid,sd,fromPts,t0,spd){ spd*=Math.max(1,BPM/75); // 速く回す時は、列へもどるのも速く（空回しを出さない） // 抜けた後、回し手の外を回って反対の列の後ろへ
+    const q=out.qrec[sd], waiting=q.filter(r=>r.leave===Infinity).length, end=slotPos(sd,waiting);
+    // 2026-12-06 利用者の指摘：上から見て8の字に。回し手の外を回ったら、列の最後尾の外・後ろを回りこみ、列の向きのまま最後尾に着く（なめらかな曲線にする）
+    const dEnd=LOOP[sd].len-waiting*SP, pts=(fromPts.length>1?fromPts.slice(0,-1):[]).concat(loopTo(sd,dEnd)), ready=t0+plen(pts)/spd;
+    q.push({kid,join:ready,leave:Infinity,ready,ret:pts,t0,spd,end}); return out.qrec[sd][out.qrec[sd].length-1]; }
+  // 縄：回っている区間 {t0,t1,psi0,psi1,wide}（1回転ごと。速さは回転ごとに変えられる）と止まっている区間 {stop}
+  let tPrev=0.48, psiPrev=0; segs.push({t0:0,t1:tPrev,psi0:-0.8*Math.PI,psi1:0});
+  const addRot=(d,wide,fast)=>{ segs.push({t0:tPrev,t1:tPrev+d,psi0:psiPrev,psi1:psiPrev+TAU,wide:!!wide,fast:!!fast}); tPrev+=d; psiPrev+=TAU; };
+  function stopAt(tc,pause){ // tc で縄を止め、pause 秒後に上から回し始める
+    while(segs.length&&segs[segs.length-1].t0>=tc) segs.pop();
+    const L=segs[segs.length-1]; if(L&&!L.stop&&L.t1>tc){ L.psi1=L.psi0+(L.psi1-L.psi0)*(tc-L.t0)/(L.t1-L.t0); L.t1=tc; }
+    const psiS=L?L.psi1:0; segs.push({t0:tc,t1:tc+pause,psiS,stop:true}); out.stops.push([tc,tc+pause]);
+    const t0=tc+pause; segs.push({t0,t1:t0+PR/2,psi0:Math.PI,psi1:TAU}); tPrev=t0+PR/2; psiPrev=TAU; }
+  const mkX=(kid,sd,dep,tb)=>{ const tE=tb+LH/V1; out.legs[kid].push({type:'x',sd,dep,jump:tb,tE}); out.count.push(tb);
+    const E=SIDE[sd].E, Wp=SIDE[sd].W, dl=Math.hypot(E.x-Wp.x,E.z-Wp.z); out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[E],tE,2.2); }; // 抜けた勢いのまま少し進んでから曲がる
+  const mkC=(kid,sd,dep,tc,frac,trip,arrive)=>{ const P0={x:lerp(SIDE[sd].W.x,0,frac),z:lerp(SIDE[sd].W.z,0,frac)};
+    out.legs[kid].push({type:'c',sd,dep,caught:tc,frac,trip,arrive}); if(trip) out.caughts.push(tc);
+    out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[P0,SIDE[sd].E],tc+0.4,2.4); };
+  let rot=0, focusFirst=true, focusDone=0, cur='A';
+  while(rot<70){ // 2026-12-06 くり返しが自然につながる区間を後で選ぶので、十分長く作る
+    if(!out.qrec[cur].some(r=>r.leave===Infinity)) cur=OTHER[cur]; // いまの列が空になったら、反対の列から
+    const sd=cur, q=out.qrec[sd];
+    const cand=q.filter(r=>r.leave===Infinity&&r.ready<=tPrev-DEP-0.3).sort((x,y)=>x.join-y.join)[0];
+    rot++;
+    if(!cand){ addRot(PR); out.empty.push(tPrev); continue; }
+    const kid=cand.kid, focus=kid===FOCUS&&focusFirst&&sd==='A'&&(sc==='timing'||sc==='restart'), weak=sc==='mix'?WEAK[kid]:null;
+    if(kid===FOCUS) focusDone++;
+    if(weak){ const off=WOFF[weak]*PR, dep=tPrev-DEP+(weak==='red'?off:0); cand.leave=dep;
+      if(k==='adapt'){ const tb=tPrev+PR+off; out.marks.push(dep,dep+(weak==='red'?0.7:0.45)); addRot(PR+off,weak==='red',weak==='blue'); mkX(kid,sd,dep,tPrev); }
+      else { out.marks.push(dep); const tc=weak==='red'?tPrev+PR-0.12:tPrev+PR-0.03; mkC(kid,sd,dep,tc,weak==='red'?0.6:1.0,true,weak==='blue'?tc-0.32:null); addRot(PR); stopAt(tc,1.5); }
+      continue; }
+    if(!focus){ const dep=tPrev-DEP; cand.leave=dep; const nxt=q.filter(r=>r!==cand&&r.leave===Infinity).sort((x,y)=>x.join-y.join)[0];
+      addRot(PR-((sc==='mix'&&k==='adapt'&&nxt&&WEAK[nxt.kid]==='blue')?PRE:0)); mkX(kid,sd,dep,tPrev); continue; }
+    focusFirst=false;
+    const mode=sc==='timing'?k:'trip';
+    if(mode==='ok'){ const dep=tPrev-DEP; cand.leave=dep; addRot(PR); mkX(kid,sd,dep,tPrev); out.marks.push(dep-0.25,dep,tPrev,tPrev+0.45); continue; }
+    if(mode==='late'){ focusDone--; addRot(PR); out.empty.push(tPrev); out.marks.push(tPrev-PR-DEP-0.25,tPrev-0.15,tPrev+PR-DEP); continue; } // 次のAの回で入る
+    if(mode==='early'){ // 前の子（反対側から入って真ん中にいる）が跳ぶ前に、下りてくる縄に入り口でぶつかる
+      const tbPrev=tPrev, tc=tbPrev-0.15, dep=tbPrev-0.45; cand.leave=dep; mkC(kid,sd,dep,tc,0.18,true);
+      for(let j=0;j<N;j++){ const L=out.legs[j][out.legs[j].length-1]; if(L&&L.type==='x'&&Math.abs(L.jump-tbPrev)<1e-6){
+        const os=L.sd, P1={x:lerp(SIDE[os].W.x,0,0.97),z:lerp(SIDE[os].W.z,0,0.97)};
+        Object.assign(L,{type:'c',caught:tc,frac:0.97,trip:false}); delete L.jump; out.count.splice(out.count.indexOf(tbPrev),1);
+        const R=L.rec, pts=[P1].concat(R.ret); R.ret=pts; R.t0=tc+0.4; R.spd=2.4; R.ready=R.join=R.t0+plen(pts)/2.4; } }
+      out.marks.push(dep,tc,tc+0.6); stopAt(tc,1.5); continue; }
+    // ⑤：真ん中で足に当たる
+    const dep=tPrev-DEP, tc=tPrev+PR-0.05, pause=k==='bad'?5.0:1.5; cand.leave=dep; mkC(kid,sd,dep,tc,0.93,true);
+    out.marks.push(dep-0.25,tc,tc+Math.min(1.0,pause*0.4)); addRot(PR); stopAt(tc,pause); out.marks.push(tc+pause+0.2);
+  }
+  addRot(PR); addRot(PR); out.DUR=tPrev-2*PR+2.2; out.marks.sort((a,b)=>a-b);
+  return out;
+}
+function ropeState(t){ for(const s of PLAN.segs){ if(t>=s.t0&&t<s.t1){ if(s.stop){ const u=smooth((t-s.t0)/0.35), ur=smooth((s.t1-t)/0.35); return {psi:s.psiS,slack:Math.min(u,ur)*0.85,stop:true}; }
+  let u=(t-s.t0)/(s.t1-s.t0); if(s.fast) u=u-FA*Math.sin(TAU*u)/TAU; // 速く回す回は、後半（手が下へ回る所から）グイッと速く
+  return {psi:lerp(s.psi0,s.psi1,u),slack:0,wide:s.wide?1:0,fast:s.fast?1:0}; } } return {psi:0,slack:0}; }
+
+// ---- 跳ぶ子の位置：列で待つ→（出る）→斜めに通り抜けながら跳ぶ→抜けた側の回し手の外を回る→反対の列の後ろ
+function along(pts,d){ let tot=0; for(let i=1;i<pts.length;i++) tot+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); if(d>tot) return null;
+  for(let i=1;i<pts.length;i++){ const a=pts[i-1],b=pts[i],l=Math.hypot(b.x-a.x,b.z-a.z); if(d<=l) return {x:lerp(a.x,b.x,d/l),z:lerp(a.z,b.z,d/l),h:Math.atan2(b.x-a.x,b.z-a.z)}; d-=l; } return null; }
+function qCount(sd,R,t){ // 列で自分より前にいる人数（前の人が出たら0.4秒で詰める）
+  let c=0; PLAN.qrec[sd].forEach(r=>{ if(r===R||r.join>=R.join||r.join>t) return; if(r.leave>t) c+=1; else if(t-r.leave<0.4) c+=1-(t-r.leave)/0.4; }); return c; }
+function personAt(j,t){ // 戻り値 {x,z,h,y,run,spd,air,tuck,caught}
+  // 1) 列にいる時
+  for(const sd of ['A','B']) for(const R of PLAN.qrec[sd]){ if(R.kid!==j) continue;
+    if(R.ret&&t>=R.t0&&t<R.join){ const r=along(R.ret,(t-R.t0)*R.spd); if(r) return Object.assign(r,{y:0,run:(t-R.t0)*3.2,spd:1}); }
+    if(t>=R.join&&t<R.leave){ const S=SIDE[sd], c=qCount(sd,R,t), p=slotAt(sd,c), h0=Math.atan2(-S.W.x,-S.W.z), dh=Math.atan2(Math.sin(p.h-h0),Math.cos(p.h-h0)), h=h0+dh*Math.min(1,c); // 先頭は真ん中を向き、後ろの子は列の向き
+      if(R.end&&t<R.join+0.4){ const f=smooth((t-R.join)/0.4); return {x:lerp(R.end.x,p.x,f),z:lerp(R.end.z,p.z,f),h,y:0,run:(t-R.join)*3,spd:1}; }
+      let moving=false; PLAN.qrec[sd].forEach(r=>{ if(r.join<R.join&&t>=r.leave&&t-r.leave<0.4) moving=true; });
+      return {x:p.x,z:p.z,h,y:0,run:t*3,spd:moving?1:0}; } }
+  // 2) 通り抜け・引っかかり
+  for(const L of PLAN.legs[j]){ const S=SIDE[L.sd], hIn=Math.atan2(S.E.x-S.W.x,S.E.z-S.W.z);
+    const onLine=s=>({x:S.W.x+(S.E.x-S.W.x)*s/(2*LH), z:S.W.z+(S.E.z-S.W.z)*s/(2*LH), h:hIn});
+    if(L.type==='c'){ if(t<L.dep||t>=L.caught+0.4) continue; const sC=L.frac*LH;
+      if(t<L.caught){ const f=Math.min(1,(t-L.dep)/Math.max(0.2,(L.arrive||L.caught)-L.dep)); return Object.assign(onLine(sC*f),{y:0,run:(t-L.dep)*3.2,spd:1}); }
+      const P0=onLine(sC); return {x:P0.x,z:P0.z,h:hIn,y:0,run:0,spd:0,caught:L.trip}; }
+    if(t<L.dep||t>=L.tE) continue;
+    const tb=L.jump, T1=tb-L.dep; let sPos;
+    if(t<tb){ const u=(t-L.dep)/T1, v0=Math.max(0.2,2*LH/T1-V1); sPos=(v0*u+(LH/T1*3-2*v0-V1)*u*u+(v0+V1-2*LH/T1)*u*u*u)*T1; } else sPos=LH+V1*(t-tb);
+    const ua=(t-(tb-JH))/(2*JH), air=ua>0&&ua<1, y=air?0.10*Math.sin(Math.PI*ua):0;
+    return Object.assign(onLine(Math.min(sPos,2*LH)),{y,run:(t-L.dep)*3.0,spd:air?0.3:1,air,tuck:air?Math.sin(Math.PI*ua):0}); }
+  return null;
+}
+
+// ---- 注目する子の姿勢（走る・跳ぶ・引っかかって止まる）
+const tmpQ=new THREE.Quaternion();
+function poseRunner(f,p,t){ const J_=f.J_; f.root.position.set(p.x,0,p.z); f.root.rotation.y=p.h;
+  ['R','L'].forEach(sd=>{J_['cl'+sd].rotation.set(0,0,0);J_['fr'+sd].quaternion.set(0,0,0,1);J_['wr'+sd].rotation.set(0,0,0);});
+  const DS=Math.max(0,Math.min(1,(BPM-VK)/30))*(p.spd&&!p.air&&p.spd>=1?1:0), ph=p.run*TAU*0.55*(1+0.5*DS), k=p.spd||0, /* DS：80回以上のダッシュ（前傾・大また・速い足） */ bob=k*0.03*Math.abs(Math.sin(ph));
+  const crouch=p.caught?0.04:0;
+  f.body.position.set(0,p.y-crouch+bob-0.02*k,0); f.body.quaternion.set(0,0,0,1);
+  J_.pelvis.rotation.set(0,0,0); J_.spine.rotation.set((6*k+14*DS+(p.caught?14:0))*D,0,0); J_.chest.rotation.set(3*k*D,0,0); J_.neck.rotation.set(-4*k*D,0,0); J_.head.rotation.set(0,0,0);
+  f.root.updateMatrixWorld(true);
+  [['L',1],['R',-1]].forEach(([sd,sx])=>{ const s=sd==='L'?1:-1, sw=Math.sin(ph)*s*k;
+    const hip=J_['hp'+sd]; const hw=v3(0,0,0); hip.getWorldPosition(hw);
+    const fwd=v3(Math.sin(p.h),0,Math.cos(p.h)), side=v3(Math.cos(p.h),0,-Math.sin(p.h));
+    const lift=Math.max(0,-Math.sin(ph)*s)*(0.12+0.10*DS)*k, ah=DIM.ankleH;
+    let tgt=v3(hw.x,0,hw.z).add(fwd.clone().multiplyScalar((0.22+0.12*DS)*sw)).add(v3(0,ah+lift+(p.y||0),0));
+    if(p.air){ const k2=p.tuck||0; tgt=v3(hw.x,0,hw.z).add(fwd.clone().multiplyScalar(sd==='L'?0.04:-0.02-0.10*k2)).add(v3(0,ah+(p.y||0)+0.20*k2*(sd==="L"?0.8:1),0)); }
+    if(p.caught) tgt=v3(hw.x,ah,hw.z).add(fwd.clone().multiplyScalar(sd==='L'?0.12:-0.05));
+    MQ_solveLeg(f,sd,tgt,sx);
+    const ar=Math.sin(ph)*-s*k; // 腕は脚と逆に振る
+    J_['sh'+sd].rotation.set(-ar*(0.6+0.5*DS)-(p.air?0.2:0),0,sx*0.12-(p.caught?sx*0.25:0)); J_['el'+sd].rotation.set(-(0.5+0.6*k)*1,0,0); });
+  f.root.updateMatrixWorld(true); }
+function MQ_solveLeg(f,sd,tgtW,sx){ const J_=f.J_; f.root.updateMatrixWorld(true);
+  f.solve2(J_['hp'+sd],J_['kn'+sd],J_.pelvis.worldToLocal(tgtW.clone()),v3(sx*0.06,0.1,1).normalize(),T1,T2,1); J_['an'+sd].rotation.set(0,0,0); }
+// 回し手：利き手（右）で手の円をたどる。ひざで少しリズムをとる
+function poseTurner(f,side,rs,t,lookAt){ const J_=f.J_;
+  ['R','L'].forEach(sd=>{J_['cl'+sd].rotation.set(0,0,0);J_['fr'+sd].quaternion.set(0,0,0,1);J_['wr'+sd].rotation.set(0,0,0);});
+  // 大きく回す回（おそい子の時）：体全体を使う。縄が上がる間は伸び上がってかかとを上げ、列の側へ下ろす間は腰を列の側へ寄せ、ひざを曲げて沈み、胴をひねる
+  const a=rs.wide||0, ph=((rs.psi%TAU)+TAU)%TAU, up=a*(1-Math.cos(ph))/2, dn=a*Math.max(0,-Math.sin(ph))**1.5; // どちらも縄の底（ph=0）で0
+  // 速く回す回（早い子の時）：回す手が上から列の側へ回り、下へ、上へと回る間（手の角度 1.5π〜縄の底）だけ、体を列と反対へ少し倒し、ひじを反対の腕の方へ寄せてグイッと回す
+  const fa=rs.fast||0, WS=1.5*Math.PI-LEAD, fw=ph>WS?(ph-WS)/(TAU-WS):0, fe=fa*Math.sin(Math.PI*fw)**2, fs=fe;
+  const bob=rs.stop?0:0.015*(1+Math.cos(rs.psi*1));
+  f.body.position.set(side*0.13*dn-side*0.045*fe,-0.03-bob+0.05*up-0.13*dn-0.02*fe,0);
+  J_.pelvis.rotation.set(0,0,side*-6*D*dn+side*3*D*fe); J_.spine.rotation.set((8+10*dn+3*fe)*D,side*18*D*dn-side*8*D*fs,side*8*D*dn-side*4*D*fe); J_.chest.rotation.set((2-10*up+6*dn+4*fs)*D,side*12*D*dn-side*6*D*fs,-side*2*D*fe); J_.neck.rotation.set(0,0,0); J_.head.rotation.set(0,0,0);
+  f.root.updateMatrixWorld(true);
+  [['L',1],['R',-1]].forEach(([sd,sx])=>{ const fz=(side<0?-sx:sx)*0.15; // 足は床に置いたまま（世界の位置で固定）。伸び上がる時はかかとを上げる
+    MQ_solveLeg(f,sd,v3(f.root.position.x,DIM.ankleH+0.05*up,fz),sx); });
+  f.armIK('R',handPos(side,rs.psi,rs.slack,rs.wide,rs.fast),v3(-0.5,-1,-0.15).lerp(v3(0.8,-0.5,0.2),fe).normalize()); // 速く回す時は、ひじを反対の腕の方へ寄せる // ひじは下・やや外へ（肩から腕全体で大きく回す）
+  f.fingers.R.forEach(g=>{g.base.rotation.set(-75*D,0,0); g.j2.rotation.set(-85*D,0,0);}); f.fingers.R.thumb.tj.rotation.set(-0.6,0,0); // 縄をにぎる
+  J_.shL.rotation.set(-0.1-0.5*dn+0.15*fs,0,0.12+0.5*up+0.12*fe); J_.elL.rotation.set(-0.25-0.4*up-0.3*fe,0,0); // 回さない手：ふだんは体の横、大きく回す時は釣り合いをとって広げる
+  f.root.updateMatrixWorld(true); if(lookAt) f.aimHead(lookAt,0.7); }
+
+// ---- 1コマ
+const hudCount=document.getElementById('hudCount'), hudEmpty=document.getElementById('hudEmpty'), hudStop=document.getElementById('hudStop'), flash=document.getElementById('flash');
+function frameAt(t){
+  const rs=ropeState(t);
+  updateTube(rope,ropePts(rs.psi,rs.slack,RB,rs.wide),RRAD);
+  // 注目する子・止まって見ている（よくない⑤）
+  const pf=personAt(FOCUS,t), watch=scnKey==='restart'&&kindKey==='bad'&&rs.stop;
+  const fp=pf?v3(pf.x,1.0,pf.z):v3(0,1,0);
+  poseTurner(TL,-1,rs,t,watch?fp:v3(0,0.9,0)); poseTurner(TRn,1,rs,t,watch?fp:v3(0,0.9,0));
+  for(let j=0;j<N;j++){ const p=personAt(j,t); const o=TOK[j];
+    const sh=SHAD[j]; sh.visible=!!(p&&p.air); if(sh.visible){ sh.position.set(p.x,0.006,p.z); sh.scale.setScalar(1+2.5*(p.y||0)); }
+    if(j===FOCUS){ o.visible=false; JF.root.visible=!!p; if(p) poseRunner(JF,p,t); continue; }
+    o.visible=!!p; if(!p) continue; o.position.set(p.x,(p.y||0)+(p.spd?0.02*Math.abs(Math.sin(p.run*TAU*0.55)):0),p.z);
+    o.rotation.y=watch?Math.atan2(fp.x-p.x,fp.z-p.z):p.h; o.rotation.order='YXZ'; o.rotation.x=(p.spd>=1&&!p.air?0.22:0)*Math.max(0,Math.min(1,(BPM-VK)/30)); }
+  { const ps=personAt(SEL,t); selMark.visible=!!ps; if(ps) selMark.position.set(ps.x,(ps.y||0)+(SEL===FOCUS?1.75:1.6),ps.z); }
+  // 数える
+  const cnt=PLAN.count.filter(x=>x<=t).length, emp=PLAN.empty.filter(x=>x<=t).length;
+  let st=0; PLAN.stops.forEach(([a,b])=>{ if(t>a) st+=Math.min(t,b)-a; });
+  hudCount.textContent=cnt+'回'; hudEmpty.textContent='空回し '+emp; hudStop.textContent='止まった時間 '+st.toFixed(1)+'秒';
+  // 出来事の表示
+  let msg='';
+  PLAN.empty.forEach(x=>{ if(t>=x-0.05&&t<x+0.7) msg='空回し'; });
+  PLAN.caughts.forEach(x=>{ if(t>=x&&t<x+0.9) msg='ひっかかった'; });
+  // 「トン」：縄の底が +Z 側で床に当たる瞬間（回っている時だけ）
+  flash.style.display=msg?'block':'none'; flash.textContent=msg;
+  flash.style.color=msg==='ひっかかった'||msg==='空回し'?css('--ng'):css('--fg');
+}
+
+// ---- 再生と操作（jumprope と同じ作り。lib/scene.js がこのボタンの作りを使う）
+let t=0, playing=false, speed=0.5, last=0, dirty=true, az=0.55, el=0.32, zoom=1, top=false;
+const seek=document.getElementById('seek'), playB=document.getElementById('play'), phName=document.getElementById('phName'), phTip=document.getElementById('phTip');
+function phList(){ return SCN[scnKey].phases[kindKey]; }
+function phTimes(){ const m=PLAN.marks, n=phList().length; const out=[]; for(let i=0;i<n;i++) out.push(m[Math.min(i,m.length-1)]); return out; }
+let shown=-1;
+function phaseIndex(t){ const ts=phTimes(); let i=0; while(i<ts.length-1&&t>=ts[i+1]-0.01) i++; return i; }
+// 2026-12-06 利用者の指摘：ループを自然に。全員の位置・縄の形が同じになる2つの時刻を探し、その間だけをくり返す（t は通しの時刻、T0〜T0+DUR）
+function findLoop(){ const P=PLAN, B=P.segs.filter(g=>!g.stop&&g.t0>3*PR&&Math.abs(((g.psi0%TAU)+TAU)%TAU)<1e-6&&g.t1<P.DUR).map(g=>g.t0);
+  const st=x=>{ const a=[]; for(let j=0;j<N;j++){ const p=personAt(j,x); a.push(p?[p.x,p.z,p.y||0]:null); } const r=ropeState(x); a.push([r.wide||0,r.fast||0,r.slack||0]); return a; };
+  const cost=(x,y)=>{ let c=0; for(const o of [0,0.3,0.6,0.9]){ const A=st(x+o*PR), Bq=st(y+o*PR); A.forEach((u,k)=>{ const v=Bq[k]; if(!u!==!v) c+=9; else if(u) c+=Math.hypot(u[0]-v[0],u[1]-v[1],u[2]-v[2]); }); } return c; };
+  let best=null; for(let a=0;a<B.length;a++) for(let b=a+1;b<B.length;b++){ if(B[b]-B[a]<8) continue; const c=cost(B[a],B[b]); if(!best||c<best.c-1e-3) best={c,a:B[a],b:B[b]}; if(c<1e-3) break; }
+  if(best){ P.T0=best.a; P.DUR=best.b-best.a; P.loopCost=best.c; } else { P.T0=0; } }
+function setT(nt){ const T0=PLAN.T0, E=T0+PLAN.DUR; t=Math.max(T0,nt); if(t>=E) t=playing?t-PLAN.DUR:E; frameAt(t); seek.value=Math.round((t-T0)/PLAN.DUR*1000);
+  const i=phaseIndex(t); if(i!==shown){ shown=i; const p=phList()[i]; phName.textContent=p[0]; phTip.textContent=p[1];
+    [...phaseRow.querySelectorAll('button')].forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i))); }
+  dirty=true; }
+function setPlaying(p){ playing=p; playB.textContent=p?'❚❚ 止める':'▶ 再生'; last=performance.now(); if(p&&t>=PLAN.T0+PLAN.DUR) setT(PLAN.T0); }
+playB.onclick=()=>setPlaying(!playing);
+seek.oninput=()=>{ setPlaying(false); setT(PLAN.T0+seek.value/1000*PLAN.DUR); };
+const phaseRow=document.getElementById('phases'), techRow=document.getElementById('techs'), kindRow=document.getElementById('kinds');
+const badge=document.getElementById('badge');
+function buildPhases(){ [...phaseRow.querySelectorAll('button')].forEach(b=>b.remove());
+  phList().forEach((p,i)=>{ const b=document.createElement('button'); b.textContent=p[0]; b.id='ph'+i; b.onclick=()=>{ setPlaying(false); setT(phTimes()[i]); }; phaseRow.appendChild(b); }); shown=-1; }
+function buildKinds(){ [...kindRow.querySelectorAll('button')].forEach(b=>b.remove());
+  Object.entries(SCN[scnKey].kinds).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='kind-'+k; b.setAttribute('aria-pressed',String(k===kindKey)); b.onclick=()=>{ setPlaying(false); useKind(k); }; kindRow.appendChild(b); }); }
+function useKind(k){ kindKey=k; PLAN=buildPlan(); findLoop();
+  TOK.forEach((g,j)=>{ const w=scnKey==='mix'?WEAK[j]:null; g.userData.mat.color.set(w==='red'?'#d0342c':w==='blue'?'#2b63d9':css('--token')); });
+  document.getElementById('hudLegend').style.display=scnKey==='mix'?'':'none'; window.__motion.DUR=PLAN.DUR; const bad=SCN[scnKey].kinds[k].bad;
+  badge.textContent=bad?'よくない動き':'よい動き'; badge.className='badge '+(bad?'ng':'ok');
+  [...kindRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='kind-'+k))); buildPhases(); setT(0); }
+function useTech(k){ scnKey=k; kindKey=Object.keys(SCN[k].kinds)[0];  kindKey=Object.keys(SCN[k].kinds)[0]; buildKinds(); useKind(kindKey);
+  [...techRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='tech-'+k))); }
+Object.entries(SCN).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='tech-'+k; b.onclick=()=>{ setPlaying(false); useTech(k); }; techRow.appendChild(b); });
+const SPEEDS=[[0.25,'ゆっくり'],[0.5,'半分'],[1,'実際の速さ']], speedBtn=document.getElementById('speedBtn');
+// 2026-12-06 押すと切り替わることが分かる形に：3段すべてを見せ、いまの速さを塗る。押すと塗りが右へ移り、⟳が回る（循環ボタンは選択肢が見えないと押せると気づきにくい）
+speedBtn.onclick=()=>{ const i=(SPEEDS.findIndex(x=>x[0]===speed)+1)%SPEEDS.length; speed=SPEEDS[i][0];
+  speedBtn.querySelectorAll('.sp-st span').forEach(x=>x.classList.toggle('on',+x.dataset.v===speed));
+  speedBtn.classList.remove('spin'); void speedBtn.offsetWidth; speedBtn.classList.add('spin'); setTimeout(()=>speedBtn.classList.remove('spin'),260); };
+const bpmRow=document.getElementById('bpms'), bpmIn=document.getElementById('bpmIn');
+function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(40,Math.min(100,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
+bpmRow.querySelectorAll('button').forEach(b=>b.onclick=()=>setBPM(BPM+ +b.dataset.d));
+bpmIn.onchange=()=>setBPM(bpmIn.value); bpmIn.onkeydown=e=>{ if(e.key==='Enter') bpmIn.blur(); };
+const viewRow=document.getElementById('views');
+[['ななめ',0.55,0.32,false],['横から（入る子の目線）',Math.PI*0.25+Math.PI,0.12,false],['回し手のうしろ',-Math.PI/2,0.18,false],['上から（動線）',0,1.45,true]].forEach(([n,a,e,tp])=>{
+  const b=document.createElement('button'); b.textContent=n; b.onclick=()=>{ az=a; el=e; top=tp; zoom=1; dirty=true; [...viewRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; viewRow.appendChild(b); });
+viewRow.querySelector('button').setAttribute('aria-pressed','true');
+const zoomRow=document.getElementById('zooms');
+function setZoom(z){ zoom=Math.max(0.35,Math.min(2.2,z)); dirty=true; }
+[['＋ 大きく',1/1.3],['− 小さく',1.3],['もとの大きさ',0]].forEach(([n,f])=>{ const b=document.createElement('button'); b.textContent=n; b.onclick=()=>setZoom(f?zoom*f:1); zoomRow.appendChild(b); });
+stage.addEventListener('wheel',e=>{ if(!e.ctrlKey) return; e.preventDefault(); setZoom(zoom*Math.exp(e.deltaY*0.01)); },{passive:false});
+const pts=new Map(); let pinch0=0, zoom0=1, drag=null;
+// 2026-12-06 利用者の指摘：回し手・跳ぶ子（関節の見える人形）の目から見る映像も選べる
+let POV=null, pYaw=0, pPitch=0; /* 目から見る時の向きのずれ（ドラッグで見わたす） */ const povRow=document.getElementById('povs');
+[[null,'外から'],['L','回し手（左）'],['R','回し手（右）'],['J','跳ぶ子']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.setAttribute('aria-pressed',String(v===POV));
+  b.onclick=()=>{ POV=v; pYaw=0; pPitch=0; zoom=1; dirty=true; [...povRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; povRow.appendChild(b); });
+let tap0=null; stage.addEventListener('pointerdown',e=>{ tap0={x:e.clientX,y:e.clientY,n:pts.size}; if(e.pointerType!=='touch') pts.clear(); pts.set(e.pointerId,{x:e.clientX,y:e.clientY,touch:e.pointerType==='touch'}); stage.setPointerCapture(e.pointerId);
+  if(pts.size===2){ const [a,b]=[...pts.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); zoom0=zoom; drag=null; } else drag={x:e.clientX,y:e.clientY}; });
+stage.addEventListener('pointermove',e=>{ if(!pts.has(e.pointerId)) return; const q0=pts.get(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY,touch:q0.touch});
+  if(pts.size===2&&pinch0&&[...pts.values()].every(q=>q.touch)){ const [a,b]=[...pts.values()]; setZoom(zoom0*pinch0/Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))); }
+  else if(drag&&POV){ pYaw+=(e.clientX-drag.x)*0.006; pPitch=Math.max(-1.2,Math.min(1.2,pPitch+(e.clientY-drag.y)*0.006)); drag={x:e.clientX,y:e.clientY}; dirty=true; }
+  else if(drag){ az-=(e.clientX-drag.x)*0.01; el=Math.max(0.02,Math.min(1.5,el+(e.clientY-drag.y)*0.006)); drag={x:e.clientX,y:e.clientY}; dirty=true; } });
+const ray=new THREE.Raycaster();
+stage.addEventListener('pointerup',e=>{ if(!tap0||tap0.n>0||Math.hypot(e.clientX-tap0.x,e.clientY-tap0.y)>8) return; tap0=null;
+  const rc=stage.getBoundingClientRect(); ray.setFromCamera({x:(e.clientX-rc.left)/rc.width*2-1,y:-(e.clientY-rc.top)/rc.height*2+1},cam);
+  const objs=[JF.root,...TOK].filter(o=>o.visible); const hit=ray.intersectObjects(objs,true)[0]; if(!hit) return;
+  let o=hit.object; while(o.parent&&!objs.includes(o)) o=o.parent; SEL=o===JF.root?FOCUS:TOK.indexOf(o); applyFade(); });
+const fadeBtn=document.getElementById('fadeBtn'); fadeBtn.addEventListener('pointerdown',e=>e.stopPropagation()); fadeBtn.addEventListener('pointerup',e=>e.stopPropagation());
+fadeBtn.onclick=()=>{ fadeOn=!fadeOn; fadeBtn.setAttribute('aria-pressed',String(fadeOn)); applyFade(); };
+['pointerup','pointercancel','lostpointercapture','pointerleave'].forEach(ev=>stage.addEventListener(ev,e=>{ pts.delete(e.pointerId); if(pts.size<2) pinch0=0; drag=null; }));
+let W=0,Hh=0; function resize(){ W=stage.clientWidth; Hh=stage.clientHeight; renderer.setSize(W,Hh,false); dirty=true; }
+new ResizeObserver(resize).observe(stage);
+let lastDraw=0;
+// ---- 音：縄の真ん中が床に当たる瞬間に「バシッ」（Web Audio で作る。再生中だけ）
+const HIT=-Math.acos(Math.min(1,HY/RMAX)); // 縄の真ん中が床に着く角度（列の側で下りてくる時）
+function slap(){ if(!soundOn) return; try{ AC=AC||new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') AC.resume();
+  const n=AC.currentTime, len=0.12, buf=AC.createBuffer(1,Math.floor(AC.sampleRate*len),AC.sampleRate), d=buf.getChannelData(0);
+  for(let i=0;i<d.length;i++){ const x=i/d.length; d[i]=(Math.random()*2-1)*Math.pow(1-x,6); } // はじける音（雑音を短く）
+  const src=AC.createBufferSource(); src.buffer=buf; const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1800; bp.Q.value=0.8;
+  const g=AC.createGain(); g.gain.setValueAtTime(0.9,n); g.gain.exponentialRampToValueAtTime(0.001,n+len); src.connect(bp).connect(g).connect(AC.destination); src.start(n);
+  const o=AC.createOscillator(), og=AC.createGain(); o.frequency.setValueAtTime(140,n); o.frequency.exponentialRampToValueAtTime(60,n+0.08); // 床を打つ低い音
+  og.gain.setValueAtTime(0.5,n); og.gain.exponentialRampToValueAtTime(0.001,n+0.1); o.connect(og).connect(AC.destination); o.start(n); o.stop(n+0.12); }catch(e){} }
+let lastPsi=null;
+function frame(now){
+  if(playing){ const dt=Math.min(0.1,(now-last)/1000); last=now; const r0=ropeState(t); setT(t+dt*speed); const r1=ropeState(t);
+    if(!r0.stop&&!r1.stop&&Math.floor((r1.psi-HIT)/TAU)>Math.floor((r0.psi-HIT)/TAU)) slap(); }
+  if(dirty&&W&&now-lastDraw>30){ dirty=false; lastDraw=now; // 描くのは1秒に30回まで
+    if(POV){ const f=POV==='L'?TL:POV==='R'?TRn:JF, hd=f.J_.head; f.root.updateMatrixWorld(true); const hp=v3(0,0,0), q=new THREE.Quaternion(); hd.getWorldPosition(hp); f.root.getWorldQuaternion(q);
+      const fw=v3(0,0,1).applyQuaternion(q); fw.y=0; fw.normalize(); fw.applyAxisAngle(v3(0,1,0),pYaw); const look=Math.max(-1.4,Math.min(1.4,(POV==='J'?0.35:0.0)+pPitch)); // 跳ぶ子は少し下（縄・足もと）を見る
+      cam.fov=Math.max(20,Math.min(100,72*zoom)); cam.aspect=W/Hh; /* 跳ぶ子は目を少し後ろ・上へ（前の子に重ならない）。自分の体は描かない */ cam.position.copy(hp).add(fw.clone().multiplyScalar(POV==='J'?-0.22:0.14)).add(v3(0,POV==='J'?0.12:0.04,0)); cam.up.set(0,1,0);
+      cam.lookAt(cam.position.clone().add(fw.clone().multiplyScalar(Math.cos(look))).add(v3(0,-Math.sin(look),0))); cam.updateProjectionMatrix();
+      const jv=JF.root.visible, mv=selMark.visible; if(POV==='J'){ JF.root.visible=false; if(SEL===FOCUS) selMark.visible=false; }
+      renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); JF.root.visible=jv; selMark.visible=mv; requestAnimationFrame(frame); return; }
+    cam.fov=32;
+    const dist=(top?8:7.6)*zoom, cy=0.7;
+    cam.aspect=W/Hh; cam.position.set(Math.sin(az)*Math.cos(el)*dist,cy+Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);
+    cam.up.set(top?Math.sin(az+Math.PI)*0+0:0,1,0); cam.lookAt(0.3,top?0:cy,0); cam.updateProjectionMatrix();
+    renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); }
+  requestAnimationFrame(frame); }
+// 検証用
+window.__motion={setBPM,DUR:1,setPose:x=>{frameAt(x);dirty=true;},useTech,useKind,plan:()=>PLAN,rope:x=>{const r=ropeState(x);return Array.from(ropePts(r.psi,r.slack,new Float32Array(RN*3),r.wide));},person:personAt,
+  figs:{TL,TR:TRn,JF},view:(a,e,z,tp)=>{az=a;el=e;zoom=z;top=!!tp;dirty=true;}};
+resize(); useTech('timing'); requestAnimationFrame(frame);
+})();
+</script>
+<script>
+// ---- lib/scene.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
+// 場面と表示の段階（全ページ共通）。ページのボタンの作り（#techs の tech-…、#phases の ph0…、#speeds、#views、#play、#seek）を使う。
+// 指定は window.__SCENE（学習BASE のサーバー gas/Taiiku.js が渡す）か、URL の # の後ろ（プレビュー用。例 #ui=kid&tech=daijou&phase=2&speed=slow&view=横から&loop=1）。
+//   tech  技（ボタン tech-<tech> を押し、技の切り替えは隠す）
+//   phase 局面の番号（0から）。loop=1 なら、その局面の初めから次の局面の初めまでをくり返す
+//   speed vslow（とてもゆっくり）・slow（ゆっくり）・normal（実際の速さ）
+//   view  見る向きのボタンの名前（例 横から）
+//   ui    kid（児童用：再生・速さ・局面だけ。ほかは「くわしく」に畳む）・kiosk（置き端末：操作を隠し、局面を大きくくり返す）
+(function () {
+  function parse() {
+    var s = {}; try { if (window.__SCENE && typeof window.__SCENE === 'object') s = window.__SCENE; } catch (e) { }
+    var h = String(location.hash || '').replace(/^#/, ''); if (h) h.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) { try { s[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); } catch (e) { } } });
+    return s;
+  }
+  var S = parse(); if (!S || !Object.keys(S).length) return;
+  var $ = function (id) { return document.getElementById(id); };
+  var css = document.createElement('style'); document.head.appendChild(css);
+  var rules = [];
+  if (S.tech) rules.push('#techs{display:none}');
+  if (S.ui === 'kid' || S.ui === 'kiosk') rules.push('#zooms,#skins,#fpv,#shows,#views,.note{display:none}');
+  if (S.ui === 'kiosk') rules.push('.bar,#speeds,#phases,h1{display:none}', '.stage{max-height:78vh;aspect-ratio:auto;height:78vh}', '.phase{font-size:1.5rem;min-height:0}', '.phase h2{font-size:1.8rem}', '.phase p{font-size:1.35rem}');
+  css.textContent = rules.join('\n');
+
+  function when(test, fn, n) { n = n || 0; if (test()) return fn(); if (n > 150) return; setTimeout(function () { when(test, fn, n + 1); }, 100); }
+  function ready() { var b = $('busy'); return $('ph0') && $('play') && $('seek') && !(b && b.style.display !== 'none' && b.style.display !== ''); }
+  function speedBtn() {
+    var bs = [].slice.call(($('speeds') || document).querySelectorAll('button')); if (!bs.length) return null;
+    if (S.speed === 'normal') return bs.filter(function (b) { return /実際/.test(b.textContent); })[0] || bs[bs.length - 2];
+    if (S.speed === 'vslow') return bs[0];
+    if (S.speed === 'slow') return bs[1];
+    return null;
+  }
+  function viewBtn() { return S.view ? [].slice.call(($('views') || document).querySelectorAll('button')).filter(function (b) { return b.textContent.trim() === String(S.view); })[0] : null; }
+  function kidDetails() { // 児童用：畳んだ操作を「くわしく」から出せるように
+    if (S.ui !== 'kid') return;
+    var wrap = document.querySelector('.wrap'), rows = ['views', 'zooms', 'skins', 'fpv', 'shows'].map($).filter(Boolean); if (!wrap || !rows.length) return;
+    var d = document.createElement('details'); d.style.cssText = 'background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px';
+    var sm = document.createElement('summary'); sm.textContent = 'くわしく（見る向き・大きさ・見た目）'; sm.style.cssText = 'min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer'; d.appendChild(sm);
+    rows.forEach(function (r) { d.appendChild(r); }); wrap.insertBefore(d, wrap.querySelector('.note'));
+    css.textContent = css.textContent.replace('#zooms,#skins,#fpv,#shows,#views,.note{display:none}', '.note{display:none}');
+  }
+  function start() {
+    kidDetails();
+    if ((S.ui === 'kid' || S.ui === 'kiosk') && $('fp-off')) $('fp-off').click(); // 本人の目線の小窓は閉じる（見る所を1つに）
+    var sb = speedBtn(); if (sb) sb.click();
+    var vb = viewBtn(); if (vb) vb.click();
+    var ph = parseInt(S.phase, 10), seek = $('seek'), play = $('play');
+    if (isNaN(ph) || !$('ph' + ph)) { if (S.ui === 'kiosk' || S.loop) startPlay(); return; }
+    $('ph' + ph).click(); var a = Number(seek.value), b = Number(seek.max);
+    var nx = $('ph' + (ph + 1)); if (nx) { nx.click(); b = Number(seek.value); $('ph' + ph).click(); }
+    if (!(b > a)) b = Number(seek.max);
+    if (S.loop || S.ui === 'kiosk') { // その局面をくり返す（局面の初めに少し止まってから流す）
+      setInterval(function () {
+        var v = Number(seek.value);
+        if (v >= b - 1 || v < a - 2) { seek.value = a; seek.dispatchEvent(new Event('input')); setTimeout(startPlay, 500); }
+      }, 50);
+      startPlay();
+    }
+  }
+  function startPlay() { var p = $('play'); if (p && !/止める/.test(p.textContent)) p.click(); }
+  function go() {
+    if (S.tech && $('tech-' + S.tech)) { var tb = $('tech-' + S.tech); if (tb.getAttribute('aria-pressed') !== 'true') tb.click(); setTimeout(function () { when(ready, start); }, 200); }
+    else when(ready, start);
+  }
+  if (document.readyState === 'complete') setTimeout(go, 50); else window.addEventListener('load', function () { setTimeout(go, 50); });
+})();
+// ---- lib/scene.js ここまで
+</script>
