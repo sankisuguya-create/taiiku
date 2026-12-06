@@ -54,9 +54,8 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ（押すたびに変わる）">半分</button><button id="fadeBtn" aria-pressed="false" title="人形をタップしてえらぶ">ほかをうすく</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
   <div class="row" id="techs"><p class="label">場面</p></div>
   <div class="row" id="kinds" hidden></div>
-  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="30" max="90" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
+  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="30" max="70" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
     <div class="row" id="phases" hidden></div><div id="views" hidden></div><div id="zooms" hidden></div><!-- 2026-12-06 利用者の指摘：局面・見る向き・大きさのボタンは出さない（指でドラッグ・2本指でつまむ操作は残す） -->
-  <p class="note">試作。関節の見える人形は回し手2人と、注目する1人（いま入る子）だけ。ほかの子は簡単な形で表す。縄は物理計算ではなく形を決めて描いたもの（回し手の手を結ぶ線のまわりを回る輪。床では平らに滑る）。回す速さ（1分間に回す回数）は想定の値で、手本からは測っていない（30〜90回の範囲で変えられる）。縄が床に当たる音は再生中だけ鳴る。人形をタップすると▼が付き、「ほかをうすく」でその子と回し手以外がうすくなる。</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -139,10 +138,6 @@ const SCN={
     phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、回し手Bのすぐ横へ斜めに抜ける。'],['反対側からも跳ぶ','抜けたらBの外を回ってBの列へ。全員がAから跳び終えたら、今度はBの横から全員が入り、Aの横へ抜けてAの列へ。くり返すと動線が八の字になる。']],
             early:[['縄が床に当たる前','縄がまだ上から下りてくるのに、待ちきれずに出てしまう。'],['縄にぶつかる','下りてくる縄が体に当たり、縄が止まる。'],['立て直し','引っかかった子は抜けて列へ。次の子は「トン」を待って入る。']],
             late:[['縄が床に当たる','「トン」が聞こえても、まだ待っている。'],['空回し','入りおくれて、真ん中にだれもいないまま縄が1回まわる（空回し）。'],['次の回で入る','1回分おくれて入る。3分間でこれが続くと回数が大きく減る。']]}},
-  restart:{name:'⑤ 引っかかった後',
-    kinds:{ok:{name:'よい：すぐ次の人',bad:false}, bad:{name:'よくない：みんな止まる',bad:true}},
-    phases:{ok:[['引っかかる','注目している子の足に縄が当たり、縄が止まる。'],['すぐ回し直す','回し手はすぐ回し直す。引っかかった子はそのまま抜けて列へもどる（やり直さない）。'],['次の人が入る','次の子は「トン」で入る。合言葉は「止まったら、次の人」。']],
-            bad:[['引っかかる','注目している子の足に縄が当たり、縄が止まる。'],['みんなが見る','全員が止まって、引っかかった子を見る。だれも動かない時間が続く。'],['やっと再開','回し始めるまでに数秒かかる。止まっている間は回数が増えない。']]}},
 };
 SCN.mix={name:'⑦ 苦手な子がまざる',
   kinds:{adapt:{name:'よい：回し手が合わせる',bad:false}, none:{name:'よくない：合わせない',bad:true}},
@@ -177,7 +172,7 @@ function buildPlan(){
     out.legs[kid].push({type:'c',sd,dep,caught:tc,frac,trip,arrive}); if(trip) out.caughts.push(tc);
     out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[P0,SIDE[sd].E],tc+0.4,2.4); };
   let rot=0, focusFirst=true, focusDone=0, cur='A';
-  while(rot<60&&focusDone<2){
+  while(rot<70){ // 2026-12-06 くり返しが自然につながる区間を後で選ぶので、十分長く作る
     if(!out.qrec[cur].some(r=>r.leave===Infinity)) cur=OTHER[cur]; // いまの列が空になったら、反対の列から
     const sd=cur, q=out.qrec[sd];
     const cand=q.filter(r=>r.leave===Infinity&&r.ready<=tPrev-DEP-0.3).sort((x,y)=>x.join-y.join)[0];
@@ -315,20 +310,26 @@ function phList(){ return SCN[scnKey].phases[kindKey]; }
 function phTimes(){ const m=PLAN.marks, n=phList().length; const out=[]; for(let i=0;i<n;i++) out.push(m[Math.min(i,m.length-1)]); return out; }
 let shown=-1;
 function phaseIndex(t){ const ts=phTimes(); let i=0; while(i<ts.length-1&&t>=ts[i+1]-0.01) i++; return i; }
-function setT(nt){ t=Math.max(0,nt); if(t>PLAN.DUR) t=playing?t-PLAN.DUR:PLAN.DUR; /* 再生中は終わりまで来たら初めにもどってくり返す */ frameAt(t); seek.value=Math.round(t/PLAN.DUR*1000);
+// 2026-12-06 利用者の指摘：ループを自然に。全員の位置・縄の形が同じになる2つの時刻を探し、その間だけをくり返す（t は通しの時刻、T0〜T0+DUR）
+function findLoop(){ const P=PLAN, B=P.segs.filter(g=>!g.stop&&g.t0>3*PR&&Math.abs(((g.psi0%TAU)+TAU)%TAU)<1e-6&&g.t1<P.DUR).map(g=>g.t0);
+  const st=x=>{ const a=[]; for(let j=0;j<N;j++){ const p=personAt(j,x); a.push(p?[p.x,p.z,p.y||0]:null); } const r=ropeState(x); a.push([r.wide||0,r.fast||0,r.slack||0]); return a; };
+  const cost=(x,y)=>{ let c=0; for(const o of [0,0.3,0.6,0.9]){ const A=st(x+o*PR), Bq=st(y+o*PR); A.forEach((u,k)=>{ const v=Bq[k]; if(!u!==!v) c+=9; else if(u) c+=Math.hypot(u[0]-v[0],u[1]-v[1],u[2]-v[2]); }); } return c; };
+  let best=null; for(let a=0;a<B.length;a++) for(let b=a+1;b<B.length;b++){ if(B[b]-B[a]<8) continue; const c=cost(B[a],B[b]); if(!best||c<best.c-1e-3) best={c,a:B[a],b:B[b]}; if(c<1e-3) break; }
+  if(best){ P.T0=best.a; P.DUR=best.b-best.a; P.loopCost=best.c; } else { P.T0=0; } }
+function setT(nt){ const T0=PLAN.T0, E=T0+PLAN.DUR; t=Math.max(T0,nt); if(t>=E) t=playing?t-PLAN.DUR:E; frameAt(t); seek.value=Math.round((t-T0)/PLAN.DUR*1000);
   const i=phaseIndex(t); if(i!==shown){ shown=i; const p=phList()[i]; phName.textContent=p[0]; phTip.textContent=p[1];
     [...phaseRow.querySelectorAll('button')].forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i))); }
   dirty=true; }
-function setPlaying(p){ playing=p; playB.textContent=p?'❚❚ 止める':'▶ 再生'; last=performance.now(); if(p&&t>=PLAN.DUR) setT(0); }
+function setPlaying(p){ playing=p; playB.textContent=p?'❚❚ 止める':'▶ 再生'; last=performance.now(); if(p&&t>=PLAN.T0+PLAN.DUR) setT(PLAN.T0); }
 playB.onclick=()=>setPlaying(!playing);
-seek.oninput=()=>{ setPlaying(false); setT(seek.value/1000*PLAN.DUR); };
+seek.oninput=()=>{ setPlaying(false); setT(PLAN.T0+seek.value/1000*PLAN.DUR); };
 const phaseRow=document.getElementById('phases'), techRow=document.getElementById('techs'), kindRow=document.getElementById('kinds');
 const badge=document.getElementById('badge');
 function buildPhases(){ [...phaseRow.querySelectorAll('button')].forEach(b=>b.remove());
   phList().forEach((p,i)=>{ const b=document.createElement('button'); b.textContent=p[0]; b.id='ph'+i; b.onclick=()=>{ setPlaying(false); setT(phTimes()[i]); }; phaseRow.appendChild(b); }); shown=-1; }
 function buildKinds(){ [...kindRow.querySelectorAll('button')].forEach(b=>b.remove());
   Object.entries(SCN[scnKey].kinds).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='kind-'+k; b.setAttribute('aria-pressed',String(k===kindKey)); b.onclick=()=>{ setPlaying(false); useKind(k); }; kindRow.appendChild(b); }); }
-function useKind(k){ kindKey=k; PLAN=buildPlan();
+function useKind(k){ kindKey=k; PLAN=buildPlan(); findLoop();
   TOK.forEach((g,j)=>{ const w=scnKey==='mix'?WEAK[j]:null; g.userData.mat.color.set(w==='red'?'#d0342c':w==='blue'?'#2b63d9':css('--token')); });
   document.getElementById('hudLegend').style.display=scnKey==='mix'?'':'none'; window.__motion.DUR=PLAN.DUR; const bad=SCN[scnKey].kinds[k].bad;
   badge.textContent=bad?'よくない動き':'よい動き'; badge.className='badge '+(bad?'ng':'ok');
@@ -339,7 +340,7 @@ Object.entries(SCN).forEach(([k,v])=>{ const b=document.createElement('button');
 const SPEEDS=[[0.25,'ゆっくり'],[0.5,'半分'],[1,'実際の速さ']], speedBtn=document.getElementById('speedBtn');
 speedBtn.onclick=()=>{ const i=(SPEEDS.findIndex(x=>x[0]===speed)+1)%SPEEDS.length; speed=SPEEDS[i][0]; speedBtn.textContent=SPEEDS[i][1]; };
 const bpmRow=document.getElementById('bpms'), bpmIn=document.getElementById('bpmIn');
-function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(30,Math.min(90,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
+function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(30,Math.min(70,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
 bpmRow.querySelectorAll('button').forEach(b=>b.onclick=()=>setBPM(BPM+ +b.dataset.d));
 bpmIn.onchange=()=>setBPM(bpmIn.value); bpmIn.onkeydown=e=>{ if(e.key==='Enter') bpmIn.blur(); };
 const viewRow=document.getElementById('views');
@@ -379,7 +380,7 @@ function slap(){ if(!soundOn) return; try{ AC=AC||new (window.AudioContext||wind
 let lastPsi=null;
 function frame(now){
   if(playing){ const dt=Math.min(0.1,(now-last)/1000); last=now; const r0=ropeState(t); setT(t+dt*speed); const r1=ropeState(t);
-    if(!r0.stop&&!r1.stop&&r1.psi>r0.psi&&Math.floor((r1.psi-HIT)/TAU)>Math.floor((r0.psi-HIT)/TAU)) slap(); }
+    if(!r0.stop&&!r1.stop&&Math.floor((r1.psi-HIT)/TAU)>Math.floor((r0.psi-HIT)/TAU)) slap(); }
   if(dirty&&W&&now-lastDraw>30){ dirty=false; lastDraw=now; // 描くのは1秒に30回まで
     const dist=(top?8:6.6)*zoom, cy=0.7;
     cam.aspect=W/Hh; cam.position.set(Math.sin(az)*Math.cos(el)*dist,cy+Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);
