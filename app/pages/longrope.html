@@ -404,6 +404,9 @@ const DIM=JF.dims, hipY=DIM.hipY, T1=DIM.T1, T2=DIM.T2;
 const tokM=new THREE.MeshLambertMaterial({color:css('--token')});
 const TOK=[]; for(let i=0;i<N;i++){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.17,1.05,14),tokM); b.position.y=0.62; g.add(b);
   const h=new THREE.Mesh(new THREE.SphereGeometry(0.12,14,10),tokM); h.position.y=1.32; g.add(h); scene.add(g); TOK.push(g); }
+// 跳んでいる時だけ足もとに出す影（浮いている高さが分かるように）
+const shM=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.32,depthWrite:false});
+const SHAD=[]; for(let i=0;i<N;i++){ const m=new THREE.Mesh(new THREE.CircleGeometry(0.2,24),shM); m.rotation.x=-Math.PI/2; m.visible=false; scene.add(m); SHAD.push(m); }
 // 床の目印：八の字の動線（入る線・抜ける線）と待つ位置
 (function(){ const m=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.8});
   const seg=(a,b)=>{const l=Math.hypot(b.x-a.x,b.z-a.z); const o=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.004,l),m); o.position.set((a.x+b.x)/2,0.003,(a.z+b.z)/2); o.rotation.y=Math.atan2(b.x-a.x,b.z-a.z); scene.add(o);};
@@ -564,6 +567,7 @@ function frameAt(t){
   const fp=pf?v3(pf.x,1.0,pf.z):v3(0,1,0);
   poseTurner(TL,-1,rs,t,watch?fp:v3(0,0.9,0)); poseTurner(TRn,1,rs,t,watch?fp:v3(0,0.9,0));
   for(let j=0;j<N;j++){ const p=personAt(j,t); const o=TOK[j];
+    const sh=SHAD[j]; sh.visible=!!(p&&p.air); if(sh.visible){ sh.position.set(p.x,0.006,p.z); sh.scale.setScalar(1+2.5*(p.y||0)); }
     if(j===FOCUS){ o.visible=false; JF.root.visible=!!p; if(p) poseRunner(JF,p,t); continue; }
     o.visible=!!p; if(!p) continue; o.position.set(p.x,(p.y||0)+(p.spd?0.02*Math.abs(Math.sin(p.run*TAU*0.55)):0),p.z);
     o.rotation.y=watch?Math.atan2(fp.x-p.x,fp.z-p.z):p.h; }
