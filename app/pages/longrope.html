@@ -385,8 +385,9 @@ const lerp=(a,b,f)=>a+(b-a)*f;
 
 // ---- 場の寸法（m・秒）
 // 回し手は x=±TX に向かい合う。跳ぶ子は +Z 側の列から斜めに入り、−Z 側へ斜めに抜け、右の回し手のまわりを回って列の後ろへ戻る
-const TX=1.6, HX=1.25, HY=0.95, HR=0.24, RMAX=1.02, PR=1.2, OMEGA=TAU/PR, LEAD=0.5; // 2026-12-06 利用者の指摘：縄と回し手の間隔を短く（縄の長さ約3.2m）
-const W0={x:-1.15,z:1.0}, QD={x:-0.12,z:0.48}, C0={x:0,z:0}, E0={x:1.15,z:-1.0}; // 入る・抜けるのは回し手のすぐ横（斜めに通り抜ける）。列も回し手のすぐ横から
+const TX=1.6, HX=1.22, HY=1.0, HR=0.30, RMAX=1.02, PR=1.2, OMEGA=TAU/PR, LEAD=0.5; // 2026-12-06 利用者の指摘：縄と回し手の間隔を短く（縄の長さ約3.2m）
+const W0={x:-1.58,z:0.62}, QD={x:-0.18,z:0.47}, C0={x:0,z:0}, E0={x:1.58,z:-0.62}; // 列の先頭は回し手のすぐ隣（回す腕にぶつからないぎりぎり）。抜けるのも反対の回し手のすぐ隣
+const DEP=(Math.PI/2+LEAD)/OMEGA; // 出る時刻：回し手の手が前で下へ回る瞬間（縄の底が真ん中を通る DEP 秒前）。縄のすぐ後ろについて入る
 const RET=[{x:1.55,z:-1.05},{x:2.25,z:-0.55},{x:2.25,z:0.75},{x:1.2,z:1.6},{x:-0.6,z:2.3}]; // 戻り道（右の回し手の外側を回る）
 const N=8, FOCUS=2; // 跳ぶ子の人数、注目する子（関節の見える人形）
 
@@ -450,12 +451,12 @@ function buildPlan(){
     if(focus&&sc==='timing'&&k==='early') mode='early';
     if(focus&&sc==='timing'&&k==='late') mode='late';
     if(focus&&sc==='restart') mode='early';
-    if(mode==="ok"){ jobs.push({j,dep:tb-PR-LEAD/OMEGA,jump:tb}); out.count.push(tb); if(focus) out.marks.push(tb-PR-0.3,tb-PR-LEAD/OMEGA,tb,tb+0.45); bi++; continue; }
+    if(mode==="ok"){ jobs.push({j,dep:tb-PR-DEP,jump:tb}); out.count.push(tb); if(focus) out.marks.push(tb-PR-0.3,tb-PR-DEP,tb,tb+0.45); bi++; continue; }
     if(mode==='late'){ out.empty.push(tb); jobs.push({j,dep:tb+0.25,jump:tb+PR,wait:tb-0.25}); out.count.push(tb+PR); out.marks.push(tb-PR-0.08,tb-0.1,tb+PR); bi+=2; continue; }
     // 引っかかる。早すぎ：前の子が跳ぶ前に、下りてくる縄に入り口でぶつかる（前の子も跳べなくなる）。⑤：真ん中で足に当たる
     const early=sc==='timing', tbPrev=tb-PR;
     const tc=early?tbPrev-0.15:tb-0.05, psiC=seg.psi0+OMEGA*(tc-seg.t0); const pause=(sc==='restart'&&k==='bad')?5.0:1.5;
-    const dep=early?tbPrev-0.45:tb-PR-LEAD/OMEGA;
+    const dep=early?tbPrev-0.45:tb-PR-DEP;
     jobs.push({j,dep,caught:tc,frac:early?0.18:0.93,trip:true,jump:null,pause});
     if(early&&j>0){ const pj=jobs[j-1]; pj.caught=tc; pj.frac=0.97; pj.trip=false; pj.jump=null; out.count.pop(); }
     seg.t1=tc; const st={t0:tc,t1:tc+pause,psiS:psiC,stop:true}; segs.push(st); out.stops.push([tc,tc+pause]);
@@ -483,15 +484,15 @@ function personAt(j,t){ // 戻り値 {x,z,h(向き),y(跳ぶ高さ),run(走り�
   const J=PLAN.jobs[j]; const qpos=q=>({x:W0.x+QD.x*q,z:W0.z+QD.z*q,h:Math.atan2(-W0.x,-W0.z)});
   const hIn=Math.atan2(E0.x-W0.x,E0.z-W0.z), LH=Math.hypot(W0.x,W0.z); // 通り抜ける線の向き・半分の長さ
   const onLine=s=>({x:W0.x+(E0.x-W0.x)*s/(2*LH), z:W0.z+(E0.z-W0.z)*s/(2*LH), h:hIn});
-  const dep=J.wait?J.jump-PR-LEAD/OMEGA:J.dep;
-  if(t<dep){ let q=0; for(let i=0;i<j;i++){ const Ji=PLAN.jobs[i], di=Ji.wait?Ji.jump-PR-LEAD/OMEGA:Ji.dep; if(t<di) q++; } const p=qpos(q), pq=qpos(q+1);
-    let f=0; for(let i=0;i<j;i++){ const Ji=PLAN.jobs[i], di=Ji.wait?Ji.jump-PR-LEAD/OMEGA:Ji.dep; if(t>=di&&t<di+0.4) f=Math.max(f,1-(t-di)/0.4); }
+  const dep=J.wait?J.jump-PR-DEP:J.dep;
+  if(t<dep){ let q=0; for(let i=0;i<j;i++){ const Ji=PLAN.jobs[i], di=Ji.wait?Ji.jump-PR-DEP:Ji.dep; if(t<di) q++; } const p=qpos(q), pq=qpos(q+1);
+    let f=0; for(let i=0;i<j;i++){ const Ji=PLAN.jobs[i], di=Ji.wait?Ji.jump-PR-DEP:Ji.dep; if(t>=di&&t<di+0.4) f=Math.max(f,1-(t-di)/0.4); }
     return {x:lerp(p.x,pq.x,f),z:lerp(p.z,pq.z,f),h:p.h,y:0,run:0,spd:f>0?1:0}; }
   if(J.caught!=null){ // 縄が当たって止まり、その後そのまま抜けて列へ
     const sC=J.frac*LH, P0=onLine(sC);
     if(t<J.caught){ const f=Math.min(1,(t-dep)/Math.max(0.2,J.caught-dep)); return Object.assign(onLine(sC*f),{y:0,run:(t-dep)*3.2,spd:1}); }
-    if(t<J.caught+0.6) return {x:P0.x,z:P0.z,h:hIn,y:0,run:0,spd:0,caught:J.trip};
-    const r=along([P0,E0].concat(RET),(t-J.caught-0.6)*1.6); return r&&Object.assign(r,{y:0,run:(t-J.caught)*3.0,spd:1}); }
+    if(t<J.caught+0.4) return {x:P0.x,z:P0.z,h:hIn,y:0,run:0,spd:0,caught:J.trip};
+    const r=along([P0,E0].concat(RET),(t-J.caught-0.4)*2.4); return r&&Object.assign(r,{y:0,run:(t-J.caught)*3.0,spd:1}); }
   // 通り抜け：出てから真ん中まではだんだん速く（縄の底が来る時刻に真ん中）、跳びながら進み、抜けたら同じ速さで回し手の横へ
   const tb=J.jump, T1=tb-dep, V1=1.6; // 真ん中での速さ（m/秒）
   let sPos;
@@ -532,8 +533,9 @@ function poseTurner(f,side,rs,t,lookAt){ const J_=f.J_;
   f.body.position.set(0,-0.03-bob,0); J_.pelvis.rotation.set(0,0,0); J_.spine.rotation.set(8*D,0,0); J_.chest.rotation.set(2*D,0,0); J_.neck.rotation.set(0,0,0); J_.head.rotation.set(0,0,0);
   f.root.updateMatrixWorld(true);
   [['L',1],['R',-1]].forEach(([sd,sx])=>{ const hw=v3(0,0,0); J_['hp'+sd].getWorldPosition(hw); MQ_solveLeg(f,sd,v3(hw.x,DIM.ankleH,hw.z),sx); });
-  f.armIK('R',handPos(side,rs.psi,rs.slack),v3(0.4,-0.3,-1).normalize());
-  J_.shL.rotation.set(0.15,0,0.15); J_.elL.rotation.set(-0.3,0,0);
+  f.armIK('R',handPos(side,rs.psi,rs.slack),v3(-0.5,-1,-0.15).normalize()); // ひじは下・やや外へ（肩から腕全体で大きく回す）
+  f.fingers.R.forEach(g=>{g.base.rotation.set(-75*D,0,0); g.j2.rotation.set(-85*D,0,0);}); f.fingers.R.thumb.tj.rotation.set(-0.6,0,0); // 縄をにぎる
+  J_.shL.rotation.set(-0.1,0,0.12); J_.elL.rotation.set(-0.25,0,0); // 回さない手は体の横に下ろす
   f.root.updateMatrixWorld(true); if(lookAt) f.aimHead(lookAt,0.7); }
 
 // ---- 1コマ
