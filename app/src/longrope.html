@@ -388,7 +388,7 @@ const pts=new Map(); let pinch0=0, zoom0=1, drag=null;
 // 2026-12-06 利用者の指摘：回し手・跳ぶ子（関節の見える人形）の目から見る映像も選べる
 let POV=null, pYaw=0, pPitch=0; /* 目から見る時の向きのずれ（ドラッグで見わたす） */ const povRow=document.getElementById('povs');
 [[null,'外から'],['L','回し手（左）'],['R','回し手（右）'],['J','跳ぶ子']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.setAttribute('aria-pressed',String(v===POV));
-  b.onclick=()=>{ POV=v; pYaw=0; pPitch=0; dirty=true; [...povRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; povRow.appendChild(b); });
+  b.onclick=()=>{ POV=v; pYaw=0; pPitch=0; zoom=1; dirty=true; [...povRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; povRow.appendChild(b); });
 let tap0=null; stage.addEventListener('pointerdown',e=>{ tap0={x:e.clientX,y:e.clientY,n:pts.size}; if(e.pointerType!=='touch') pts.clear(); pts.set(e.pointerId,{x:e.clientX,y:e.clientY,touch:e.pointerType==='touch'}); stage.setPointerCapture(e.pointerId);
   if(pts.size===2){ const [a,b]=[...pts.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); zoom0=zoom; drag=null; } else drag={x:e.clientX,y:e.clientY}; });
 stage.addEventListener('pointermove',e=>{ if(!pts.has(e.pointerId)) return; const q0=pts.get(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY,touch:q0.touch});
@@ -422,9 +422,10 @@ function frame(now){
   if(dirty&&W&&now-lastDraw>30){ dirty=false; lastDraw=now; // 描くのは1秒に30回まで
     if(POV){ const f=POV==='L'?TL:POV==='R'?TRn:JF, hd=f.J_.head; f.root.updateMatrixWorld(true); const hp=v3(0,0,0), q=new THREE.Quaternion(); hd.getWorldPosition(hp); f.root.getWorldQuaternion(q);
       const fw=v3(0,0,1).applyQuaternion(q); fw.y=0; fw.normalize(); fw.applyAxisAngle(v3(0,1,0),pYaw); const look=Math.max(-1.4,Math.min(1.4,(POV==='J'?0.35:0.0)+pPitch)); // 跳ぶ子は少し下（縄・足もと）を見る
-      cam.fov=72; cam.aspect=W/Hh; cam.position.copy(hp).add(fw.clone().multiplyScalar(0.14)).add(v3(0,0.04,0)); cam.up.set(0,1,0);
+      cam.fov=Math.max(20,Math.min(100,72*zoom)); cam.aspect=W/Hh; /* 跳ぶ子は目を少し後ろ・上へ（前の子に重ならない）。自分の体は描かない */ cam.position.copy(hp).add(fw.clone().multiplyScalar(POV==='J'?-0.22:0.14)).add(v3(0,POV==='J'?0.12:0.04,0)); cam.up.set(0,1,0);
       cam.lookAt(cam.position.clone().add(fw.clone().multiplyScalar(Math.cos(look))).add(v3(0,-Math.sin(look),0))); cam.updateProjectionMatrix();
-      renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); requestAnimationFrame(frame); return; }
+      const jv=JF.root.visible, mv=selMark.visible; if(POV==='J'){ JF.root.visible=false; if(SEL===FOCUS) selMark.visible=false; }
+      renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); JF.root.visible=jv; selMark.visible=mv; requestAnimationFrame(frame); return; }
     cam.fov=32;
     const dist=(top?8:6.6)*zoom, cy=0.7;
     cam.aspect=W/Hh; cam.position.set(Math.sin(az)*Math.cos(el)*dist,cy+Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);
