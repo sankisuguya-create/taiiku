@@ -246,7 +246,6 @@ function frameAt(t){
   hudCount.textContent=cnt+'回'; hudEmpty.textContent='空回し '+emp; hudStop.textContent='止まった時間 '+st.toFixed(1)+'秒';
   // 出来事の表示
   let msg='';
-  PLAN.count.forEach(x=>{ if(t>=x-0.02&&t<x+0.3) msg='ジャンプ！'; });
   PLAN.empty.forEach(x=>{ if(t>=x-0.05&&t<x+0.7) msg='空回し'; });
   PLAN.jobs.forEach(J=>{ if(J.caught!=null&&t>=J.caught&&t<J.caught+0.9) msg='ひっかかった'; });
   // 「トン」：縄の底が +Z 側で床に当たる瞬間（回っている時だけ）
