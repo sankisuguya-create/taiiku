@@ -36,7 +36,7 @@ h1{font-size:1.25rem;margin:0}
 #speedBtn .sp-ic{font-size:1.1rem;color:var(--accent);transition:transform .25s}
 #speedBtn.spin .sp-ic{transform:rotate(360deg)}
 #speedBtn .sp-st{display:flex;gap:3px}
-#speedBtn .sp-st span{font-size:.85rem;padding:4px 7px;border-radius:7px;color:var(--muted);background:transparent;transition:background .15s,color .15s}
+#speedBtn .sp-st span{min-width:2.6em;text-align:center;box-sizing:border-box;font-size:.85rem;padding:4px 7px;border-radius:7px;color:var(--muted);background:transparent;transition:background .15s,color .15s}
 #speedBtn .sp-st span.on{background:var(--accent);color:#fff}
 .bar input[type=range]{flex:1;min-width:0;height:48px;accent-color:var(--accent)}
 .row{display:flex;flex-wrap:wrap;gap:8px}
@@ -59,7 +59,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ。押すたびに 1/4・1/2・1 と変わる"><span class="sp-ic" aria-hidden="true">⟳</span><span class="sp-st"><span data-v="0.25">1/4</span><span data-v="0.5" class="on">1/2</span><span data-v="1">1</span></span></button><button id="fadeBtn" aria-pressed="false" title="人形をタップしてえらぶ">ほかをうすく</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置"></div>
   <div class="row" id="techs"><p class="label">場面</p></div>
   <div class="row" id="kinds" hidden></div>
-  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「苦手な子がまざる」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
+  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「現実」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
     <div class="row" id="phases" hidden></div><div id="views" hidden></div><div id="zooms" hidden></div><!-- 2026-12-06 利用者の指摘：局面・見る向き・大きさのボタンは出さない（指でドラッグ・2本指でつまむ操作は残す） -->
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -138,18 +138,18 @@ function ropePts(psi,slack,out,wide){ const A=handPos(-1,psi,slack,wide), B=hand
 // ---- 筋書き：場面×よい/よくない から、縄の動き（回っている区間・止まっている区間）と各自の予定を作る
 // 予定：jump＝跳ぶ時刻（縄の底が真ん中を通る時刻）、dep＝待つ位置を出る時刻、caught＝引っかかる時刻
 const SCN={
-  timing:{name:'① 入るタイミング',
+  timing:{name:'① 理想',
     kinds:{ok:{name:'よい：腕が下がったら入る',bad:false}, early:{name:'よくない：早すぎ',bad:true}, late:{name:'よくない：おそすぎ',bad:true}},
     phases:{ok:[['腕が下がるのを待つ','待つ子は回し手の横（縄に当たらない位置）で、回し手の腕と縄を見ている。'],['スッと入る','回し手の腕が回って下がった瞬間に、回し手のすぐ横からスッと入る。縄を追いかけるように斜めに。'],['真ん中で跳ぶ','真ん中に着いたら、もどってくる縄を小さく跳ぶ。'],['斜めに抜ける','跳んだら止まらず、回し手Bのすぐ横へ斜めに抜ける。'],['反対側からも跳ぶ','抜けたらBの外を回ってBの列へ。全員がAから跳び終えたら、今度はBの横から全員が入り、Aの横へ抜けてAの列へ。くり返すと動線が八の字になる。']],
             early:[['縄が床に当たる前','縄がまだ上から下りてくるのに、待ちきれずに出てしまう。'],['縄にぶつかる','下りてくる縄が体に当たり、縄が止まる。'],['立て直し','引っかかった子は抜けて列へ。次の子は「トン」を待って入る。']],
             late:[['縄が床に当たる','「トン」が聞こえても、まだ待っている。'],['空回し','入りおくれて、真ん中にだれもいないまま縄が1回まわる（空回し）。'],['次の回で入る','1回分おくれて入る。3分間でこれが続くと回数が大きく減る。']]}},
 };
-SCN.mix={name:'⑦ 苦手な子がまざる',
+SCN.mix={name:'② 現実',
   kinds:{adapt:{name:'よい：回し手が合わせる',bad:false}, none:{name:'よくない：合わせない',bad:true}},
   phases:{adapt:[['赤：入るのがおそい子','赤い子は、入り始めるのがおそい。'],['縄を大きく列の側へ','回し手は縄を列の側へ大きく回し、下りてくるのを少し待つ。縄は赤い子に当たらず、赤い子は真ん中で跳べる。'],['青：入るのが早い子','青い子は、入り始めるのが早い。'],['縄を速く回す','回し手は縄を速く回し、上がっていく縄を青い子より先に通す。青い子は早めに跳べる。']],
           none:[['赤：おそい子に合わせない','いつもと同じ速さで回すと、下りてくる縄が赤い子に当たる。'],['青：早い子に合わせない','いつもと同じ速さで回すと、青い子は真ん中で待ってしまい、足に縄が当たる。']]}};
 let scnKey='timing', kindKey='ok', PLAN=null;
-const WEAK={3:'red',5:'blue'}; // 苦手な子（場面「苦手な子がまざる」だけ）：赤＝入るのがおそい、青＝早い
+const WEAK={3:'red',5:'blue'}; // 苦手な子（場面「現実」だけ）：赤＝入るのがおそい、青＝早い
 const WOFF={red:0.5,blue:-0.29}, PRE=0; // 1回転の時間に対する割合。赤：入り始めがおそい。青：入り始めは同じだが速く走りこみ、真ん中に早く着く
 function buildPlan(){
   const k=kindKey, sc=scnKey, segs=[];
