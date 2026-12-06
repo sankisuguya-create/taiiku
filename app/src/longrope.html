@@ -42,7 +42,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 <div class="wrap">
   <h1>大なわ 八の字とびの注意点</h1>
   <div class="stage" id="stage">
-    <div class="hud"><span id="hudCount">0回</span><span id="hudEmpty">空回し 0</span><span id="hudStop">止まった時間 0.0秒</span></div>
+    <div class="hud"><span id="hudCount">0回</span><span id="hudEmpty">空回し 0</span><span id="hudStop">止まった時間 0.0秒</span><span id="hudLegend" style="display:none">赤＝入るのがおそい子　青＝早い子</span></div>
     <div class="badge ok" id="badge">よい動き</div>
     <div class="flash" id="flash"></div>
   </div>
@@ -93,8 +93,8 @@ const TL=mkFig(-TX,0,Math.PI/2), TRn=mkFig(TX,0,-Math.PI/2), JF=mkFig(W0.x,W0.z,
 const DIM=JF.dims, hipY=DIM.hipY, T1=DIM.T1, T2=DIM.T2;
 // 簡単な形の子（胴の円柱＋頭の球）
 const tokM=new THREE.MeshLambertMaterial({color:css('--token')});
-const TOK=[]; for(let i=0;i<N;i++){ const g=new THREE.Group(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.17,1.05,14),tokM); b.position.y=0.62; g.add(b);
-  const h=new THREE.Mesh(new THREE.SphereGeometry(0.12,14,10),tokM); h.position.y=1.32; g.add(h); scene.add(g); TOK.push(g); }
+const TOK=[]; for(let i=0;i<N;i++){ const g=new THREE.Group(); const tm=tokM.clone(); const b=new THREE.Mesh(new THREE.CylinderGeometry(0.14,0.17,1.05,14),tm); g.userData.mat=tm; b.position.y=0.62; g.add(b);
+  const h=new THREE.Mesh(new THREE.SphereGeometry(0.12,14,10),tm); h.position.y=1.32; g.add(h); scene.add(g); TOK.push(g); }
 // 跳んでいる時だけ足もとに出す影（浮いている高さが分かるように）
 const shM=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.32,depthWrite:false});
 const SHAD=[]; for(let i=0;i<N;i++){ const m=new THREE.Mesh(new THREE.CircleGeometry(0.2,24),shM); m.rotation.x=-Math.PI/2; m.visible=false; scene.add(m); SHAD.push(m); }
@@ -116,10 +116,10 @@ function updateTube(mesh,X,rad){ const pos=mesh.geometry.attributes.position.arr
     for(let s=0;s<RS;s++){const a=s/RS*TAU,c=Math.cos(a)*rad,si=Math.sin(a)*rad,o=(i*RS+s)*3; pos[o]=X[i*3]+n.x*c+b.x*si; pos[o+1]=X[i*3+1]+n.y*c+b.y*si; pos[o+2]=X[i*3+2]+n.z*c+b.z*si;}}
   mesh.geometry.attributes.position.needsUpdate=true; mesh.geometry.computeVertexNormals(); }
 const off=(a,r)=>({y:-Math.cos(a)*r, z:-Math.sin(a)*r});
-function handPos(side,psi,slack){ // side −1 左の回し手 / +1 右。slack 0〜1：止まった時は手を下ろす
-  const o=off(psi+LEAD,HR*(1-slack)); return v3(side*HX, HY+o.y-0.25*slack, (side<0?0.10:-0.10)+o.z); }
-function ropePts(psi,slack,out){ const A=handPos(-1,psi,slack), B=handPos(1,psi,slack);
-  for(let i=0;i<RN;i++){ const s=i/(RN-1), w=Math.pow(Math.sin(Math.PI*s),0.5), a=psi+0.35*(1-Math.sin(Math.PI*s)), o=off(a,RMAX*w);
+function handPos(side,psi,slack,wide){ // side −1 左の回し手 / +1 右。slack 0〜1：止まった時は手を下ろす
+  const o=off(psi+LEAD,HR*(1-slack)*(1+0.6*(wide||0)*Math.max(0,-Math.sin(psi+LEAD)))); return v3(side*HX, HY+o.y-0.25*slack, (side<0?0.10:-0.10)+o.z); }
+function ropePts(psi,slack,out,wide){ const A=handPos(-1,psi,slack,wide), B=handPos(1,psi,slack,wide);
+  for(let i=0;i<RN;i++){ const s=i/(RN-1), w=Math.pow(Math.sin(Math.PI*s),0.5), a=psi+0.35*(1-Math.sin(Math.PI*s)), o=off(a,RMAX*w*(1+0.45*(wide||0)*Math.max(0,-Math.sin(a))));
     let x=lerp(A.x,B.x,s), y=lerp(A.y,B.y,s)+o.y*(1-slack)+(-lerp(A.y,B.y,s)*Math.sin(Math.PI*s))*slack, z=lerp(A.z,B.z,s)+o.z*(1-slack);
     if(y<RRAD) y=RRAD; out[i*3]=x; out[i*3+1]=y; out[i*3+2]=z; } return out; }
 
@@ -136,10 +136,15 @@ const SCN={
     phases:{ok:[['引っかかる','注目している子の足に縄が当たり、縄が止まる。'],['すぐ回し直す','回し手はすぐ回し直す。引っかかった子はそのまま抜けて列へもどる（やり直さない）。'],['次の人が入る','次の子は「トン」で入る。合言葉は「止まったら、次の人」。']],
             bad:[['引っかかる','注目している子の足に縄が当たり、縄が止まる。'],['みんなが見る','全員が止まって、引っかかった子を見る。だれも動かない時間が続く。'],['やっと再開','回し始めるまでに数秒かかる。止まっている間は回数が増えない。']]}},
 };
+SCN.mix={name:'⑦ 苦手な子がまざる',
+  kinds:{adapt:{name:'よい：回し手が合わせる',bad:false}, none:{name:'よくない：合わせない',bad:true}},
+  phases:{adapt:[['赤：入るのがおそい子','赤い子は、入り始めるのがおそい。'],['縄を大きく列の側へ','回し手は縄を列の側へ大きく回し、下りてくるのを少し待つ。縄は赤い子に当たらず、赤い子は真ん中で跳べる。'],['青：入るのが早い子','青い子は、入り始めるのが早い。'],['縄を速く回す','回し手は縄を速く回し、上がっていく縄を青い子より先に通す。青い子は早めに跳べる。']],
+          none:[['赤：おそい子に合わせない','いつもと同じ速さで回すと、下りてくる縄が赤い子に当たる。'],['青：早い子に合わせない','いつもと同じ速さで回すと、青い子は真ん中で待ってしまい、足に縄が当たる。']]}};
 let scnKey='timing', kindKey='ok', PLAN=null;
+const WEAK={4:'red',5:'blue'}; // 苦手な子（場面「苦手な子がまざる」だけ）：赤＝入るのがおそい、青＝早い
+const WOFF={red:0.4,blue:-0.3}; // 入り始める時刻のずれ（秒）
 function buildPlan(){
-  const k=kindKey, sc=scnKey, segs=[]; let seg={t0:0,psi0:-Math.PI*0.6}; segs.push(seg);
-  const nextBottom=(sg,after)=>{ const n=Math.ceil((sg.psi0+OMEGA*(after-sg.t0))/TAU); return sg.t0+(n*TAU-sg.psi0)/OMEGA; };
+  const k=kindKey, sc=scnKey, segs=[];
   const out={segs,count:[],empty:[],stops:[],marks:[],caughts:[],legs:[],qrec:{A:[],B:[]}};
   for(let j=0;j<N;j++) out.legs.push([]);
   // 初めの列：A に 0,2,4,6、B に 1,3,5,7
@@ -149,43 +154,53 @@ function buildPlan(){
   function enqueue(kid,sd,fromPts,t0,spd){ // 抜けた後、回し手の外を回って反対の列の後ろへ
     const q=out.qrec[sd], waiting=q.filter(r=>r.leave===Infinity).length, end=slotPos(sd,waiting);
     const pts=fromPts.concat(SIDE[OTHER[sd]].ret,[end]), ready=t0+plen(pts)/spd;
-    q.push({kid,join:ready,leave:Infinity,ready,ret:pts,t0,spd,end}); return ready; }
-  let t=nextBottom(seg,PR+DEP+0.05), rot=0, focusFirst=true, focusDone=0, extra=99;
-  while(rot<60&&extra>0){
-    const sd=rot%2?'B':'A', tb=t, q=out.qrec[sd];
-    const cand=q.filter(r=>r.leave===Infinity&&r.ready<=tb-PR-DEP).sort((x,y)=>x.join-y.join)[0];
-    if(!cand){ out.empty.push(tb); rot++; t=nextBottom(seg,tb+0.01); continue; }
-    const kid=cand.kid, focus=kid===FOCUS&&focusFirst&&sd==='A';
-    let mode='ok'; if(focus){ if(sc==='timing') mode=k; else mode=k==='ok'?'trip':'trip'; }
-    if(mode==='late'){ out.empty.push(tb); focusFirst=false; out.marks.push(tb-PR-DEP-0.25,tb-0.15,tb+PR-DEP); rot++; t=nextBottom(seg,tb+0.01); continue; }
-    if(mode==='ok'){ cand.leave=tb-PR-DEP; const tE=tb+LH/V1;
-      out.legs[kid].push({type:'x',sd,dep:tb-PR-DEP,jump:tb,tE}); out.count.push(tb);
-      const r=enqueue(kid,OTHER[sd],[SIDE[sd].E],tE,2.2); out.legs[kid][out.legs[kid].length-1].rec=out.qrec[OTHER[sd]][out.qrec[OTHER[sd]].length-1];
-      if(focus){ out.marks.push(tb-PR-DEP-0.25,tb-PR-DEP,tb,tb+0.45); focusFirst=false; }
-      if(kid===FOCUS){ focusDone++; if(focusDone===2&&sc==='timing'&&k==='ok') out.marks.push(tb-PR-DEP); if(focusDone>=2) extra=Math.min(extra,1); }
-      rot++; t=nextBottom(seg,tb+0.01); if(extra<99) extra--; continue; }
-    // 引っかかる（早すぎ：入り口で、前の子が跳ぶ前に。⑤：真ん中で足に）
-    const early=mode==='early', tbPrev=tb-PR;
-    const tc=early?tbPrev-0.15:tb-0.05, psiC=seg.psi0+OMEGA*(tc-seg.t0), pause=(sc==='restart'&&k==='bad')?5.0:1.5;
-    const dep=early?tbPrev-0.45:tb-PR-DEP, frac=early?0.18:0.93;
-    cand.leave=dep;
-    const P0={x:lerp(SIDE[sd].W.x,0,frac),z:lerp(SIDE[sd].W.z,0,frac)};
-    out.legs[kid].push({type:"c",sd,dep,caught:tc,frac,trip:true}); out.caughts.push(tc); if(kid===FOCUS) focusDone++;
-    enqueue(kid,OTHER[sd],[P0,SIDE[sd].E],tc+0.4,2.4); out.legs[kid][out.legs[kid].length-1].rec=out.qrec[OTHER[sd]][out.qrec[OTHER[sd]].length-1];
-    if(early){ // 前の子（反対側から入って真ん中にいる）も跳べない
+    q.push({kid,join:ready,leave:Infinity,ready,ret:pts,t0,spd,end}); return out.qrec[sd][out.qrec[sd].length-1]; }
+  // 縄：回っている区間 {t0,t1,psi0,psi1,wide}（1回転ごと。速さは回転ごとに変えられる）と止まっている区間 {stop}
+  let tPrev=0.48, psiPrev=0; segs.push({t0:0,t1:tPrev,psi0:-0.8*Math.PI,psi1:0});
+  const addRot=(d,wide)=>{ segs.push({t0:tPrev,t1:tPrev+d,psi0:psiPrev,psi1:psiPrev+TAU,wide:!!wide}); tPrev+=d; psiPrev+=TAU; };
+  function stopAt(tc,pause){ // tc で縄を止め、pause 秒後に上から回し始める
+    while(segs.length&&segs[segs.length-1].t0>=tc) segs.pop();
+    const L=segs[segs.length-1]; if(L&&!L.stop&&L.t1>tc){ L.psi1=L.psi0+(L.psi1-L.psi0)*(tc-L.t0)/(L.t1-L.t0); L.t1=tc; }
+    const psiS=L?L.psi1:0; segs.push({t0:tc,t1:tc+pause,psiS,stop:true}); out.stops.push([tc,tc+pause]);
+    const t0=tc+pause; segs.push({t0,t1:t0+PR/2,psi0:Math.PI,psi1:TAU}); tPrev=t0+PR/2; psiPrev=TAU; }
+  const mkX=(kid,sd,dep,tb)=>{ const tE=tb+LH/V1; out.legs[kid].push({type:'x',sd,dep,jump:tb,tE}); out.count.push(tb);
+    out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[SIDE[sd].E],tE,2.2); };
+  const mkC=(kid,sd,dep,tc,frac,trip)=>{ const P0={x:lerp(SIDE[sd].W.x,0,frac),z:lerp(SIDE[sd].W.z,0,frac)};
+    out.legs[kid].push({type:'c',sd,dep,caught:tc,frac,trip}); if(trip) out.caughts.push(tc);
+    out.legs[kid][out.legs[kid].length-1].rec=enqueue(kid,OTHER[sd],[P0,SIDE[sd].E],tc+0.4,2.4); };
+  let rot=0, focusFirst=true, focusDone=0;
+  while(rot<60&&focusDone<2){
+    const sd=rot%2?'B':'A', q=out.qrec[sd];
+    const cand=q.filter(r=>r.leave===Infinity&&r.ready<=tPrev-DEP-0.3).sort((x,y)=>x.join-y.join)[0];
+    rot++;
+    if(!cand){ addRot(PR); out.empty.push(tPrev); continue; }
+    const kid=cand.kid, focus=kid===FOCUS&&focusFirst&&sd==='A'&&(sc==='timing'||sc==='restart'), weak=sc==='mix'?WEAK[kid]:null;
+    if(kid===FOCUS) focusDone++;
+    if(weak){ const off=WOFF[weak], dep=tPrev-DEP+off; cand.leave=dep;
+      if(k==='adapt'){ const tb=tPrev+PR+off; out.marks.push(dep,dep+(weak==='red'?0.7:0.45)); addRot(PR+off,weak==='red'); mkX(kid,sd,dep,tPrev); }
+      else { out.marks.push(dep); const tc=weak==='red'?tPrev+PR-0.12:tPrev+PR-0.03; mkC(kid,sd,dep,tc,weak==='red'?0.6:1.0,true); addRot(PR); stopAt(tc,1.5); }
+      continue; }
+    if(!focus){ const dep=tPrev-DEP; cand.leave=dep; addRot(PR); mkX(kid,sd,dep,tPrev); continue; }
+    focusFirst=false;
+    const mode=sc==='timing'?k:'trip';
+    if(mode==='ok'){ const dep=tPrev-DEP; cand.leave=dep; addRot(PR); mkX(kid,sd,dep,tPrev); out.marks.push(dep-0.25,dep,tPrev,tPrev+0.45); continue; }
+    if(mode==='late'){ focusDone--; addRot(PR); out.empty.push(tPrev); out.marks.push(tPrev-PR-DEP-0.25,tPrev-0.15,tPrev+PR-DEP); continue; } // 次のAの回で入る
+    if(mode==='early'){ // 前の子（反対側から入って真ん中にいる）が跳ぶ前に、下りてくる縄に入り口でぶつかる
+      const tbPrev=tPrev, tc=tbPrev-0.15, dep=tbPrev-0.45; cand.leave=dep; mkC(kid,sd,dep,tc,0.18,true);
       for(let j=0;j<N;j++){ const L=out.legs[j][out.legs[j].length-1]; if(L&&L.type==='x'&&Math.abs(L.jump-tbPrev)<1e-6){
         const os=L.sd, P1={x:lerp(SIDE[os].W.x,0,0.97),z:lerp(SIDE[os].W.z,0,0.97)};
         Object.assign(L,{type:'c',caught:tc,frac:0.97,trip:false}); delete L.jump; out.count.splice(out.count.indexOf(tbPrev),1);
-        const R=L.rec; const pts=[P1,SIDE[os].E].concat(SIDE[OTHER[OTHER[os]]].ret).concat([R.end]); R.ret=pts; R.t0=tc+0.4; R.spd=2.4; R.ready=R.join=R.t0+plen(pts)/2.4; } } }
-    seg.t1=tc; segs.push({t0:tc,t1:tc+pause,psiS:psiC,stop:true}); out.stops.push([tc,tc+pause]);
-    out.marks.push(early?dep:tbPrev-0.08, tc, tc+Math.min(1.0,pause*0.4));
-    seg={t0:tc+pause,psi0:Math.PI}; segs.push(seg); if(sc==='restart') out.marks.push(seg.t0+0.2);
-    focusFirst=false; rot++; t=nextBottom(seg,seg.t0+PR+DEP+0.05);
+        const R=L.rec, pts=[P1,SIDE[os].E].concat(SIDE[os].ret).concat([R.end]); R.ret=pts; R.t0=tc+0.4; R.spd=2.4; R.ready=R.join=R.t0+plen(pts)/2.4; } }
+      out.marks.push(dep,tc,tc+0.6); stopAt(tc,1.5); continue; }
+    // ⑤：真ん中で足に当たる
+    const dep=tPrev-DEP, tc=tPrev+PR-0.05, pause=k==='bad'?5.0:1.5; cand.leave=dep; mkC(kid,sd,dep,tc,0.93,true);
+    out.marks.push(dep-0.25,tc,tc+Math.min(1.0,pause*0.4)); addRot(PR); stopAt(tc,pause); out.marks.push(tc+pause+0.2);
   }
-  seg.t1=Infinity; out.DUR=t-PR+2.2; out.marks.sort((a,b)=>a-b);
+  addRot(PR); addRot(PR); out.DUR=tPrev-2*PR+2.2; out.marks.sort((a,b)=>a-b);
   return out;
 }
-function ropeState(t){ for(const s of PLAN.segs){ if(t>=s.t0&&t<s.t1){ if(s.stop){ const u=smooth((t-s.t0)/0.35), ur=smooth((s.t1-t)/0.35); return {psi:s.psiS,slack:Math.min(u,ur)*0.85,stop:true}; } return {psi:s.psi0+OMEGA*(t-s.t0),slack:0}; } } return {psi:0,slack:0}; }
+function ropeState(t){ for(const s of PLAN.segs){ if(t>=s.t0&&t<s.t1){ if(s.stop){ const u=smooth((t-s.t0)/0.35), ur=smooth((s.t1-t)/0.35); return {psi:s.psiS,slack:Math.min(u,ur)*0.85,stop:true}; }
+  return {psi:lerp(s.psi0,s.psi1,(t-s.t0)/(s.t1-s.t0)),slack:0,wide:s.wide?1:0}; } } return {psi:0,slack:0}; }
 
 // ---- 跳ぶ子の位置：列で待つ→（出る）→斜めに通り抜けながら跳ぶ→抜けた側の回し手の外を回る→反対の列の後ろ
 function along(pts,d){ let tot=0; for(let i=1;i<pts.length;i++) tot+=Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z); if(d>tot) return null;
@@ -243,7 +258,7 @@ function poseTurner(f,side,rs,t,lookAt){ const J_=f.J_;
   f.body.position.set(0,-0.03-bob,0); J_.pelvis.rotation.set(0,0,0); J_.spine.rotation.set(8*D,0,0); J_.chest.rotation.set(2*D,0,0); J_.neck.rotation.set(0,0,0); J_.head.rotation.set(0,0,0);
   f.root.updateMatrixWorld(true);
   [['L',1],['R',-1]].forEach(([sd,sx])=>{ const hw=v3(0,0,0); J_['hp'+sd].getWorldPosition(hw); MQ_solveLeg(f,sd,v3(hw.x,DIM.ankleH,hw.z),sx); });
-  f.armIK('R',handPos(side,rs.psi,rs.slack),v3(-0.5,-1,-0.15).normalize()); // ひじは下・やや外へ（肩から腕全体で大きく回す）
+  f.armIK('R',handPos(side,rs.psi,rs.slack,rs.wide),v3(-0.5,-1,-0.15).normalize()); // ひじは下・やや外へ（肩から腕全体で大きく回す）
   f.fingers.R.forEach(g=>{g.base.rotation.set(-75*D,0,0); g.j2.rotation.set(-85*D,0,0);}); f.fingers.R.thumb.tj.rotation.set(-0.6,0,0); // 縄をにぎる
   J_.shL.rotation.set(-0.1,0,0.12); J_.elL.rotation.set(-0.25,0,0); // 回さない手は体の横に下ろす
   f.root.updateMatrixWorld(true); if(lookAt) f.aimHead(lookAt,0.7); }
@@ -252,7 +267,7 @@ function poseTurner(f,side,rs,t,lookAt){ const J_=f.J_;
 const hudCount=document.getElementById('hudCount'), hudEmpty=document.getElementById('hudEmpty'), hudStop=document.getElementById('hudStop'), flash=document.getElementById('flash');
 function frameAt(t){
   const rs=ropeState(t);
-  updateTube(rope,ropePts(rs.psi,rs.slack,RB),RRAD);
+  updateTube(rope,ropePts(rs.psi,rs.slack,RB,rs.wide),RRAD);
   // 注目する子・止まって見ている（よくない⑤）
   const pf=personAt(FOCUS,t), watch=scnKey==='restart'&&kindKey==='bad'&&rs.stop;
   const fp=pf?v3(pf.x,1.0,pf.z):v3(0,1,0);
@@ -297,10 +312,12 @@ function buildPhases(){ [...phaseRow.querySelectorAll('button')].forEach(b=>b.re
   phList().forEach((p,i)=>{ const b=document.createElement('button'); b.textContent=p[0]; b.id='ph'+i; b.onclick=()=>{ setPlaying(false); setT(phTimes()[i]); }; phaseRow.appendChild(b); }); shown=-1; }
 function buildKinds(){ [...kindRow.querySelectorAll('button')].forEach(b=>b.remove());
   Object.entries(SCN[scnKey].kinds).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='kind-'+k; b.setAttribute('aria-pressed',String(k===kindKey)); b.onclick=()=>{ setPlaying(false); useKind(k); }; kindRow.appendChild(b); }); }
-function useKind(k){ kindKey=k; PLAN=buildPlan(); window.__motion.DUR=PLAN.DUR; const bad=SCN[scnKey].kinds[k].bad;
+function useKind(k){ kindKey=k; PLAN=buildPlan();
+  TOK.forEach((g,j)=>{ const w=scnKey==='mix'?WEAK[j]:null; g.userData.mat.color.set(w==='red'?'#d0342c':w==='blue'?'#2b63d9':css('--token')); });
+  document.getElementById('hudLegend').style.display=scnKey==='mix'?'':'none'; window.__motion.DUR=PLAN.DUR; const bad=SCN[scnKey].kinds[k].bad;
   badge.textContent=bad?'よくない動き':'よい動き'; badge.className='badge '+(bad?'ng':'ok');
   [...kindRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='kind-'+k))); buildPhases(); setT(0); }
-function useTech(k){ scnKey=k; kindKey='ok'; buildKinds(); useKind('ok');
+function useTech(k){ scnKey=k; kindKey=Object.keys(SCN[k].kinds)[0]; buildKinds(); useKind(kindKey);
   [...techRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='tech-'+k))); }
 Object.entries(SCN).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='tech-'+k; b.onclick=()=>{ setPlaying(false); useTech(k); }; techRow.appendChild(b); });
 const speedRow=document.getElementById('speeds');
@@ -333,7 +350,7 @@ function frame(now){
     renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); }
   requestAnimationFrame(frame); }
 // 検証用
-window.__motion={DUR:1,setPose:x=>{frameAt(x);dirty=true;},useTech,useKind,plan:()=>PLAN,rope:x=>{const r=ropeState(x);return Array.from(ropePts(r.psi,r.slack,new Float32Array(RN*3)));},person:personAt,
+window.__motion={DUR:1,setPose:x=>{frameAt(x);dirty=true;},useTech,useKind,plan:()=>PLAN,rope:x=>{const r=ropeState(x);return Array.from(ropePts(r.psi,r.slack,new Float32Array(RN*3),r.wide));},person:personAt,
   figs:{TL,TR:TRn,JF},view:(a,e,z,tp)=>{az=a;el=e;zoom=z;top=!!tp;dirty=true;}};
 resize(); useTech('timing'); requestAnimationFrame(frame);
 })();
