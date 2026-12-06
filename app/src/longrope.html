@@ -64,7 +64,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="bar"><button id="play">▶ 再生</button><button id="speedBtn" aria-label="再生の速さ。押すたびに 1/4・1/2・1 と変わる"><span class="sp-ic" aria-hidden="true">⟳</span><span class="sp-st"><span data-v="0.25">1/4</span><span data-v="0.5" class="on">1/2</span><span data-v="1">1</span></span></button></div>
   <div class="row" id="techs"><p class="label">場面</p></div>
   <div class="row" id="kinds" hidden></div>
-  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）<span id="bpmNote" style="display:none">　※「現実」は50で見せます</span></p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
+  <div class="row" id="bpms"><p class="label">回す速さ（1分間に回す回数）</p><button data-d="-10" aria-label="10へらす">◀◀</button><button data-d="-1" aria-label="1へらす">◀</button><input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数"><button data-d="1" aria-label="1ふやす">▶</button><button data-d="10" aria-label="10ふやす">▶▶</button></div><!-- 2026-12-06 利用者の指摘：よくない例・動きの説明・音の設定は出さない。速さは三角で±1／±10、打ち込みも可 -->
     <div class="row" id="phases" hidden></div><div id="views" hidden></div><div id="zooms" hidden></div><!-- 2026-12-06 利用者の指摘：局面・見る向き・大きさのボタンは出さない（指でドラッグ・2本指でつまむ操作は残す） -->
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -155,9 +155,10 @@ SCN.mix={name:'② 現実',
           none:[['赤：おそい子に合わせない','いつもと同じ速さで回すと、下りてくる縄が赤い子に当たる。'],['青：早い子に合わせない','いつもと同じ速さで回すと、青い子は真ん中で待ってしまい、足に縄が当たる。']]}};
 let scnKey='timing', kindKey='ok', PLAN=null;
 const WEAK={3:'red',5:'blue'}; // 苦手な子（場面「現実」だけ）：赤＝入るのがおそい、青＝早い
-const WOFF={red:0.5,blue:-0.29}, PRE=0; // 1回転の時間に対する割合。赤：入り始めがおそい。青：入り始めは同じだが速く走りこみ、真ん中に早く着く
+let FA=0.5; const WOFF={red:0.5,blue:-0.29}, PRE=0; // 1回転の時間に対する割合。赤：入り始めがおそい。青：入り始めは同じだが速く走りこみ、真ん中に早く着く
 function buildPlan(){
   const k=kindKey, sc=scnKey, segs=[];
+  V1=sc==='mix'?1.6*BPM/50:1.6*Math.max(1,BPM/VK); // 現実は50回で合わせた動きを、回す速さに比例して速く・おそく（苦手な子への合わせ方を同じ形に保つ）
   const out={segs,count:[],empty:[],stops:[],marks:[],caughts:[],legs:[],qrec:{A:[],B:[]}};
   for(let j=0;j<N;j++) out.legs.push([]);
   // 初めは全員 A の列（0〜7の順）。A から全員が跳び終えたら、B の列から全員が跳ぶ。これをくり返す
@@ -215,7 +216,7 @@ function buildPlan(){
   return out;
 }
 function ropeState(t){ for(const s of PLAN.segs){ if(t>=s.t0&&t<s.t1){ if(s.stop){ const u=smooth((t-s.t0)/0.35), ur=smooth((s.t1-t)/0.35); return {psi:s.psiS,slack:Math.min(u,ur)*0.85,stop:true}; }
-  let u=(t-s.t0)/(s.t1-s.t0); if(s.fast) u=u-0.5*Math.sin(TAU*u)/TAU; // 速く回す回は、後半（手が下へ回る所から）グイッと速く
+  let u=(t-s.t0)/(s.t1-s.t0); if(s.fast) u=u-FA*Math.sin(TAU*u)/TAU; // 速く回す回は、後半（手が下へ回る所から）グイッと速く
   return {psi:lerp(s.psi0,s.psi1,u),slack:0,wide:s.wide?1:0,fast:s.fast?1:0}; } } return {psi:0,slack:0}; }
 
 // ---- 跳ぶ子の位置：列で待つ→（出る）→斜めに通り抜けながら跳ぶ→抜けた側の回し手の外を回る→反対の列の後ろ
@@ -344,7 +345,7 @@ function useKind(k){ kindKey=k; PLAN=buildPlan(); findLoop();
   document.getElementById('hudLegend').style.display=scnKey==='mix'?'':'none'; window.__motion.DUR=PLAN.DUR; const bad=SCN[scnKey].kinds[k].bad;
   badge.textContent=bad?'よくない動き':'よい動き'; badge.className='badge '+(bad?'ng':'ok');
   [...kindRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='kind-'+k))); buildPhases(); setT(0); }
-function useTech(k){ scnKey=k; kindKey=Object.keys(SCN[k].kinds)[0]; if(k==='mix') setBPM(50); [...document.querySelectorAll('#bpms button,#bpmIn')].forEach(b=>{ b.disabled=k==='mix'; b.style.opacity=b.disabled?0.4:1; }); const nb=document.getElementById('bpmNote'); if(nb) nb.style.display=k==='mix'?'':'none'; kindKey=Object.keys(SCN[k].kinds)[0]; buildKinds(); useKind(kindKey);
+function useTech(k){ scnKey=k; kindKey=Object.keys(SCN[k].kinds)[0];  kindKey=Object.keys(SCN[k].kinds)[0]; buildKinds(); useKind(kindKey);
   [...techRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='tech-'+k))); }
 Object.entries(SCN).forEach(([k,v])=>{ const b=document.createElement('button'); b.textContent=v.name; b.id='tech-'+k; b.onclick=()=>{ setPlaying(false); useTech(k); }; techRow.appendChild(b); });
 const SPEEDS=[[0.25,'ゆっくり'],[0.5,'半分'],[1,'実際の速さ']], speedBtn=document.getElementById('speedBtn');
@@ -353,7 +354,7 @@ speedBtn.onclick=()=>{ const i=(SPEEDS.findIndex(x=>x[0]===speed)+1)%SPEEDS.leng
   speedBtn.querySelectorAll('.sp-st span').forEach(x=>x.classList.toggle('on',+x.dataset.v===speed));
   speedBtn.classList.remove('spin'); void speedBtn.offsetWidth; speedBtn.classList.add('spin'); setTimeout(()=>speedBtn.classList.remove('spin'),260); };
 const bpmRow=document.getElementById('bpms'), bpmIn=document.getElementById('bpmIn');
-function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(40,Math.min(100,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; V1=1.6*Math.max(1,BPM/VK); PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
+function setBPM(v){ v=Math.round(+v); if(!isFinite(v)) v=BPM; v=Math.max(40,Math.min(100,v)); bpmIn.value=v; if(v===BPM) return; setPlaying(false); BPM=v; PR=60/BPM; OMEGA=TAU/PR; DEP=(Math.PI/2+LEAD)/OMEGA; useKind(kindKey); }
 bpmRow.querySelectorAll('button').forEach(b=>b.onclick=()=>setBPM(BPM+ +b.dataset.d));
 bpmIn.onchange=()=>setBPM(bpmIn.value); bpmIn.onkeydown=e=>{ if(e.key==='Enter') bpmIn.blur(); };
 const viewRow=document.getElementById('views');
