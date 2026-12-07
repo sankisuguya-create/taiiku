@@ -695,9 +695,9 @@ function setZoom(z){ zoom=Math.max(0.35,Math.min(2.2,z)); dirty=true; }
 stage.addEventListener('wheel',e=>{ if(!e.ctrlKey) return; e.preventDefault(); setZoom(zoom*Math.exp(e.deltaY*0.01)); },{passive:false});
 const pts=new Map(); let pinch0=0, zoom0=1, drag=null;
 // 2026-12-06 利用者の指摘：回し手・跳ぶ子（関節の見える人形）の目から見る映像も選べる
-let POV=null, pYaw=0, pPitch=0; /* 目から見る時の向きのずれ（ドラッグで見わたす） */ const povRow=document.getElementById('povs');
+let POV=null, pYaw=0, pPitch=0, JC=null; /* 目から見る時の向きのずれ（ドラッグで見わたす） */ const povRow=document.getElementById('povs');
 [[null,'外から'],['L','回し手（左）'],['R','回し手（右）'],['J','跳ぶ子']].forEach(([v,n])=>{ const b=document.createElement('button'); b.textContent=n; b.setAttribute('aria-pressed',String(v===POV));
-  b.onclick=()=>{ POV=v; pYaw=0; pPitch=0; zoom=1; dirty=true; [...povRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; povRow.appendChild(b); });
+  b.onclick=()=>{ POV=v; pYaw=0; pPitch=0; zoom=1; JC=null; dirty=true; [...povRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b))); }; povRow.appendChild(b); });
 let tap0=null; stage.addEventListener('pointerdown',e=>{ tap0={x:e.clientX,y:e.clientY,n:pts.size}; if(e.pointerType!=='touch') pts.clear(); pts.set(e.pointerId,{x:e.clientX,y:e.clientY,touch:e.pointerType==='touch'}); stage.setPointerCapture(e.pointerId);
   if(pts.size===2){ const [a,b]=[...pts.values()]; pinch0=Math.hypot(a.x-b.x,a.y-b.y); zoom0=zoom; drag=null; } else drag={x:e.clientX,y:e.clientY}; });
 stage.addEventListener('pointermove',e=>{ if(!pts.has(e.pointerId)) return; const q0=pts.get(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY,touch:q0.touch});
@@ -730,11 +730,18 @@ function frame(now){
     if(!r0.stop&&!r1.stop&&Math.floor((r1.psi-HIT)/TAU)>Math.floor((r0.psi-HIT)/TAU)) slap(); }
   if(dirty&&W&&now-lastDraw>30){ dirty=false; lastDraw=now; // 描くのは1秒に30回まで
     if(POV){ const f=POV==='L'?TL:POV==='R'?TRn:JF, hd=f.J_.head; f.root.updateMatrixWorld(true); const hp=v3(0,0,0), q=new THREE.Quaternion(); hd.getWorldPosition(hp); f.root.getWorldQuaternion(q);
-      const fw=v3(0,0,1).applyQuaternion(q); fw.y=0; fw.normalize(); fw.applyAxisAngle(v3(0,1,0),pYaw); const look=Math.max(-1.4,Math.min(1.4,(POV==='J'?0.35:0.0)+pPitch)); // 跳ぶ子は少し下（縄・足もと）を見る
-      cam.fov=Math.max(20,Math.min(100,72*zoom)); cam.aspect=W/Hh; /* 跳ぶ子は目を少し後ろ・上へ（前の子に重ならない）。自分の体は描かない */ cam.position.copy(hp).add(fw.clone().multiplyScalar(POV==='J'?-0.22:0.14)).add(v3(0,POV==='J'?0.12:0.04,0)); cam.up.set(0,1,0);
+      const fw=v3(0,0,1).applyQuaternion(q); fw.y=0; fw.normalize();
+      if(POV==='J'){ /* 2026-12-07 利用者の指摘：跳ぶ子の目がガタガタ。頭（体のゆれ・ひねり）ではなく、通る道の位置と向きをなめらかにして追う */
+        const pp=personAt(FOCUS,t); if(pp){ const dt=t-(JC?JC.t:-9);
+          if(!JC||Math.abs(dt)>0.3) JC={x:pp.x,z:pp.z,y:pp.y||0,h:pp.h,t};
+          else { const a=1-Math.exp(-Math.abs(dt)/0.2), ah=1-Math.exp(-Math.abs(dt)/0.35), dh=Math.atan2(Math.sin(pp.h-JC.h),Math.cos(pp.h-JC.h));
+            JC.x+=(pp.x-JC.x)*a; JC.z+=(pp.z-JC.z)*a; JC.y+=((pp.y||0)-JC.y)*a; JC.h+=dh*ah; JC.t=t; }
+          fw.set(Math.sin(JC.h),0,Math.cos(JC.h)); hp.set(JC.x,1.50+0.7*JC.y,JC.z); /* 頭の高さより少し上（前後の子の頭に重ならない） */ } }
+      fw.applyAxisAngle(v3(0,1,0),pYaw); const look=Math.max(-1.4,Math.min(1.4,(POV==='J'?0.35:0.0)+pPitch)); // 跳ぶ子は少し下（縄・足もと）を見る
+      cam.fov=Math.max(20,Math.min(100,72*zoom)); cam.aspect=W/Hh; /* 跳ぶ子は目を少し後ろ・上へ（前の子に重ならない）。自分の体は描かない */ cam.position.copy(hp).add(fw.clone().multiplyScalar(POV==='J'?-0.12:0.14)).add(v3(0,POV==='J'?0.10:0.04,0)); cam.up.set(0,1,0);
       cam.lookAt(cam.position.clone().add(fw.clone().multiplyScalar(Math.cos(look))).add(v3(0,-Math.sin(look),0))); cam.updateProjectionMatrix();
-      const jv=JF.root.visible, mv=selMark.visible; if(POV==='J'){ JF.root.visible=false; if(SEL===FOCUS) selMark.visible=false; }
-      renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); JF.root.visible=jv; selMark.visible=mv; requestAnimationFrame(frame); return; }
+      const jv=JF.root.visible, mv=selMark.visible; const hid=[]; if(POV==='J'){ JF.root.visible=false; if(SEL===FOCUS) selMark.visible=false; TOK.forEach(o=>{ if(o.visible&&Math.hypot(o.position.x-cam.position.x,o.position.z-cam.position.z)<0.22){ o.visible=false; hid.push(o); } }); } /* 目のすぐそばの子は描かない（念のため） */
+      renderer.setClearColor(new THREE.Color(css('--stage'))); renderer.render(scene,cam); JF.root.visible=jv; selMark.visible=mv; hid.forEach(o=>o.visible=true); requestAnimationFrame(frame); return; }
     cam.fov=32;
     const dist=(top?8:7.6)*zoom, cy=0.7;
     cam.aspect=W/Hh; cam.position.set(Math.sin(az)*Math.cos(el)*dist,cy+Math.sin(el)*dist,Math.cos(az)*Math.cos(el)*dist);
@@ -743,7 +750,7 @@ function frame(now){
   requestAnimationFrame(frame); }
 // 検証用
 window.__motion={setBPM,DUR:1,setPose:x=>{frameAt(x);dirty=true;},useTech,useKind,plan:()=>PLAN,rope:x=>{const r=ropeState(x);return Array.from(ropePts(r.psi,r.slack,new Float32Array(RN*3),r.wide));},person:personAt,
-  figs:{TL,TR:TRn,JF},view:(a,e,z,tp)=>{az=a;el=e;zoom=z;top=!!tp;dirty=true;}};
+  figs:{TL,TR:TRn,JF},cam,view:(a,e,z,tp)=>{az=a;el=e;zoom=z;top=!!tp;dirty=true;}};
 resize(); useTech('timing'); requestAnimationFrame(frame);
 })();
 </script>
