@@ -89,7 +89,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="topbar">
     <h1>大なわ 八の字とび</h1>
     <div class="editions" id="techs">
-      <button id="tech-jumper" aria-pressed="true">跳び手編（5ステップ）</button>
+      <button id="tech-jumper" aria-pressed="true">跳び手編（6ステップ）</button>
       <button id="tech-turner" aria-pressed="false">回し手編（5ステップ）</button>
     </div>
   </div>
@@ -418,22 +418,24 @@ const smooth = (u) => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
 const lerp = (a, b, f) => a + (b - a) * f;
 
 // ---- 2編のステップ定義（体育館マット風のオリジナル配色）
-const COLORS = ['#3b82c4', '#2e9e6e', '#e09b2d', '#de624c', '#5c6bc0'];
+const COLORS = ['#3b82c4', '#2e9e6e', '#2b95a8', '#e09b2d', '#de624c', '#5c6bc0'];
 
 const EDITIONS = {
   jumper: {
     name: '跳び手編',
-    overviewTelop: '跳び手編（5ステップ）：見たいコートをタップするか、「通しで見る」を押してね',
+    overviewTelop: '跳び手編（6ステップ）：見たいコートをタップするか、「通しで見る」を押してね',
     steps: [
       { id: 'wait',  title: '待つ場所と 見る所', color: COLORS[0], kind: 'wait',  count: 1,
         telop: '回し手の すぐ横で 待つ。回し手の うでと 縄を しっかり 見るよ。', tourSec: 4.8 },
       { id: 'enter', title: '入るタイミング',    color: COLORS[1], kind: 'enter', count: 1,
         telop: '回し手の うでが 前で 下がったら、縄の うしろを 追って スッと入る！', tourSec: 5.5 },
-      { id: 'cross', title: '跳んで 斜めに抜ける', color: COLORS[2], kind: 'cross', count: 1,
+      { id: 'hop',   title: 'ジャンプの 練習',   color: COLORS[2], kind: 'hop',   count: 1,
+        telop: '『とん(1歩目)→とんっ(片足ジャンプ)→とん(同じ足で着地)→とん(出る)』を 練習しよう！', tourSec: 6.5 },
+      { id: 'cross', title: '跳んで 斜めに抜ける', color: COLORS[3], kind: 'cross', count: 1,
         telop: '真ん中で 小さく 1回 跳んで、反対の 回し手の 横へ 斜めに 抜けるよ。', tourSec: 5.8 },
-      { id: 'loop',  title: '外を回って 並ぶ',    color: COLORS[3], kind: 'loop',  count: 2,
+      { id: 'loop',  title: '外を回って 並ぶ',    color: COLORS[4], kind: 'loop',  count: 2,
         telop: '抜けたら 回し手の 外を 回って 反対の 列へ。動線が『八の字』になるよ。', tourSec: 6.5 },
-      { id: 'all',   title: 'みんなで 続けて跳ぶ', color: COLORS[4], kind: 'all',   count: 8,
+      { id: 'all',   title: 'みんなで 続けて跳ぶ', color: COLORS[5], kind: 'all',   count: 8,
         telop: '前の人の すぐ あとに 続いて、みんなで リズムよく 跳び続けよう！', tourSec: 7.0 },
     ],
   },
@@ -767,6 +769,10 @@ function buildPlanForKind(kind, bpm) {
   const PR = 60 / bpm, OMEGA = TAU / PR, DEP = (Math.PI / 2 + LEAD) / OMEGA;
   const FA = 0.5, segs = [];
 
+  if (kind === 'hop') {
+    // ジャンプ練習（縄なし）：前半＝右足ジャンプ、後半＝左足ジャンプを1回ずつじっくり見せる（計 6.0秒）
+    return { kind, segs: [{ t0: 0, t1: 6.0, psi0: 0, psi1: 0 }], T0: 0, DUR: 6.0, PR, DEP, bpm };
+  }
   if (kind === 'basic' || kind === 'wait') {
     const dur = PR * 2;
     segs.push({ t0: 0, t1: PR, psi0: 0, psi1: TAU });
@@ -1097,6 +1103,16 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
 function personAtPlan(plan, j, t) {
   const kind = plan.kind, hWait = Math.atan2(-W0.x, -W0.z);
 
+  if (kind === 'hop') {
+    if (j > 0) return null;
+    // 縄なしジャンプ練習：0〜3秒＝右足ジャンプ、3〜6秒＝左足ジャンプ（まっすぐ横方向 -1.65 → +1.65 へ跳び越える）
+    const half = 3.0, isLeft = t >= half, lt = isLeft ? t - half : t;
+    const S_HOP = { W: { x: -1.65, z: 0 }, E: { x: 1.65, z: 0 } };
+    const dep = 0.25, tb = 1.65, tE = 2.65;
+    if (lt < dep) return { x: S_HOP.W.x, z: 0, h: Math.PI / 2, y: 0, run: 0, spd: 0, lookAt: v3(0, 0.7, 0) };
+    if (lt >= tE) return { x: S_HOP.E.x, z: 0, h: Math.PI / 2, y: 0, run: 0, spd: 0 };
+    return solveRopeCrossing(lt, dep, tb, tb, tE, S_HOP, 1.55, 0, 0, isLeft ? 'L' : 'R');
+  }
   if (kind === 'wait') {
     if (j > 0) return null;
     const rs = ropeStatePlan(plan, t);
@@ -1239,6 +1255,17 @@ function addFloorGuide(group, kind) {
     return r;
   };
 
+  if (kind === 'hop') {
+    // ジャンプ練習コート：縄の仮想ライン（中央の白い線）＋ 1歩目・2歩目(ジャンプ)・着地・出る の4つの丸印
+    seg({ x: 0, z: -1.6 }, { x: 0, z: 1.6 }, 0.08);
+    seg({ x: -1.65, z: 0 }, { x: 1.65, z: 0 }, 0.045);
+    ring(-1.65, 0, '#ffffff');
+    ring(-1.10, 0, '#ffe066'); // とん（1歩目）
+    ring(-0.54, 0, '#ff8f00'); // とんっ（2歩目ジャンプ）
+    ring(0.38, 0, '#ff8f00');  // とん（同じ足着地）
+    ring(0.94, 0, '#ffe066');  // とん（出る）
+    return {};
+  }
   if (kind === 'basic') {
     const band = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.24), new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true, opacity: 0.8 }));
     band.rotation.x = -Math.PI / 2;
@@ -1321,11 +1348,12 @@ function buildEditionWorld(edKey) {
     g.add(rope);
     const rb = new Float32Array(RN * 3);
 
-    // 回し手2人（赤帽＋体操服）
+    // 回し手2人（赤帽＋体操服。ジャンプ練習 hop では非表示）
     const TL = buildKidMannequin(THREE, { cap: '#d63a2f', shirt: '#f8fafc', shorts: '#2b4775', badgeText: '回' });
     TL.root.position.set(-TX, 0, 0); TL.root.rotation.y = Math.PI / 2; g.add(TL.root);
     const TRn = buildKidMannequin(THREE, { cap: '#d63a2f', shirt: '#f8fafc', shorts: '#2b4775', badgeText: '回' });
     TRn.root.position.set(TX, 0, 0); TRn.root.rotation.y = -Math.PI / 2; g.add(TRn.root);
+    if (st.kind === 'hop') { TL.root.visible = false; TRn.root.visible = false; rope.visible = false; }
 
     // 跳び手（全員同じ軽量デフォルメ人形）
     const kids = [], shadows = [];
@@ -1418,7 +1446,7 @@ function buildEditionWorld(edKey) {
     };
     stageObjs.push(obj);
 
-    const previewT = plan.T0 + plan.DUR * (st.kind === 'cross' ? 0.34 : st.kind === 'enter' ? 0.45 : 0.25);
+    const previewT = plan.T0 + plan.DUR * (st.kind === 'hop' ? 0.27 : st.kind === 'cross' ? 0.34 : st.kind === 'enter' ? 0.45 : 0.25);
     updateStageFrame(obj, previewT, false, true);
   });
 }
@@ -1426,12 +1454,14 @@ function buildEditionWorld(edKey) {
 // overviewThin=true のときは8人ステージを4人に間引いてドローコールを削減（個別ズーム時は全員表示）
 function updateStageFrame(stObj, tVal, showSelMark, overviewThin) {
   const rs = ropeStatePlan(stObj.plan, tVal);
-  updateTube(stObj.rope, ropePts(rs.psi, rs.slack, stObj.rb, rs.wide, rs.fast, rs.shift), RRAD);
-  // 刈り取りの瞬間だけ縄の色を鮮やかに強調（回し手の技量を視覚化）
-  stObj.rope.material.color.set(rs.sweeping ? '#ff5722' : '#f5b82e');
-  const lookTgt = v3(rs.shift ? rs.shift * 0.68 : 0, 0.68, 0);
-  poseTurner(stObj.TL, -1, rs, lookTgt);
-  poseTurner(stObj.TRn, 1, rs, lookTgt);
+  if (stObj.def.kind !== 'hop') {
+    updateTube(stObj.rope, ropePts(rs.psi, rs.slack, stObj.rb, rs.wide, rs.fast, rs.shift), RRAD);
+    // 刈り取りの瞬間だけ縄の色を鮮やかに強調（回し手の技量を視覚化）
+    stObj.rope.material.color.set(rs.sweeping ? '#ff5722' : '#f5b82e');
+    const lookTgt = v3(rs.shift ? rs.shift * 0.68 : 0, 0.68, 0);
+    poseTurner(stObj.TL, -1, rs, lookTgt);
+    poseTurner(stObj.TRn, 1, rs, lookTgt);
+  }
 
   // 回し手の頭部近くの吹き出し（思考の雲）の表示切替
   if (stObj.bubbleL && stObj.bubbleR) {
@@ -1633,7 +1663,10 @@ function updateUI() {
     detailPanel.hidden = false;
     const jBtn = povsEl.querySelector('[data-pov="J"]');
     if (jBtn) jBtn.hidden = st.count === 0;
+    ['L', 'R'].forEach((k) => { const b = povsEl.querySelector('[data-pov="' + k + '"]'); if (b) b.hidden = st.kind === 'hop'; });
     if (POV === 'J' && st.count === 0) setPOV(null);
+    if ((POV === 'L' || POV === 'R') && st.kind === 'hop') setPOV(null);
+    bpmRow.hidden = st.kind === 'hop';
     bpmIn.value = BPM;
     bpmRow.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.set === BPM)));
     applyFade();
@@ -1664,9 +1697,9 @@ function enterStep(idx) {
   SEL = stObj.focusKid;
   t = stObj.plan.T0;
   playing = true;
-  POV = null; pYaw = 0; pPitch = 0; zoom = 1; JC = null; userOrbited = false;
-  az = stObj.def.kind === 'basic' ? 0.28 : 0.45;
-  el = stObj.def.kind === 'basic' ? 0.24 : 0.34;
+  POV = null; pYaw = 0; pPitch = 0; zoom = stObj.def.kind === 'hop' ? 0.78 : 1; JC = null; userOrbited = false;
+  az = stObj.def.kind === 'hop' ? 0.36 : stObj.def.kind === 'basic' ? 0.28 : 0.45;
+  el = stObj.def.kind === 'hop' ? 0.20 : stObj.def.kind === 'basic' ? 0.24 : 0.34;
   // おそい子・早い子・ずれた子ステップは、ループ内の切れ目から十分離れた見せ場の少し前から開始する
   if (stObj.def.kind === 'slow' || stObj.def.kind === 'fast' || stObj.def.kind === 'shift') {
     const seg = stObj.plan.segs.find((s) => (s.wide || s.fast || s.shift) && s.t0 >= stObj.plan.T0 + stObj.plan.PR && s.t1 <= stObj.plan.T0 + stObj.plan.DUR - stObj.plan.PR);
@@ -1934,7 +1967,7 @@ function animate(now) {
     const endT = st.plan.T0 + st.plan.DUR;
     if (t >= endT) t = st.plan.T0 + (t - endT);
     const r1 = ropeStatePlan(st.plan, t);
-    if (Math.floor((r1.psi - HIT) / TAU) > Math.floor((r0.psi - HIT) / TAU)) slap();
+    if (st.def.kind !== 'hop' && Math.floor((r1.psi - HIT) / TAU) > Math.floor((r0.psi - HIT) / TAU)) slap();
     seekEl.value = Math.round(((t - st.plan.T0) / st.plan.DUR) * 1000);
     moved = true;
   }
@@ -1946,7 +1979,7 @@ function animate(now) {
       const n = stageObjs.length, mid = (n - 1) / 2;
       const cx = mid * STEP_DX, cz = 0.8;
       const aspectScale = cam.aspect < 1.55 ? 1.55 / Math.max(0.8, cam.aspect) : 1;
-      const dist = (n >= 5 ? 38 : 30.5) * aspectScale * zoom;
+      const dist = (n >= 6 ? 45 : n >= 5 ? 38 : 30.5) * aspectScale * zoom;
       camTgtLook.set(cx, 0.2, cz);
       camTgtPos.set(cx, dist * 0.56, cz + dist * 0.82);
     } else if (stageObjs[activeStep]) {
