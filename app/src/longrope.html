@@ -671,23 +671,20 @@ function along(pts, d) {
   return null;
 }
 
-// 接点駆動（Contact-Driven）による縄ゾーン通過の歩調・移動速度・膝＆足首計算
-// 1歩目(左足L接地) → 2歩目(右足R接地＋膝を曲げて溜め) → 右足R片足ジャンプ(放物線) → 同じ右足Rで着地＆膝で衝撃吸収 → 3歩目(左足Lで抜け出し)
-function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ) {
+// 接点駆動による2歩ジャンプ（「とん(1歩目) → とんっ(2歩目片足ジャンプ) → とん(同じ足で着地) → とん(出る)」）
+// hopLeg: 'R'（右足ジャンプ）または 'L'（左足ジャンプ）で交互に切替。各フェーズ境界の足位置を完全一致させ滑らかに繋ぐ。
+function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
+  const H = hopLeg === 'L' ? 'L' : 'R'; // ジャンプ＆着地足
+  const O = H === 'R' ? 'L' : 'R';      // 1歩目＆抜け出し足
+  const hSign = H === 'L' ? 1 : -1;
+  const oSign = -hSign;
   const hIn = Math.atan2(S.E.x - S.W.x, S.E.z - S.W.z);
   const fx = Math.sin(hIn), fz = Math.cos(hIn);
-  const rx = fz, rz = -fx; // 進行方向の左(+X_local)ベクトル（L=+0.072, R=-0.072。交差しない！）
+  const rx = fz, rz = -fx; // 進行方向の左(+X_local)ベクトル
   const ah = 0.056;
+  const ease = (u) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, u)));
 
-  // 各フェーズの境界時刻（入り始め dep から抜け出し tE まで連続した自然な足運び）
-  const tTake = tb - JH_PRE;
-  const tLand = tb + JH_POST;
-  const tPlant = tTake - 0.18;                      // 2歩目（右足R）接地→溜め開始
-  const tS1 = Math.max(dep + 0.22, tPlant - 0.24);  // 1歩目（左足L）接地（縄ゾーン侵入）
-  const tS0 = Math.max(dep + 0.05, tS1 - 0.28);     // 助走の一歩目（右足R）接地
-  const tStep3 = tLand + 0.20;                      // 3歩目（左足L）接地（抜け出し）
-  const tStep4 = Math.min(tE, tStep3 + 0.32);       // 4歩目（右足R）接地
-
+  // 滑らかな基準移動曲線（踏み切り溜め・着地吸収のわずかな速度変化を滑らかに合成）
   const T1 = tc - dep;
   const baseS = (tt) => {
     if (tt <= dep) return 0;
@@ -699,15 +696,22 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ) {
     return LH + V1 * (tt - tc);
   };
 
-  // 接地足の位置（ステージ座標上の距離 s）を自然な歩幅で確定して床にピン留め
+  // 境界時刻（2歩で跳ぶリズム：dep → tStep1[とん] → tPlant → tTake[とんっ] → tLand[とん] → tExit[とん] → tE）
+  const tTake = tb - JH_PRE;
+  const tLand = tb + JH_POST;
+  const tPlant = tTake - 0.17;
+  const preSpan = Math.max(0.20, tPlant - dep);
+  const tStep1 = dep + preSpan * 0.46; // 1歩目(O)が着地する時刻
+  const postSpan = Math.max(0.24, tE - tLand);
+  const tExit = tLand + Math.min(0.22, postSpan * 0.42); // 抜け出し足(O)が着地する時刻
+
+  // 各接地点（距離 s）を自然な歩幅で決定
   const sTake = baseS(tTake);
   const sLand = baseS(tLand);
-  const sS1 = Math.max(0.24, sTake - 0.48);
-  const sS0 = Math.max(0.02, sS1 - 0.44);
-  const sStep3 = Math.min(2 * LH - 0.08, sLand + 0.54);
-  const sStep4 = Math.min(2 * LH, sStep3 + 0.50);
+  const sStep1 = sTake * 0.50; // 待機(0)と踏み切り(sTake)のちょうど中間に1歩目！
+  const sExit = Math.min(2 * LH - 0.06, sLand + 0.56);
+  const sEnd = 2 * LH;
 
-  // s に対応する床上の座標（ずれた子＝緑のオフセット込み）
   const ptAt = (s, sideSign) => {
     const f = Math.max(0, Math.min(1, s / (2 * LH)));
     const bump = Math.sin(Math.PI * f);
@@ -719,111 +723,91 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ) {
 
   let sNow = baseS(t);
   let y = 0, dip = 0, lean = 10, air = false, armSwing = 0, armLift = 0;
-  let feet = null;
+  const feet = {};
 
-  if (t < tS0) {
-    // [フェーズ0a：待機位置からの踏み出し（左足Lで蹴って右足Rを sS0 へ踏み出す）]
-    const u = Math.max(0, (t - dep) / Math.max(0.05, tS0 - dep));
-    sNow = lerp(0, sS0, smooth(u));
-    dip = -0.02 * Math.sin(Math.PI * u);
-    lean = lerp(4, 11, u);
-    armSwing = lerp(0, 0.45, u);
-    const pL = ptAt(0, 1);
-    const pR = ptAt(lerp(0, sS0, smooth(u)), -1);
-    feet = {
-      L: { x: pL.x, y: ah, z: pL.z, an: 0.14 * u },
-      R: { x: pR.x, y: ah + 0.09 * Math.sin(Math.PI * u), z: pR.z, an: -0.10 * Math.sin(Math.PI * u) },
-    };
-  } else if (t < tS1) {
-    // [フェーズ0b：右足R接地(sS0) → 1歩目の左足Lを縄ゾーン手前(sS1)へ運ぶ]
-    const u = (t - tS0) / Math.max(0.05, tS1 - tS0);
-    sNow = lerp(sS0, sS1 - 0.04, smooth(u));
-    dip = -0.024 * Math.sin(Math.PI * u);
-    lean = 11;
-    armSwing = lerp(0.45, -0.50, u);
-    const pR = ptAt(sS0, -1);
-    const pL = ptAt(lerp(0, sS1, smooth(u)), 1);
-    feet = {
-      R: { x: pR.x, y: ah, z: pR.z, an: 0.16 * u },
-      L: { x: pL.x, y: ah + 0.11 * Math.sin(Math.PI * u), z: pL.z, an: -0.14 * Math.sin(Math.PI * u) },
-    };
+  if (t < tStep1) {
+    // [とん：1歩目] 待機位置(0)から O 足を sStep1 へ滑らかに踏み出す（H 足は 0 で蹴り出し）
+    const u = (t - dep) / Math.max(0.05, tStep1 - dep);
+    const eu = ease(u);
+    sNow = lerp(0, sStep1 * 0.72, eu);
+    dip = -0.018 * Math.sin(Math.PI * u);
+    lean = lerp(3, 10, eu);
+    armSwing = lerp(0, -0.45 * hSign, eu);
+    const pH = ptAt(0, hSign);
+    const pO = ptAt(lerp(0, sStep1, eu), oSign);
+    feet[H] = { x: pH.x, y: ah, z: pH.z, an: 0.14 * eu };
+    feet[O] = { x: pO.x, y: ah + 0.10 * Math.pow(Math.sin(Math.PI * u), 1.15), z: pO.z, an: -0.10 * Math.sin(Math.PI * u) };
   } else if (t < tPlant) {
-    // [フェーズ1：1歩目 左足L接地(sS1) → 右足Rを踏み切り位置 sTake へ振り出す]
-    const u = (t - tS1) / Math.max(0.05, tPlant - tS1);
-    sNow = lerp(sS1 - 0.04, sTake - 0.14, smooth(u));
-    dip = -0.026 * Math.sin(Math.PI * u);
+    // [1歩目→2歩目] O 足が sStep1 に接地固定され、H 足が踏み切り位置 sTake へ滑らかに振り出される
+    const u = (t - tStep1) / Math.max(0.05, tPlant - tStep1);
+    const eu = ease(u);
+    sNow = lerp(sStep1 * 0.72, sTake - 0.13, eu);
+    dip = -0.022 * Math.sin(Math.PI * u);
     lean = 11;
-    armSwing = lerp(-0.50, 0.55, u);
-    const pL = ptAt(sS1, 1);
-    const pR = ptAt(lerp(sS0, sTake, smooth(u)), -1);
-    feet = {
-      L: { x: pL.x, y: ah, z: pL.z, an: 0.16 * u },
-      R: { x: pR.x, y: ah + 0.12 * Math.sin(Math.PI * u), z: pR.z, an: -0.16 * Math.sin(Math.PI * u) },
-    };
+    armSwing = lerp(-0.45 * hSign, 0.50 * hSign, eu);
+    const pO = ptAt(sStep1, oSign);
+    const pH = ptAt(lerp(0, sTake, eu), hSign);
+    feet[O] = { x: pO.x, y: ah, z: pO.z, an: 0.16 * eu };
+    feet[H] = { x: pH.x, y: ah + 0.11 * Math.pow(Math.sin(Math.PI * u), 1.15), z: pH.z, an: -0.12 * Math.sin(Math.PI * u) };
   } else if (t < tTake) {
-    // [フェーズ2：2歩目 右足R接地＋膝を曲げて「溜め」→ 強く蹴り出し！]
+    // [とんっ：2歩目 踏み切り溜め→蹴り出し] H 足が sTake に固定、膝を柔らかく曲げて溜め→前上へ蹴る！
     const u = (t - tPlant) / Math.max(0.05, tTake - tPlant);
-    sNow = lerp(sTake - 0.14, sTake + 0.06, u * u * 0.45 + u * 0.55);
-    dip = -0.065 * Math.sin(Math.PI * Math.pow(u, 0.85));
-    lean = lerp(11, 15, u);
-    armSwing = lerp(0.55, -0.3, u);
-    armLift = 0.55 * smooth(Math.max(0, (u - 0.35) / 0.65));
-    const pR = ptAt(sTake, -1); // 右足Rを地面に完全固定！
-    const pL = ptAt(lerp(sS1, sTake + 0.16, smooth(u)), 1);
-    feet = {
-      R: { x: pR.x, y: ah, z: pR.z, an: 0.30 * Math.pow(u, 2) },
-      L: { x: pL.x, y: ah + 0.16 * Math.pow(u, 0.9), z: pL.z, an: -0.20 * u },
-    };
+    const eu = ease(u);
+    sNow = lerp(sTake - 0.13, sTake + 0.05, u * 0.45 + eu * 0.55);
+    dip = -0.052 * Math.sin(Math.PI * Math.pow(u, 0.85));
+    lean = lerp(11, 14, eu);
+    armSwing = lerp(0.50 * hSign, -0.25 * hSign, eu);
+    armLift = 0.50 * smooth(Math.max(0, (u - 0.30) / 0.70));
+    const pH = ptAt(sTake, hSign);
+    const pO = ptAt(lerp(sStep1, sTake + 0.15, eu), oSign);
+    feet[H] = { x: pH.x, y: ah, z: pH.z, an: 0.26 * Math.pow(u, 1.8) };
+    feet[O] = { x: pO.x, y: ah + 0.16 * Math.pow(eu, 0.9), z: pO.z, an: -0.16 * eu };
   } else if (t < tLand) {
-    // [フェーズ3：片足ジャンプ空中（放物線軌道）→ 同じ右足Rで着地準備]
+    // [空中：片足ジャンプ放物線] H 足で跳び、そのまま同じ H 足で sLand へ着地準備。O 足は曲げて高く保持
     air = true;
     const ua = (t - tTake) / JH_TOT;
-    sNow = lerp(sTake + 0.06, sLand - 0.05, ua);
-    y = 0.19 * 4 * ua * (1 - ua);
-    lean = lerp(14, 9, ua);
-    armLift = 0.55 * Math.sin(Math.PI * Math.min(1, ua * 1.15));
-    const rS = ua < 0.35 ? lerp(sTake, sNow - 0.06, ua / 0.35) : lerp(sNow - 0.06, sLand, smooth((ua - 0.35) / 0.65));
-    const rLift = 0.12 * Math.sin(Math.PI * Math.pow(ua, 0.8));
-    const rAn = ua < 0.3 ? 0.32 * (1 - ua / 0.3) : -0.14 * smooth((ua - 0.5) / 0.5);
-    const lS = lerp(sTake + 0.16, sNow + 0.05, ua);
-    const lLift = 0.18 + 0.06 * Math.sin(Math.PI * ua);
-    const pR = ptAt(rS, -1), pL = ptAt(lS, 1);
-    feet = {
-      R: { x: pR.x, y: ah + y + rLift, z: pR.z, an: rAn },
-      L: { x: pL.x, y: ah + y + lLift, z: pL.z, an: 0.18 },
-    };
-  } else if (t < tStep3) {
-    // [フェーズ4：同じ右足Rで着地＆膝を曲げて衝撃吸収 → 左足Lを抜け出し一歩目 sStep3 へ！]
-    const u = (t - tLand) / Math.max(0.05, tStep3 - tLand);
-    sNow = lerp(sLand - 0.05, sLand + 0.24, Math.pow(u, 1.25));
-    dip = -0.068 * Math.sin(Math.PI * Math.pow(u, 0.72));
-    lean = lerp(11, 14, u);
-    armSwing = lerp(-0.3, 0.55, u);
-    const pR = ptAt(sLand, -1);
-    const pL = ptAt(lerp(sLand + 0.02, sStep3, smooth(u)), 1);
-    feet = {
-      R: { x: pR.x, y: ah, z: pR.z, an: lerp(-0.10, 0.26, u) },
-      L: { x: pL.x, y: ah + 0.14 * Math.sin(Math.PI * (0.25 + 0.75 * u)), z: pL.z, an: -0.15 * (1 - u) },
-    };
-  } else if (t <= tStep4) {
-    // [フェーズ5：3歩目 左足L接地で縄ゾーンから力強く抜け出す！]
-    const u = (t - tStep3) / Math.max(0.05, tStep4 - tStep3);
-    sNow = lerp(sLand + 0.24, sStep4 - 0.08, u);
-    dip = -0.028 * Math.sin(Math.PI * u);
-    lean = 12;
-    armSwing = lerp(0.55, -0.55, u);
-    const pL = ptAt(sStep3, 1);
-    const pR = ptAt(lerp(sLand, sStep4, smooth(u)), -1);
-    feet = {
-      L: { x: pL.x, y: ah, z: pL.z, an: 0.20 * u },
-      R: { x: pR.x, y: ah + 0.13 * Math.sin(Math.PI * u), z: pR.z, an: 0.12 * Math.sin(Math.PI * u) },
-    };
+    sNow = lerp(sTake + 0.05, sLand - 0.05, ua);
+    y = 0.18 * 4 * ua * (1 - ua);
+    lean = lerp(14, 10, ease(ua));
+    armLift = 0.50 * Math.sin(Math.PI * Math.min(1, ua * 1.12));
+    const hS = ua < 0.35 ? lerp(sTake, sNow - 0.05, ease(ua / 0.35)) : lerp(sNow - 0.05, sLand, ease((ua - 0.35) / 0.65));
+    const hLift = 0.11 * Math.sin(Math.PI * Math.pow(ua, 0.82));
+    const hAn = ua < 0.30 ? 0.26 * (1 - ua / 0.30) : -0.10 * ease((ua - 0.45) / 0.55);
+    const oS = lerp(sTake + 0.15, sLand + 0.02, ease(ua));
+    const oLift = 0.16 + 0.05 * Math.sin(Math.PI * ua);
+    const pH = ptAt(hS, hSign), pO = ptAt(oS, oSign);
+    feet[H] = { x: pH.x, y: ah + y + hLift, z: pH.z, an: hAn };
+    feet[O] = { x: pO.x, y: ah + y + oLift, z: pO.z, an: 0.14 };
+  } else if (t < tExit) {
+    // [とん：同じ足 H で着地＆吸収] H 足が sLand に固定、膝で衝撃を吸収しつつ O 足を抜け出し位置 sExit へ！
+    const u = (t - tLand) / Math.max(0.05, tExit - tLand);
+    const eu = ease(u);
+    sNow = lerp(sLand - 0.05, sLand + 0.26, u * 0.35 + eu * 0.65);
+    dip = -0.056 * Math.sin(Math.PI * Math.pow(u, 0.75));
+    lean = lerp(10, 13, eu);
+    armSwing = lerp(-0.25 * hSign, 0.48 * hSign, eu);
+    const pH = ptAt(sLand, hSign);
+    const pO = ptAt(lerp(sLand + 0.02, sExit, eu), oSign);
+    feet[H] = { x: pH.x, y: ah, z: pH.z, an: lerp(-0.08, 0.22, eu) };
+    feet[O] = { x: pO.x, y: ah + 0.16 * (1 - eu) + 0.05 * Math.sin(Math.PI * u), z: pO.z, an: -0.10 * (1 - eu) };
+  } else {
+    // [とん：出る] O 足が sExit に接地固定され、H 足が前へ振り出されて縄ゾーンから滑らかに抜け出す！
+    const u = Math.min(1, (t - tExit) / Math.max(0.05, tE - tExit));
+    const eu = ease(u);
+    sNow = lerp(sLand + 0.26, sEnd, eu);
+    dip = -0.022 * Math.sin(Math.PI * u);
+    lean = lerp(13, 9, eu);
+    armSwing = lerp(0.48 * hSign, -0.45 * hSign, eu);
+    const pO = ptAt(sExit, oSign);
+    const pH = ptAt(lerp(sLand, sEnd, eu), hSign);
+    feet[O] = { x: pO.x, y: ah, z: pO.z, an: 0.18 * eu };
+    feet[H] = { x: pH.x, y: ah + 0.11 * Math.pow(Math.sin(Math.PI * u), 1.15), z: pH.z, an: 0.08 * Math.sin(Math.PI * u) };
   }
 
   const pos = ptAt(sNow, 0);
   return {
     x: pos.x, z: pos.z, h: hIn, y, dip, lean, air, armSwing, armLift,
-    contact: !!feet, feet,
+    contact: true, feet,
     run: (t - dep) * 3.0, spd: air ? 0.3 : 1,
   };
 }
@@ -843,7 +827,7 @@ function personAtPlan(plan, j, t) {
     const tb = PR * 2, dep = PR - DEP, tE = tb + LH / V1;
     if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, lookAt: v3(-TX, 0.85, 0.1) };
     if (t >= tE) return { x: E0.x, z: E0.z, h: Math.atan2(E0.x - W0.x, E0.z - W0.z), y: 0, run: 0, spd: 0 };
-    return solveRopeCrossing(t, dep, tb, tb, tE, SIDE.A, V1, 0, 0);
+    return solveRopeCrossing(t, dep, tb, tb, tE, SIDE.A, V1, 0, 0, 'R');
   }
 
   const qCount = (sd, R) => {
@@ -880,7 +864,9 @@ function personAtPlan(plan, j, t) {
   const V1 = (plan.kind === 'slow' || plan.kind === 'fast' || plan.kind === 'shift') ? 1.6 * plan.bpm / 50 : 1.6 * Math.max(1, plan.bpm / 70);
   for (const L of plan.legs[j] || []) {
     if (t < L.dep || t >= L.tE) continue;
-    return solveRopeCrossing(t, L.dep, L.jump, L.centerT || L.jump, L.tE, SIDE[L.sd], V1, L.shiftX || 0, L.shiftZ || 0);
+    // 右足ジャンプの子（偶数番）と左足ジャンプの子（奇数番）が交互に来る！
+    const hopLeg = (j % 2 === 0) ? 'R' : 'L';
+    return solveRopeCrossing(t, L.dep, L.jump, L.centerT || L.jump, L.tE, SIDE[L.sd], V1, L.shiftX || 0, L.shiftZ || 0, hopLeg);
   }
   return null;
 }
