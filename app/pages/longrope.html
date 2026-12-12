@@ -174,8 +174,8 @@ function buildKidMannequin(THREE, opts) {
   // ジオメトリキャッシュ（全人形で共有）
   const C = (buildKidMannequin._geo = buildKidMannequin._geo || {
     head: new THREE.SphereGeometry(0.155, 12, 9),
-    capDome: new THREE.SphereGeometry(0.163, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    capVisor: new THREE.CylinderGeometry(0.135, 0.148, 0.02, 10, 1, false, -Math.PI * 0.35, Math.PI * 0.70),
+    capDome: new THREE.SphereGeometry(0.163, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.425),
+    capVisor: new THREE.CylinderGeometry(0.138, 0.150, 0.018, 10, 1, false, -Math.PI * 0.35, Math.PI * 0.70),
     eyeBar: new THREE.BoxGeometry(0.020, 0.056, 0.016), // シンプル太縦線の目
     torso: new THREE.CylinderGeometry(0.135, 0.125, 0.36, 10),
     pelvis: new THREE.CylinderGeometry(0.128, 0.122, 0.15, 10),
@@ -268,9 +268,9 @@ function buildKidMannequin(THREE, opts) {
   addM(C.head, mats.skin, J_.head, 0, headPosY, 0);
   addM(C.eyeBar, mats.eye, J_.head, -0.050, headPosY - 0.015, 0.146);
   addM(C.eyeBar, mats.eye, J_.head, 0.050, headPosY - 0.015, 0.146);
-  const capDome = addM(C.capDome, mats.cap, J_.head, 0, headPosY + 0.012, 0);
-  capDome.scale.set(1.03, 0.98, 1.03);
-  addM(C.capVisor, mats.cap, J_.head, 0, headPosY + 0.044, 0.088, 0.16, 0, 0);
+  const capDome = addM(C.capDome, mats.cap, J_.head, 0, headPosY + 0.004, 0);
+  capDome.scale.set(1.02, 1.0, 1.02);
+  addM(C.capVisor, mats.cap, J_.head, 0, headPosY + 0.042, 0.082, 0.12, 0, 0);
 
   // 腕・脚（パーツを統合して1体あたりのドローコールを最小化）
   const handC = {};
