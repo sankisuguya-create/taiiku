@@ -773,7 +773,7 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
     const ua = (t - tTake) / JH_TOT;
     const eua = ease(ua);
     sNow = lerp(sTake + 0.04, sLand - 0.04, ua);
-    y = 0.010 + 0.165 * 4 * ua * (1 - ua); // 離陸・着地が滑らかにつながる放物線
+    y = -0.038 + 0.21 * 4 * ua * (1 - ua); // 低い腰(-0.038m)から滑らかに離陸・着地する放物線（頂点 +17.2cm）
     lean = lerp(13, 9, eua);
     armLift = 0.36 * Math.sin(Math.PI * Math.min(1, ua * 1.1));
     // 踏み切り足(H)：離陸後ゆっくり体の真下〜少し前へ運び、軽く(7.5cm)たたんでから着地点 sLand へ自然に下ろす
@@ -814,8 +814,8 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
 
   const pos = ptAt(sNow, 0);
   return {
-    // 縄ゾーン通過中はわずかに腰を低く(-0.015m)保ち、膝が伸びきらず靴底が床にしっかり着くようにする
-    x: pos.x, z: pos.z, h: hIn, y, dip: dip - (air ? 0 : 0.015), lean, air, armSwing, armLift,
+    // 1・2・3歩目の接地中は腰を少し低く(-0.048m)保ち、前後へ足を運んでも膝が伸びきらずバネのある曲がりを保つ
+    x: pos.x, z: pos.z, h: hIn, y, dip: dip - (air ? 0 : 0.048), lean, air, armSwing, armLift,
     contact: true, feet,
     run: (t - dep) * 3.0, spd: air ? 0.3 : 1,
   };
