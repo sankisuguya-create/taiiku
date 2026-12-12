@@ -814,7 +814,8 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
 
   const pos = ptAt(sNow, 0);
   return {
-    x: pos.x, z: pos.z, h: hIn, y, dip, lean, air, armSwing, armLift,
+    // 縄ゾーン通過中はわずかに腰を低く(-0.015m)保ち、膝が伸びきらず靴底が床にしっかり着くようにする
+    x: pos.x, z: pos.z, h: hIn, y, dip: dip - (air ? 0 : 0.015), lean, air, armSwing, armLift,
     contact: true, feet,
     run: (t - dep) * 3.0, spd: air ? 0.3 : 1,
   };

@@ -314,15 +314,15 @@ function buildKidMannequin(THREE, opts) {
     addM(C.shoe, mats.shoe, an, 0, -ankleH * 0.5, 0.028);
   });
 
-  // 2関節IK
+  // 2関節IK（ひざ sign>0 は伸びきって直線にならないよう、つねに少し曲がった自然な上限でやわらかく止める）
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
   function solve2(j1, j2, T, P, A, B, sign) {
     const S = j1.position.clone();
     const d = T.clone().sub(S);
     const Rr = A + B;
     const raw = d.length();
-    const k0 = 0.99 * Rr;
-    const sp = 0.0095 * Rr;
+    const k0 = sign > 0 ? 0.945 * Rr : 0.99 * Rr;
+    const sp = sign > 0 ? 0.035 * Rr : 0.0095 * Rr; // ひざの最大伸びを約0.98*Rr（約22°曲げ）に抑える
     const len = raw < k0 ? raw : k0 + sp * (1 - Math.exp(-(raw - k0) / sp));
     d.setLength(Math.max(len, Math.abs(A - B) * 1.01));
     const l = d.length();
@@ -1068,7 +1068,8 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
 
   const pos = ptAt(sNow, 0);
   return {
-    x: pos.x, z: pos.z, h: hIn, y, dip, lean, air, armSwing, armLift,
+    // 縄ゾーン通過中はわずかに腰を低く(-0.015m)保ち、膝が伸びきらず靴底が床にしっかり着くようにする
+    x: pos.x, z: pos.z, h: hIn, y, dip: dip - (air ? 0 : 0.015), lean, air, armSwing, armLift,
     contact: true, feet,
     run: (t - dep) * 3.0, spd: air ? 0.3 : 1,
   };
