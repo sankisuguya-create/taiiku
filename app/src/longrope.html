@@ -508,8 +508,8 @@ function buildPlanForKind(kind, bpm) {
   const N = kind === 'loop' ? 2 : 8;
   const isMix = kind === 'slow' || kind === 'fast' || kind === 'shift';
   const WEAK = kind === 'slow' ? { 2: 'red' } : kind === 'fast' ? { 2: 'blue' } : kind === 'shift' ? { 2: 'green' } : {};
-  // 4拍基準：ふつう＝4拍（1拍目で跳ぶ）、赤（おそい）＝+2拍遅れて3拍目で跳ぶ（6拍＝1.50倍）、青（早い）＝約2拍早く跳ぶ（2.2拍＝0.55倍）
-  const WOFF = { red: 0.50, blue: -0.45, green: 0.05 };
+  // 4拍基準：ふつう＝4拍（1拍目で跳ぶ）、赤（おそい）＝+2拍遅れて3拍目で跳ぶ（6拍＝1.50倍）、青（早い）＝入り始めは前の縄の後ろから入り、猛ダッシュで約1.4拍早く跳ぶ（2.6拍＝0.65倍）
+  const WOFF = { red: 0.50, blue: -0.35, green: 0.05 };
   const V1 = isMix ? 1.6 * bpm / 50 : 1.6 * Math.max(1, bpm / 70);
   const out = { kind, segs, legs: [], qrec: { A: [], B: [] }, PR, DEP, bpm, N, FA };
   for (let j = 0; j < N; j++) out.legs.push([]);
@@ -551,8 +551,8 @@ function buildPlanForKind(kind, bpm) {
     if (weak) {
       const offT = WOFF[weak] * PR;
       // 赤：1拍目を過ぎてもまだ入らず、2拍遅れて入り3拍目で跳ぶ
-      // 青：前の子が1拍目で跳んだ直後に飛び込み、次の1拍目を待たずに約2拍早く跳ぶ！
-      const dep = tPrev - DEP + (weak === 'red' ? offT : weak === 'blue' ? offT * 0.92 : 0);
+      // 青：入り始めは前の縄が下がり切った直後（前の縄に当たらない！）から猛ダッシュで飛び込み、真ん中で約1.4拍早く跳ぶ
+      const dep = tPrev - DEP + (weak === 'red' ? offT : weak === 'blue' ? 0.03 * PR : 0);
       cand.leave = dep;
       addRot(PR + offT, weak === 'red', weak === 'blue', weak === 'green');
       // ずれた子（緑）は真ん中(0,0)から大きく左回し手寄り・手前（x = -0.78m, z = +0.28m）で跳ぶ
@@ -1404,7 +1404,7 @@ function animate(now) {
         const kp = personAtPlan(st.plan, 2, t);
         let label = '';
         if (k === 'slow') label = rsNow.sweeping ? '⚡ 3拍目で刈り取り！（2拍おくれの赤に合わせる）' : '赤＝3拍目で跳ぶ！右の弧をふくらませて1・2拍目を待つ';
-        else if (k === 'fast') label = rsNow.sweeping ? '⚡ 直線ショートカット！2拍早い青の足下を刈り取る' : '青＝2拍早く跳ぶ！真円を切って直線ショートカット';
+        else if (k === 'fast') label = rsNow.sweeping ? '⚡ 直線ショートカット！早い青の足下を刈り取る' : '青＝猛ダッシュで早く跳ぶ！真円を切って直線ショートカット';
         else label = rsNow.sweeping ? '⚡ 低く合わせる！ずれた足下（緑）に縄の底を寄せる' : '緑＝左にずれて跳ぶ！手元を低く下げて合わせる';
         focusInfo = {
           slowMul: 1.0,
