@@ -343,17 +343,16 @@ function handPos(side, psi, slack, wide, fast, shift) {
     dy += wide * r0 * 0.42 * Math.sin(Math.max(0, Math.min(Math.PI, ph - Math.PI)));
   }
 
-  // 2) 早い子（青）：上〜右〜下（ph ∈ [1.05π, 2.0π]）で真円を通らず、直線的にショートカットして足下へ切り込む！
-  if (fast && ph >= 1.05 * Math.PI) {
-    const u = (ph - 1.05 * Math.PI) / (0.95 * Math.PI); // 0(上やや右) → 1(真下)
-    const pStart = off(1.05 * Math.PI, r0);
-    const pEnd = { y: -r0 * 1.05, z: -r0 * 0.12 }; // 真下やや奥へ直線で切り落とす
+  // 2) 早い子（青）：上までは真円のまま普通に回し、早い子のジャンプに一瞬遅れて（ph >= 1.28π）急に右の弧を捨てて下へ直線ショートカット！
+  if (fast && ph >= 1.28 * Math.PI) {
+    const u = (ph - 1.28 * Math.PI) / (0.72 * Math.PI); // 0(上右・反応開始) → 1(真下・刈り取り)
+    const pStart = off(1.28 * Math.PI, r0);
+    const pEnd = { y: -r0 * 1.06, z: -r0 * 0.14 };
     const linY = lerp(pStart.y, pEnd.y, u);
     const linZ = lerp(pStart.z, pEnd.z, u);
-    // 真円から直線弦（ショートカット）へ強く寄せる
     const blend = fast * Math.sin(Math.PI * u);
-    dy = lerp(dy, linY, 0.88 * blend);
-    dz = lerp(dz, linZ, 0.95 * blend);
+    dy = lerp(dy, linY, 0.92 * blend);
+    dz = lerp(dz, linZ, 0.98 * blend);
   }
 
   // 3) ずれた子（緑）：左回し手側（side < 0）かつ手前（+Z）へ大きくずれて跳ぶので、左回し手が手元を低く・手前へ下げて合わせる
@@ -387,13 +386,13 @@ function ropePts(psi, slack, out, wide, fast, shift) {
       oz += wide * RMAX * w * 0.85 * Math.pow(rb, 0.85);
       oy += wide * RMAX * w * 0.22 * rb;
     }
-    // 早い子：右から下への弧を直線ショートカットで切り詰める
-    if (fast && ph >= 1.05 * Math.PI) {
-      const u = (ph - 1.05 * Math.PI) / (0.95 * Math.PI);
-      const pS = off(1.05 * Math.PI, RMAX * w), pE = { y: -RMAX * w, z: 0 };
+    // 早い子：上までは普通に回し、反応開始（ph >= 1.28π）から急に直線ショートカットで足下を刈り込む
+    if (fast && ph >= 1.28 * Math.PI) {
+      const u = (ph - 1.28 * Math.PI) / (0.72 * Math.PI);
+      const pS = off(1.28 * Math.PI, RMAX * w), pE = { y: -RMAX * w, z: 0 };
       const blend = fast * Math.sin(Math.PI * u);
-      oy = lerp(oy, lerp(pS.y, pE.y, u), 0.78 * blend);
-      oz = lerp(oz, lerp(pS.z, pE.z, u), 0.88 * blend);
+      oy = lerp(oy, lerp(pS.y, pE.y, u), 0.84 * blend);
+      oz = lerp(oz, lerp(pS.z, pE.z, u), 0.92 * blend);
     }
     // ずれた子：足下を通る谷を手前（+Z）側へも少し寄せて確実に足下をすくう
     if (shift) {
@@ -453,9 +452,10 @@ function poseRunner(f, p, bpm) {
   f.root.position.set(p.x, 0, p.z);
   f.root.rotation.y = p.h;
   const DS = Math.max(0, Math.min(1, (bpm - 70) / 30)) * (p.spd && !p.air && p.spd >= 1 ? 1 : 0);
-  const ph = p.run * TAU * 0.55 * (1 + 0.45 * DS);
+  // 縄ゾーン通過時は明示的な歩調位相（p.stepPh）を使い「1歩目踏み込み→2歩目右足ジャンプ→同じ右足着地→3歩目左足抜け」を正確に表現
+  const ph = p.stepPh !== undefined ? p.stepPh : (p.run * TAU * 0.55 * (1 + 0.45 * DS));
   const k = p.spd || 0;
-  const bob = k * 0.024 * Math.abs(Math.sin(ph)) + (p.readyBounce || 0);
+  const bob = (p.air || p.sameLand !== undefined) ? 0 : (k * 0.024 * Math.abs(Math.sin(ph)) + (p.readyBounce || 0));
 
   f.body.position.set(0, (p.y || 0) + bob - 0.015 * k, 0);
   J_.pelvis.rotation.set(0, 0, 0);
@@ -476,13 +476,33 @@ function poseRunner(f, p, bpm) {
     const lift = Math.max(0, -Math.sin(ph) * s) * (0.09 + 0.07 * DS) * k;
     const ah = f.dims.ankleH;
     let tgtLocal = v3(hl.x, 0, hl.z).add(fwd.clone().multiplyScalar((0.18 + 0.08 * DS) * sw)).add(v3(0, ah + lift + (p.y || 0), 0));
+
     if (p.air) {
-      const k2 = p.tuck || 0;
-      tgtLocal = v3(hl.x, 0, hl.z).add(fwd.clone().multiplyScalar(sd === 'L' ? 0.03 : -0.02 - 0.07 * k2)).add(v3(0, ah + (p.y || 0) + 0.14 * k2 * (sd === 'L' ? 0.85 : 1), 0));
+      // 片足ジャンプ（右足Rで踏み切り→同じ右足Rで着地！左足Lは膝を曲げて浮かせたまま）
+      const ua = p.ua || 0;
+      const k2 = Math.sin(Math.PI * ua);
+      if (sd === 'R') {
+        // 踏み切り＆着地足（右足）：蹴り出し(-0.08)→空中少し折りたたみ→着地へ前(+0.06)へ伸ばす
+        const fx = lerp(-0.08, 0.06, ua);
+        tgtLocal = v3(hl.x, 0, hl.z).add(fwd.clone().multiplyScalar(fx)).add(v3(0, ah + (p.y || 0) + 0.08 * k2, 0));
+      } else {
+        // 遊脚（左足）：しっかり曲げて持ち上げた片足ホップ姿勢
+        const fx = lerp(0.11, 0.05, ua);
+        tgtLocal = v3(hl.x, 0, hl.z).add(fwd.clone().multiplyScalar(fx)).add(v3(0, ah + (p.y || 0) + 0.17 * (0.55 + 0.45 * k2), 0));
+      }
+    } else if (p.sameLand !== undefined) {
+      // 着地直後（0〜1）：右足Rが地面について支え、左足Lが次の一歩（抜け出し）へ前へ振り出す
+      const uL = p.sameLand;
+      if (sd === 'R') {
+        tgtLocal = v3(hl.x, 0, hl.z).add(fwd.clone().multiplyScalar(lerp(0.06, -0.10, uL))).add(v3(0, ah, 0));
+      } else {
+        tgtLocal = v3(hl.x, 0, hl.z).add(fwd.clone().multiplyScalar(lerp(0.04, 0.20, uL))).add(v3(0, ah + 0.10 * (1 - uL), 0));
+      }
     }
+
     f.legIK(sd, stageParent.localToWorld(tgtLocal), sx);
     const ar = Math.sin(ph) * -s * k;
-    J_['sh' + sd].rotation.set(-ar * (0.6 + 0.45 * DS) - (p.air ? 0.25 : 0), 0, sx * 0.14);
+    J_['sh' + sd].rotation.set(-ar * (0.6 + 0.45 * DS) - (p.air ? 0.30 : 0), 0, sx * 0.14);
     J_['el' + sd].rotation.set(-(0.45 + 0.55 * k), 0, 0);
   });
   f.root.updateMatrixWorld(true);
@@ -614,14 +634,25 @@ function ropeStatePlan(plan, t) {
   for (const s of plan.segs) {
     if (t >= s.t0 && t < s.t1) {
       let u = (t - s.t0) / (s.t1 - s.t0);
-      // 早い子(fast)：後半に鋭く加速＋直線ショートカットで足下を刈り取る
+      // 早い子(fast)：前半（u <= 0.46）は普通の速さで真円を回し、早い子のジャンプに一瞬遅れて（u > 0.46）急加速＋直線ショートカットで刈り込む！
       // おそい子(wide)：前半ゆったり右にふくらませて待ち、後半キュッと加速して刈り取る
-      if (s.fast) u = u - 0.78 * Math.sin(TAU * u) / TAU;
-      else if (s.wide) u = u - 0.52 * Math.sin(TAU * u) / TAU;
+      let reactingFast = 0;
+      if (s.fast) {
+        const uReact = 0.46; // 真上を過ぎて右側へ入る直前＝早い子のジャンプを見て反応開始
+        if (u <= uReact) {
+          u = u * 0.72; // 反応前は通常のゆったりしたテンポ
+        } else {
+          const k = (u - uReact) / (1 - uReact);
+          u = uReact * 0.72 + (1 - uReact * 0.72) * (k * k * (2 - k) * 0.35 + k * 0.65);
+          reactingFast = 1;
+        }
+      } else if (s.wide) {
+        u = u - 0.52 * Math.sin(TAU * u) / TAU;
+      }
       const psi = lerp(s.psi0, s.psi1, u);
       const ph = ((psi % TAU) + TAU) % TAU;
-      const sweeping = (s.fast || s.wide || s.shift) && (ph > 1.32 * Math.PI || ph < 0.18 * Math.PI);
-      return { psi, slack: 0, wide: s.wide ? 1 : 0, fast: s.fast ? 1 : 0, shift: s.shift ? 1 : 0, sweeping, u };
+      const sweeping = (reactingFast && ph > 1.25 * Math.PI) || ((s.wide || s.shift) && (ph > 1.32 * Math.PI || ph < 0.18 * Math.PI));
+      return { psi, slack: 0, wide: s.wide ? 1 : 0, fast: reactingFast, shift: s.shift ? 1 : 0, sweeping, u };
     }
   }
   return { psi: 0, slack: 0, wide: 0, fast: 0, shift: 0, sweeping: false, u: 0 };
@@ -637,6 +668,24 @@ function along(pts, d) {
     d -= l;
   }
   return null;
+}
+
+// 縄ゾーン通過の「1歩目踏み込み → 2歩目片足ジャンプ → 同じ足で着地 → 3歩目で抜け出す」歩調計算
+function hopFootwork(t, tb) {
+  const tTake = tb - JH_PRE, tLand = tb + JH_POST, landDur = 0.16;
+  const ua = (t - tTake) / JH_TOT, air = ua > 0 && ua < 1;
+  const sameLand = (!air && t >= tLand && t < tLand + landDur) ? (t - tLand) / landDur : undefined;
+  let stepPh;
+  if (t <= tTake) {
+    // tTake で右足Rが踏み切り（-Math.PI/2）、その0.36秒前が1歩目の左足L踏み込み
+    stepPh = -Math.PI / 2 + (t - tTake) * (Math.PI / 0.36);
+  } else if (t >= tLand + landDur) {
+    // 着地直後の次の一歩（左足L着地＝+Math.PI/2）で縄ゾーンから抜け出す！
+    stepPh = Math.PI / 2 + (t - (tLand + landDur)) * (Math.PI / 0.36);
+  } else {
+    stepPh = 0;
+  }
+  return { air, ua, sameLand, stepPh, y: air ? 0.16 * Math.sin(Math.PI * ua) : 0 };
 }
 
 function personAtPlan(plan, j, t) {
@@ -661,9 +710,9 @@ function personAtPlan(plan, j, t) {
       sPos = (v0 * u + (LH / T1 * 3 - 2 * v0 - V1) * u * u + (v0 + V1 - 2 * LH / T1) * u * u * u) * T1;
     } else sPos = LH + V1 * (t - tb);
     const f = Math.min(1, sPos / (2 * LH));
-    const ua = (t - (tb - JH_PRE)) / JH_TOT, air = ua > 0 && ua < 1;
+    const hw = hopFootwork(t, tb);
     return { x: lerp(W0.x, E0.x, f), z: lerp(W0.z, E0.z, f), h: Math.atan2(E0.x - W0.x, E0.z - W0.z),
-      y: air ? 0.16 * Math.sin(Math.PI * ua) : 0, run: (t - dep) * 3.0, spd: air ? 0.3 : 1, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
+      y: hw.y, run: (t - dep) * 3.0, spd: hw.air ? 0.3 : 1, air: hw.air, ua: hw.ua, sameLand: hw.sameLand, stepPh: hw.stepPh };
   }
 
   const qCount = (sd, R) => {
@@ -707,12 +756,12 @@ function personAtPlan(plan, j, t) {
       const u = (t - L.dep) / T1, v0 = Math.max(0.2, 2 * LH / T1 - V1);
       sPos = (v0 * u + (LH / T1 * 3 - 2 * v0 - V1) * u * u + (v0 + V1 - 2 * LH / T1) * u * u * u) * T1;
     } else sPos = LH + V1 * (t - tc);
-    const f = Math.min(1, sPos / (2 * LH)), ua = (t - (tb - JH_PRE)) / JH_TOT, air = ua > 0 && ua < 1;
+    const f = Math.min(1, sPos / (2 * LH)), hw = hopFootwork(t, tb);
     // ずれた子（緑）：真ん中(0,0)ではなく、左回し手寄り・手前（L.shiftX, L.shiftZ）へ大きく膨らんで跳ぶ
     const bump = Math.sin(Math.PI * f);
     const sxOff = (L.shiftX || 0) * bump, szOff = (L.shiftZ || 0) * bump;
     return { x: lerp(S.W.x, S.E.x, f) + sxOff, z: lerp(S.W.z, S.E.z, f) + szOff, h: hIn,
-      y: air ? 0.16 * Math.sin(Math.PI * ua) : 0, run: (t - L.dep) * 3.0, spd: air ? 0.3 : 1, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
+      y: hw.y, run: (t - L.dep) * 3.0, spd: hw.air ? 0.3 : 1, air: hw.air, ua: hw.ua, sameLand: hw.sameLand, stepPh: hw.stepPh };
   }
   return null;
 }
