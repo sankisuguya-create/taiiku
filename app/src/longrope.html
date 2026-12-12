@@ -343,13 +343,14 @@ function handPos(side, psi, slack, wide, fast, shift) {
     dz = lerp(dz, linZ, 0.95 * blend);
   }
 
-  // 3) ずれた子（緑）：左回し手側（side < 0）へずれて跳ぶので、左回し手が手元を低く下げて内側に寄せる
+  // 3) ずれた子（緑）：左回し手側（side < 0）かつ手前（+Z）へ大きくずれて跳ぶので、左回し手が手元を低く・手前へ下げて合わせる
   let dx = side * HX;
   let yBase = HY;
   if (shift && side < 0) {
-    const lowW = shift * (0.45 + 0.55 * Math.max(0, Math.cos(a))); // 下を通る時ほど低く
-    yBase -= 0.24 * lowW;
-    dx += 0.10 * shift;
+    const lowW = shift * (0.55 + 0.45 * Math.max(0, Math.cos(a)));
+    yBase -= 0.30 * lowW;
+    dx += 0.14 * shift;
+    dz += 0.14 * shift;
   }
 
   return v3(dx, yBase + dy - 0.22 * slack, (side < 0 ? 0.08 : -0.08) + dz);
@@ -359,8 +360,8 @@ function ropePts(psi, slack, out, wide, fast, shift) {
   const A = handPos(-1, psi, slack, wide, fast, shift), B = handPos(1, psi, slack, wide, fast, shift);
   for (let i = 0; i < RN; i++) {
     const s = i / (RN - 1);
-    // ずれた子（緑）のときは縄のいちばん深い谷（最下点）を左寄り（s ≈ 0.30, x ≈ -0.58m）へ寄せる！
-    const sEff = shift ? Math.pow(s, 0.62) : s;
+    // ずれた子（緑）のときは縄のいちばん深い谷（最下点）を左寄り（x ≈ -0.78m）かつ手前（+Z）へ大きく寄せる！
+    const sEff = shift ? Math.pow(s, 0.50) : s;
     const w = Math.pow(Math.sin(Math.PI * sEff), 0.52);
     const a = psi + 0.35 * (1 - Math.sin(Math.PI * sEff));
     const ph = ((a % TAU) + TAU) % TAU;
@@ -378,8 +379,12 @@ function ropePts(psi, slack, out, wide, fast, shift) {
       const u = (ph - 1.05 * Math.PI) / (0.95 * Math.PI);
       const pS = off(1.05 * Math.PI, RMAX * w), pE = { y: -RMAX * w, z: 0 };
       const blend = fast * Math.sin(Math.PI * u);
-      oy = lerp(oy, lerp(pS.y, pE.y, u), 0.72 * blend);
-      oz = lerp(oz, lerp(pS.z, pE.z, u), 0.82 * blend);
+      oy = lerp(oy, lerp(pS.y, pE.y, u), 0.78 * blend);
+      oz = lerp(oz, lerp(pS.z, pE.z, u), 0.88 * blend);
+    }
+    // ずれた子：足下を通る谷を手前（+Z）側へも少し寄せて確実に足下をすくう
+    if (shift) {
+      oz += shift * 0.24 * Math.sin(Math.PI * sEff) * Math.max(0, Math.cos(a));
     }
 
     let x = lerp(A.x, B.x, s);
@@ -492,8 +497,8 @@ function buildPlanForKind(kind, bpm) {
   const N = kind === 'loop' ? 2 : 8;
   const isMix = kind === 'slow' || kind === 'fast' || kind === 'shift';
   const WEAK = kind === 'slow' ? { 2: 'red' } : kind === 'fast' ? { 2: 'blue' } : kind === 'shift' ? { 2: 'green' } : {};
-  // 派手に遅く（+0.82回転遅れ）・派手に早く（-0.44回転前倒し）・ずれた子（時間ずれ小、場所が左へズレ）
-  const WOFF = { red: 0.82, blue: -0.44, green: 0.08 };
+  // 派手に遅く（+0.82回転遅れ）・さらに派手に早く（-0.54回転前倒し＝2倍超の速さ！）・ずれた子（左＋手前へ大きくズレ）
+  const WOFF = { red: 0.82, blue: -0.54, green: 0.06 };
   const V1 = isMix ? 1.6 * bpm / 50 : 1.6 * Math.max(1, bpm / 70);
   const out = { kind, segs, legs: [], qrec: { A: [], B: [] }, PR, DEP, bpm, N, FA };
   for (let j = 0; j < N; j++) out.legs.push([]);
@@ -517,10 +522,10 @@ function buildPlanForKind(kind, bpm) {
     segs.push({ t0: tPrev, t1: tPrev + d, psi0: psiPrev, psi1: psiPrev + TAU, wide: !!wide, fast: !!fast, shift: !!shift });
     tPrev += d; psiPrev += TAU;
   };
-  const mkX = (kid, sd, dep, tb, shiftX) => {
-    const tE = tb + LH / V1;
-    out.legs[kid].push({ type: 'x', sd, dep, jump: tb, tE, shiftX: shiftX || 0 });
-    out.legs[kid][out.legs[kid].length - 1].rec = enqueue(kid, OTHER[sd], [SIDE[sd].E], tE, 2.2);
+  const mkX = (kid, sd, dep, tb, shiftX, shiftZ, dash) => {
+    const tE = tb + LH / (dash ? V1 * 1.45 : V1);
+    out.legs[kid].push({ type: 'x', sd, dep, jump: tb, tE, shiftX: shiftX || 0, shiftZ: shiftZ || 0, dash: !!dash });
+    out.legs[kid][out.legs[kid].length - 1].rec = enqueue(kid, OTHER[sd], [SIDE[sd].E], tE, dash ? 2.8 : 2.2);
   };
 
   let rot = 0, cur = 'A';
@@ -534,16 +539,17 @@ function buildPlanForKind(kind, bpm) {
     const kid = cand.kid, weak = WEAK[kid];
     if (weak) {
       const offT = WOFF[weak] * PR;
-      const dep = tPrev - DEP + (weak === 'red' ? offT * 0.85 : weak === 'blue' ? -PR * 0.14 : 0);
+      // 早い子（青）は前の子のすぐ後ろに猛ダッシュで飛び込んで超早く跳ぶ！
+      const dep = tPrev - DEP + (weak === 'red' ? offT * 0.85 : weak === 'blue' ? -PR * 0.26 : 0);
       cand.leave = dep;
       addRot(PR + offT, weak === 'red', weak === 'blue', weak === 'green');
-      // ずれた子（緑）は真ん中ではなく左回し手寄り（x = -0.60m）で跳ぶ
-      mkX(kid, sd, dep, tPrev, weak === 'green' ? -0.60 : 0);
+      // ずれた子（緑）は真ん中(0,0)から大きく左回し手寄り・手前（x = -0.78m, z = +0.28m）で跳ぶ
+      mkX(kid, sd, dep, tPrev, weak === 'green' ? -0.78 : 0, weak === 'green' ? 0.28 : 0, weak === 'blue');
     } else {
       const dep = tPrev - DEP;
       cand.leave = dep;
       addRot(PR);
-      mkX(kid, sd, dep, tPrev, 0);
+      mkX(kid, sd, dep, tPrev, 0, 0, false);
     }
   }
   addRot(PR); addRot(PR);
@@ -690,10 +696,11 @@ function personAtPlan(plan, j, t) {
       sPos = (v0 * u + (LH / T1 * 3 - 2 * v0 - V1) * u * u + (v0 + V1 - 2 * LH / T1) * u * u * u) * T1;
     } else sPos = LH + V1 * (t - tb);
     const f = Math.min(1, sPos / (2 * LH)), ua = (t - (tb - JH)) / (2 * JH), air = ua > 0 && ua < 1;
-    // ずれた子（緑）：真ん中で跳ばず、左回し手側（L.shiftX）へ膨らんで跳ぶ
-    const sxOff = (L.shiftX || 0) * Math.sin(Math.PI * f);
-    return { x: lerp(S.W.x, S.E.x, f) + sxOff, z: lerp(S.W.z, S.E.z, f), h: hIn,
-      y: air ? 0.11 * Math.sin(Math.PI * ua) : 0, run: (t - L.dep) * 3.0, spd: air ? 0.3 : 1, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
+    // ずれた子（緑）：真ん中(0,0)ではなく、左回し手寄り・手前（L.shiftX, L.shiftZ）へ大きく膨らんで跳ぶ
+    const bump = Math.sin(Math.PI * f);
+    const sxOff = (L.shiftX || 0) * bump, szOff = (L.shiftZ || 0) * bump;
+    return { x: lerp(S.W.x, S.E.x, f) + sxOff, z: lerp(S.W.z, S.E.z, f) + szOff, h: hIn,
+      y: air ? 0.12 * Math.sin(Math.PI * ua) : 0, run: (t - L.dep) * (L.dash ? 4.6 : 3.0), spd: air ? 0.35 : (L.dash ? 1.5 : 1), air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
   }
   return null;
 }
@@ -899,13 +906,15 @@ function buildEditionWorld(edKey) {
         new THREE.MeshBasicMaterial({ color: '#ff5722', transparent: true, opacity: 0.0, depthWrite: false })
       );
       sweepArc.rotation.x = -Math.PI / 2;
-      sweepArc.position.set(st.kind === 'shift' ? -0.60 : 0, 0.012, 0);
+      sweepArc.position.set(st.kind === 'shift' ? -0.78 : 0, 0.012, st.kind === 'shift' ? 0.28 : 0);
       g.add(sweepArc);
 
-      // ずれた子（緑）ステップでは「本来の真ん中」と「ずれた跳び位置」の比較リングを表示
+      // ずれた子（緑）ステップでは「本来の真ん中（白丸）」と「ずれた跳び位置（緑リング）」をハッキリ対比表示
       if (st.kind === 'shift') {
-        const shiftRing = new THREE.Mesh(new THREE.RingGeometry(0.20, 0.28, 20), new THREE.MeshBasicMaterial({ color: '#2e9e6e' }));
-        shiftRing.rotation.x = -Math.PI / 2; shiftRing.position.set(-0.60, 0.008, 0); g.add(shiftRing);
+        const ctrRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.25, 20), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
+        ctrRing.rotation.x = -Math.PI / 2; ctrRing.position.set(0, 0.008, 0); g.add(ctrRing);
+        const shiftRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 20), new THREE.MeshBasicMaterial({ color: '#00e676' }));
+        shiftRing.rotation.x = -Math.PI / 2; shiftRing.position.set(-0.78, 0.009, 0.28); g.add(shiftRing);
       }
     }
 
@@ -929,8 +938,8 @@ function updateStageFrame(stObj, tVal, showSelMark, overviewThin) {
   updateTube(stObj.rope, ropePts(rs.psi, rs.slack, stObj.rb, rs.wide, rs.fast, rs.shift), RRAD);
   // 刈り取りの瞬間だけ縄の色を鮮やかに強調（回し手の技量を視覚化）
   stObj.rope.material.color.set(rs.sweeping ? '#ff5722' : '#f5b82e');
-  poseTurner(stObj.TL, -1, rs, v3(rs.shift ? -0.60 : 0, 0.72, 0));
-  poseTurner(stObj.TRn, 1, rs, v3(rs.shift ? -0.60 : 0, 0.72, 0));
+  poseTurner(stObj.TL, -1, rs, v3(rs.shift ? -0.78 : 0, 0.68, rs.shift ? 0.28 : 0));
+  poseTurner(stObj.TRn, 1, rs, v3(rs.shift ? -0.78 : 0, 0.68, rs.shift ? 0.28 : 0));
 
   // 手元の軌跡ライン＆足下刈り取りリング更新
   if (stObj.handTrail) {
@@ -1364,15 +1373,15 @@ function animate(now) {
         else if (k === 'fast') label = rsNow.sweeping ? '⚡ 直線ショートカット！真円を切って足下を刈り取る' : '🐢 注目スロー：早い子（青）に合わせて右から直線カット';
         else label = rsNow.sweeping ? '⚡ 低く合わせる！ずれた足下（緑）に縄の底を寄せる' : '🐢 注目スロー：ずれた子（緑）に合わせて手元を低く下げる';
         focusInfo = {
-          slowMul: rsNow.sweeping ? 0.28 : 0.45,
+          // 早い子(fast)は飛び込みの速さ感が出るよう前半0.72x→刈り取り瞬間だけ0.36xに！
+          slowMul: k === 'fast' ? (rsNow.sweeping ? 0.36 : 0.72) : (rsNow.sweeping ? 0.28 : 0.45),
           label,
-          lookX: kp ? lerp(-1.25, kp.x, 0.38) : -0.8,
-          lookY: k === 'shift' ? 0.56 : 0.68,
-          lookZ: kp ? lerp(0.12, kp.z, 0.35) : 0.12,
-          dist: 4.5,
-          // 横（手元の円がよく見える角度：左回し手の正面〜やや斜め）から見せる！
-          fAz: k === 'shift' ? 0.22 : 1.05,
-          fEl: 0.18,
+          lookX: kp ? lerp(k === 'shift' ? -0.78 : -1.25, kp.x, 0.35) : -0.8,
+          lookY: k === 'shift' ? 0.54 : 0.68,
+          lookZ: kp ? lerp(k === 'shift' ? 0.22 : 0.12, kp.z, 0.35) : 0.12,
+          dist: k === 'shift' ? 4.9 : 4.5,
+          fAz: k === 'shift' ? 0.18 : 1.05,
+          fEl: k === 'shift' ? 0.26 : 0.18,
         };
       }
     } else if (k === 'basic') {
