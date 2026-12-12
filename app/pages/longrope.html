@@ -34,8 +34,15 @@ h1{font-size:1.2rem;margin:0;letter-spacing:.02em}
 .stageBtn:hover{background:#fff}
 .stageBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .slowPill{position:absolute;left:12px;top:56px;background:rgba(224,118,28,.94);color:#fff;padding:5px 12px;border-radius:999px;font-weight:700;font-size:.84rem;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.16)}
+.beatBar{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.94);border:2px solid var(--line);border-radius:10px;padding:5px 10px;display:flex;align-items:center;gap:5px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.10)}
+.beatBar .blbl{font-size:.76rem;font-weight:700;color:var(--muted);margin-right:2px}
+.beatBar .bdot{width:24px;height:24px;border-radius:50%;background:#e4ebf0;color:#5b6b76;font-size:.82rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;transition:transform .08s,background .08s}
+.beatBar .bdot.on{background:#1d2a33;color:#fff;transform:scale(1.12)}
+.beatBar .bdot.jump{background:#e0761c;color:#fff;transform:scale(1.2)}
+.beatBar .bdot.late{background:#d93829;color:#fff;transform:scale(1.22)}
+.beatBar .bdot.early{background:#2563ab;color:#fff;transform:scale(1.22)}
 .telop{background:var(--panel);color:var(--fg);border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-weight:700;font-size:.95rem;line-height:1.5;text-align:center}
-.fadeBtn{position:absolute;left:12px;bottom:12px;width:52px;height:52px;min-height:52px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.10)}
+.fadeBtn{position:absolute;left:12px;bottom:56px;width:48px;height:48px;min-height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.10)}
 .fadeBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .legendPill{position:absolute;right:12px;bottom:12px;background:rgba(255,255,255,.94);color:#1d2a33;border:1px solid var(--line);padding:5px 10px;border-radius:8px;font-size:.82rem;font-weight:700;display:flex;align-items:center;gap:8px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.08)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;vertical-align:middle}
@@ -91,9 +98,13 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <div class="stepBadge" id="stepBadge"><span class="dotNum" id="badgeDot">全</span><span id="badgeText">全体マップ</span></div>
     <div class="slowPill" id="slowPill" hidden>🐢 注目スロー：手元と足下</div>
     <div class="topRight">
-      <button class="stageBtn" id="focusToggle" hidden aria-pressed="true" aria-label="見せ場スロー注目を切り替え">注目スロー ON</button>
+      <button class="stageBtn" id="focusToggle" hidden aria-pressed="true" aria-label="見せ場カメラ注目を切り替え">注目カメラ ON</button>
       <button class="stageBtn" id="telopToggle" aria-pressed="true" aria-label="説明文の表示を切り替え">説明 ON</button>
       <button class="stageBtn" id="backMapBtn" hidden>全体を見る</button>
+    </div>
+    <div class="beatBar" id="beatBar" hidden>
+      <span class="blbl">4拍</span>
+      <span class="bdot" data-b="1">1</span><span class="bdot" data-b="2">2</span><span class="bdot" data-b="3">3</span><span class="bdot" data-b="4">4</span>
     </div>
     <button id="fadeBtn" class="fadeBtn" hidden aria-pressed="false" aria-label="えらんだ子と回し手以外をうすくする" title="ほかをうすく（人形をタップしてえらぶ）">
       <svg viewBox="0 0 36 28" width="38" height="30" aria-hidden="true"><g fill="currentColor"><circle cx="18" cy="6" r="4"/><rect x="14" y="11" width="8" height="15" rx="3"/></g><g fill="currentColor" opacity=".3"><circle cx="6" cy="9" r="3.2"/><rect x="3" y="13.5" width="6.4" height="12.5" rx="2.5"/><circle cx="30" cy="9" r="3.2"/><rect x="26.6" y="13.5" width="6.4" height="12.5" rx="2.5"/></g></svg>
@@ -412,9 +423,9 @@ const EDITIONS = {
       { id: 'steady', title: '一定の リズムで回す',       color: COLORS[1], kind: 'all',    count: 8,
         telop: '跳ぶ子が 入りやすいように、同じ 速さ・同じ 大きさで 回し続けよう。', tourSec: 6.0 },
       { id: 'slow',   title: 'おそい子（赤）を跳ばせる',   color: COLORS[2], kind: 'slow',   count: 8,
-        telop: 'おそい子（赤）は 右側（列の側）の 弧を 大きく ふくらませて 待ち、跳んだ 足下を 刈り取る！', tourSec: 9.0 },
+        telop: 'ふつうは1拍目で跳ぶのに、赤の子は3拍目で跳ぶ（2拍おくれ）！右の弧を大きくふくらませて待つよ。', tourSec: 9.0 },
       { id: 'fast',   title: '早い子（青）を跳ばせる',     color: COLORS[3], kind: 'fast',   count: 8,
-        telop: '早い子（青）は 右から 下へ 真円を『直線ショートカット』して 速く 足下を 刈り取る！', tourSec: 9.0 },
+        telop: 'ふつうは1拍目で跳ぶのに、青の子は前の子の直後（3拍目）に早く跳ぶ！右から下へ直線ショートカットで刈り取る！', tourSec: 9.0 },
       { id: 'shift',  title: '場所がずれた子（緑）を跳ばせる', color: COLORS[4], kind: 'shift', count: 8,
         telop: '真ん中から ずれた子（緑）には、近い 側の 回し手が 手元を 低く 下げて 足下に 縄を 合わせる！', tourSec: 9.0 },
     ],
@@ -729,8 +740,8 @@ function buildPlanForKind(kind, bpm) {
   const N = kind === 'loop' ? 2 : 8;
   const isMix = kind === 'slow' || kind === 'fast' || kind === 'shift';
   const WEAK = kind === 'slow' ? { 2: 'red' } : kind === 'fast' ? { 2: 'blue' } : kind === 'shift' ? { 2: 'green' } : {};
-  // 派手に遅く（+0.82回転遅れ）・さらに派手に早く（-0.54回転前倒し＝2倍超の速さ！）・ずれた子（左＋手前へ大きくズレ）
-  const WOFF = { red: 0.82, blue: -0.54, green: 0.06 };
+  // 4拍基準：ふつう＝4拍（1拍目で跳ぶ）、赤（おそい）＝+2拍遅れて3拍目で跳ぶ（6拍＝1.50倍）、青（早い）＝約2拍早く跳ぶ（2.2拍＝0.55倍）
+  const WOFF = { red: 0.50, blue: -0.45, green: 0.05 };
   const V1 = isMix ? 1.6 * bpm / 50 : 1.6 * Math.max(1, bpm / 70);
   const out = { kind, segs, legs: [], qrec: { A: [], B: [] }, PR, DEP, bpm, N, FA };
   for (let j = 0; j < N; j++) out.legs.push([]);
@@ -771,8 +782,9 @@ function buildPlanForKind(kind, bpm) {
     const kid = cand.kid, weak = WEAK[kid];
     if (weak) {
       const offT = WOFF[weak] * PR;
-      // 早い子（青）は前の子のすぐ後ろに猛ダッシュで飛び込んで超早く跳ぶ！
-      const dep = tPrev - DEP + (weak === 'red' ? offT * 0.85 : weak === 'blue' ? -PR * 0.26 : 0);
+      // 赤：1拍目を過ぎてもまだ入らず、2拍遅れて入り3拍目で跳ぶ
+      // 青：前の子が1拍目で跳んだ直後に飛び込み、次の1拍目を待たずに約2拍早く跳ぶ！
+      const dep = tPrev - DEP + (weak === 'red' ? offT : weak === 'blue' ? offT * 0.92 : 0);
       cand.leave = dep;
       addRot(PR + offT, weak === 'red', weak === 'blue', weak === 'green');
       // ずれた子（緑）は真ん中(0,0)から大きく左回し手寄り・手前（x = -0.78m, z = +0.28m）で跳ぶ
@@ -1267,6 +1279,8 @@ const telopEl = document.getElementById('telop');
 const telopToggle = document.getElementById('telopToggle');
 const focusToggle = document.getElementById('focusToggle');
 const slowPill = document.getElementById('slowPill');
+const beatBar = document.getElementById('beatBar');
+const beatDots = [...beatBar.querySelectorAll('.bdot')];
 let showTelop = true, autoFocusSlow = true, userOrbited = false;
 telopToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
 telopToggle.addEventListener('pointerup', (e) => e.stopPropagation());
@@ -1282,7 +1296,7 @@ focusToggle.onclick = () => {
   autoFocusSlow = !autoFocusSlow;
   userOrbited = false;
   focusToggle.setAttribute('aria-pressed', String(autoFocusSlow));
-  focusToggle.textContent = autoFocusSlow ? '注目スロー ON' : '注目スロー OFF';
+  focusToggle.textContent = autoFocusSlow ? '注目カメラ ON' : '注目カメラ OFF';
   if (!autoFocusSlow) slowPill.hidden = true;
   dirty = true;
 };
@@ -1343,6 +1357,7 @@ function updateUI() {
     backMapBtn.hidden = true;
     focusToggle.hidden = true;
     slowPill.hidden = true;
+    beatBar.hidden = true;
     fadeBtn.hidden = true;
     legendPill.hidden = true;
     detailPanel.hidden = true;
@@ -1354,6 +1369,7 @@ function updateUI() {
     telopEl.textContent = st.telop;
     backMapBtn.hidden = false;
     focusToggle.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'shift' || st.kind === 'basic');
+    beatBar.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'all');
     fadeBtn.hidden = st.count < 2;
     legendPill.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'shift');
     detailPanel.hidden = false;
@@ -1591,7 +1607,25 @@ function animate(now) {
     }
   }
 
-  // 回し手編の見せ場判定（赤・青・緑の子の番、または基本の刈り取り瞬間）
+  // 4拍メトロノーム更新（ふつうの子＝1拍目で跳ぶ基準拍を常に一定テンポで刻み、赤＝3拍目・青＝2拍早いズレを可視化）
+  if (viewMode === 'step' && stageObjs[activeStep] && !beatBar.hidden) {
+    const st = stageObjs[activeStep], PR = st.plan.PR;
+    const beatIdx = Math.floor((((t - st.plan.T0) % PR) + PR) % PR / (PR / 4)); // 0,1,2,3 -> 1,2,3,4拍目
+    const rsNow = ropeStatePlan(st.plan, t);
+    const ph = ((rsNow.psi % TAU) + TAU) % TAU;
+    const isBottom = ph < 0.16 * Math.PI || ph > 1.84 * Math.PI;
+    beatDots.forEach((el, i) => {
+      el.className = 'bdot';
+      if (i === beatIdx) {
+        if (isBottom && rsNow.wide) el.classList.add('late');
+        else if (isBottom && rsNow.fast) el.classList.add('early');
+        else if (isBottom) el.classList.add('jump');
+        else el.classList.add('on');
+      }
+    });
+  }
+
+  // 回し手編の見せ場判定（拍のズレが体感できるよう再生速度は変えず一定テンポを保ち、カメラだけ手元と足下へ寄る！）
   let focusInfo = null;
   if (viewMode === 'step' && stageObjs[activeStep] && autoFocusSlow) {
     const st = stageObjs[activeStep], k = st.def.kind;
@@ -1601,12 +1635,11 @@ function animate(now) {
         const rsNow = ropeStatePlan(st.plan, t);
         const kp = personAtPlan(st.plan, 2, t);
         let label = '';
-        if (k === 'slow') label = rsNow.sweeping ? '⚡ 刈り取りスロー：待ってから足下をすばやく通す！' : '🐢 注目スロー：右側の弧を大きくふくらませて待つ';
-        else if (k === 'fast') label = rsNow.sweeping ? '⚡ 直線ショートカット！真円を切って足下を刈り取る' : '🐢 注目スロー：早い子（青）に合わせて右から直線カット';
-        else label = rsNow.sweeping ? '⚡ 低く合わせる！ずれた足下（緑）に縄の底を寄せる' : '🐢 注目スロー：ずれた子（緑）に合わせて手元を低く下げる';
+        if (k === 'slow') label = rsNow.sweeping ? '⚡ 3拍目で刈り取り！（2拍おくれの赤に合わせる）' : '赤＝3拍目で跳ぶ！右の弧をふくらませて1・2拍目を待つ';
+        else if (k === 'fast') label = rsNow.sweeping ? '⚡ 直線ショートカット！2拍早い青の足下を刈り取る' : '青＝2拍早く跳ぶ！真円を切って直線ショートカット';
+        else label = rsNow.sweeping ? '⚡ 低く合わせる！ずれた足下（緑）に縄の底を寄せる' : '緑＝左にずれて跳ぶ！手元を低く下げて合わせる';
         focusInfo = {
-          // 早い子(fast)は飛び込みの速さ感が出るよう前半0.72x→刈り取り瞬間だけ0.36xに！
-          slowMul: k === 'fast' ? (rsNow.sweeping ? 0.36 : 0.72) : (rsNow.sweeping ? 0.28 : 0.45),
+          slowMul: 1.0,
           label,
           lookX: kp ? lerp(k === 'shift' ? -0.78 : -1.25, kp.x, 0.35) : -0.8,
           lookY: k === 'shift' ? 0.54 : 0.68,
@@ -1621,8 +1654,8 @@ function animate(now) {
       const ph = ((rsNow.psi % TAU) + TAU) % TAU;
       const hitZone = ph > 1.45 * Math.PI || ph < 0.2 * Math.PI;
       focusInfo = {
-        slowMul: hitZone ? 0.45 : 0.85,
-        label: hitZone ? '⚡ 注目スロー：手元から床を『バシッ』と刈り取る' : '👀 手元フォーカス：白い真円にそって大きく回す',
+        slowMul: 1.0,
+        label: hitZone ? '⚡ 手元から床を『バシッ』と刈り取る' : '👀 手元フォーカス：白い真円にそって大きく回す',
         lookX: -1.10, lookY: 0.72, lookZ: 0.08, dist: 4.3, fAz: 1.05, fEl: 0.18,
       };
     }
