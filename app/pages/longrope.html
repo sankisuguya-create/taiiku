@@ -482,7 +482,9 @@ const SIDE = {
 };
 const OTHER = { A: 'B', B: 'A' };
 const LH = Math.hypot(W0.x, W0.z);
-const JH = 0.23, SP = 0.44, FOCUS = 2;
+// 跳び手のジャンプ：少し手前・早め（縄の底の 0.34秒前）に踏み切り、飛距離を伸ばして余裕をもって跳び越える（滞空 0.58秒）
+const JH_PRE = 0.34, JH_POST = 0.24, JH_TOT = JH_PRE + JH_POST, FOCUS = 2;
+const SP = 0.44;
 
 function smoothPath(c) {
   const P = [c[0]].concat(c, [c[c.length - 1]]), out = [];
@@ -725,15 +727,17 @@ function buildPlanForKind(kind, bpm) {
   const PR = 60 / bpm, OMEGA = TAU / PR, DEP = (Math.PI / 2 + LEAD) / OMEGA;
   const FA = 0.5, segs = [];
 
-  if (kind === 'basic' || kind === 'wait' || kind === 'enter') {
+  if (kind === 'basic' || kind === 'wait') {
     const dur = PR * 2;
     segs.push({ t0: 0, t1: PR, psi0: 0, psi1: TAU });
     segs.push({ t0: PR, t1: dur, psi0: TAU, psi1: TAU * 2 });
     return { kind, segs, T0: 0, DUR: dur, PR, DEP, bpm };
   }
-  if (kind === 'cross') {
-    const dur = PR * 3;
-    for (let i = 0; i < 3; i++) segs.push({ t0: i * PR, t1: (i + 1) * PR, psi0: i * TAU, psi1: (i + 1) * TAU });
+  if (kind === 'enter' || kind === 'cross') {
+    // 1回転目の腕が下がる瞬間（PR - DEP）に入り始め、2回転目の底（2*PR）で跳び、3回転目で抜ける自然なリズム
+    const nRot = kind === 'enter' ? 3 : 4;
+    const dur = PR * nRot;
+    for (let i = 0; i < nRot; i++) segs.push({ t0: i * PR, t1: (i + 1) * PR, psi0: i * TAU, psi1: (i + 1) * TAU });
     return { kind, segs, T0: 0, DUR: dur, PR, DEP, bpm };
   }
 
@@ -875,19 +879,12 @@ function personAtPlan(plan, j, t) {
     const rs = ropeStatePlan(plan, t);
     return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, readyBounce: 0.015 * Math.max(0, Math.cos(rs.psi)), lookAt: v3(-TX, 0.9, 0.1) };
   }
-  if (kind === 'enter') {
+  if (kind === 'enter' || kind === 'cross') {
     if (j > 0) return null;
-    const PR = plan.PR, DEP = plan.DEP, tb = PR, dep = tb - DEP;
-    if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, lookAt: v3(-TX, 0.9, 0.1) };
-    const u = Math.min(1, (t - dep) / (PR * 0.72)), f = (smooth(u) * LH * 1.05) / (2 * LH);
-    const ua = (t - (tb - JH)) / (2 * JH), air = ua > 0 && ua < 1;
-    return { x: lerp(W0.x, E0.x, f), z: lerp(W0.z, E0.z, f), h: Math.atan2(E0.x - W0.x, E0.z - W0.z),
-      y: air ? 0.11 * Math.sin(Math.PI * ua) : 0, run: (t - dep) * 3.0, spd: u < 0.98 ? 1 : 0, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
-  }
-  if (kind === 'cross') {
-    if (j > 0) return null;
-    const PR = plan.PR, DEP = plan.DEP, V1 = 1.6, tb = PR, dep = tb - DEP, tE = tb + LH / V1;
-    if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, lookAt: v3(0, 0.8, 0) };
+    // 1回転目の縄が列の前を下りる瞬間（dep = PR - DEP）に入り始め、2回転目の底（tb = 2*PR）で跳び、そのまま斜めに抜ける
+    const PR = plan.PR, DEP = plan.DEP, V1 = 1.6;
+    const tb = PR * 2, dep = PR - DEP, tE = tb + LH / V1;
+    if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, lookAt: v3(-TX, 0.85, 0.1) };
     if (t >= tE) return { x: E0.x, z: E0.z, h: Math.atan2(E0.x - W0.x, E0.z - W0.z), y: 0, run: 0, spd: 0 };
     const T1 = tb - dep;
     let sPos;
@@ -895,9 +892,10 @@ function personAtPlan(plan, j, t) {
       const u = (t - dep) / T1, v0 = Math.max(0.2, 2 * LH / T1 - V1);
       sPos = (v0 * u + (LH / T1 * 3 - 2 * v0 - V1) * u * u + (v0 + V1 - 2 * LH / T1) * u * u * u) * T1;
     } else sPos = LH + V1 * (t - tb);
-    const f = Math.min(1, sPos / (2 * LH)), ua = (t - (tb - JH)) / (2 * JH), air = ua > 0 && ua < 1;
+    const f = Math.min(1, sPos / (2 * LH));
+    const ua = (t - (tb - JH_PRE)) / JH_TOT, air = ua > 0 && ua < 1;
     return { x: lerp(W0.x, E0.x, f), z: lerp(W0.z, E0.z, f), h: Math.atan2(E0.x - W0.x, E0.z - W0.z),
-      y: air ? 0.11 * Math.sin(Math.PI * ua) : 0, run: (t - dep) * 3.0, spd: air ? 0.3 : 1, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
+      y: air ? 0.16 * Math.sin(Math.PI * ua) : 0, run: (t - dep) * 3.0, spd: air ? 0.3 : 1, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
   }
 
   const qCount = (sd, R) => {
@@ -941,12 +939,12 @@ function personAtPlan(plan, j, t) {
       const u = (t - L.dep) / T1, v0 = Math.max(0.2, 2 * LH / T1 - V1);
       sPos = (v0 * u + (LH / T1 * 3 - 2 * v0 - V1) * u * u + (v0 + V1 - 2 * LH / T1) * u * u * u) * T1;
     } else sPos = LH + V1 * (t - tc);
-    const f = Math.min(1, sPos / (2 * LH)), ua = (t - (tb - JH)) / (2 * JH), air = ua > 0 && ua < 1;
+    const f = Math.min(1, sPos / (2 * LH)), ua = (t - (tb - JH_PRE)) / JH_TOT, air = ua > 0 && ua < 1;
     // ずれた子（緑）：真ん中(0,0)ではなく、左回し手寄り・手前（L.shiftX, L.shiftZ）へ大きく膨らんで跳ぶ
     const bump = Math.sin(Math.PI * f);
     const sxOff = (L.shiftX || 0) * bump, szOff = (L.shiftZ || 0) * bump;
     return { x: lerp(S.W.x, S.E.x, f) + sxOff, z: lerp(S.W.z, S.E.z, f) + szOff, h: hIn,
-      y: air ? 0.12 * Math.sin(Math.PI * ua) : 0, run: (t - L.dep) * 3.0, spd: air ? 0.3 : 1, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
+      y: air ? 0.16 * Math.sin(Math.PI * ua) : 0, run: (t - L.dep) * 3.0, spd: air ? 0.3 : 1, air, tuck: air ? Math.sin(Math.PI * ua) : 0 };
   }
   return null;
 }
