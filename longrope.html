@@ -1,0 +1,1995 @@
+<!-- 生成物：元のファイルと lib/ から組み立て。直接直さない -->
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大なわ 八の字とび（跳び手編・回し手編）</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+:root{
+  --bg:#eef3f6; --fg:#1d2a33; --muted:#5b6b76; --panel:#ffffff; --line:#d3dde4;
+  --stage:#dde9f2; --accent:#e0761c; --accent-fg:#ffffff;
+  --font:"Zen Maru Gothic","Hiragino Maru Gothic ProN","BIZ UDPGothic",system-ui,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141b20; --fg:#e6edf2; --muted:#9aabb6; --panel:#1d262d; --line:#2f3c46;
+  --stage:#1e2a33; --accent:#f08a3a; --accent-fg:#141b20; color-scheme:dark}}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);margin:0;
+  padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));padding-block:12px}
+.wrap{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.topbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1{font-size:1.2rem;margin:0;letter-spacing:.02em}
+.editions{display:flex;gap:6px}
+.editions button{min-height:44px;padding:0 16px;font-size:.95rem}
+
+.stage{position:relative;width:100%;aspect-ratio:16/10;max-height:58vh;border-radius:14px;overflow:hidden;background:var(--stage);touch-action:none;border:1px solid var(--line)}
+.stage canvas{display:block;width:100%;height:100%}
+
+/* taiiku共通の白カード型オーバーレイ */
+.stepBadge{position:absolute;left:12px;top:12px;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);padding:6px 14px 6px 8px;border-radius:999px;font-weight:700;font-size:.96rem;display:flex;align-items:center;gap:8px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.stepBadge .dotNum{width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:.82rem}
+.topRight{position:absolute;right:10px;top:10px;display:flex;gap:6px;align-items:center}
+.stageBtn{min-height:38px;padding:0 12px;font-size:.86rem;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.stageBtn:hover{background:#fff}
+.stageBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.slowPill{position:absolute;left:12px;top:56px;background:rgba(224,118,28,.94);color:#fff;padding:5px 12px;border-radius:999px;font-weight:700;font-size:.84rem;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.16)}
+.beatBar{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.94);border:2px solid var(--line);border-radius:10px;padding:5px 10px;display:flex;align-items:center;gap:5px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.10)}
+.beatBar .blbl{font-size:.76rem;font-weight:700;color:var(--muted);margin-right:2px}
+.beatBar .bdot{width:24px;height:24px;border-radius:50%;background:#e4ebf0;color:#5b6b76;font-size:.82rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;transition:transform .08s,background .08s}
+.beatBar .bdot.on{background:#1d2a33;color:#fff;transform:scale(1.12)}
+.beatBar .bdot.jump{background:#e0761c;color:#fff;transform:scale(1.2)}
+.beatBar .bdot.late{background:#d93829;color:#fff;transform:scale(1.22)}
+.beatBar .bdot.early{background:#2563ab;color:#fff;transform:scale(1.22)}
+.telop{background:var(--panel);color:var(--fg);border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-weight:700;font-size:.95rem;line-height:1.5;text-align:center}
+.fadeBtn{position:absolute;left:12px;bottom:56px;width:48px;height:48px;min-height:48px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.10)}
+.fadeBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.legendPill{position:absolute;right:12px;bottom:12px;background:rgba(255,255,255,.94);color:#1d2a33;border:1px solid var(--line);padding:5px 10px;border-radius:8px;font-size:.82rem;font-weight:700;display:flex;align-items:center;gap:8px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:3px;vertical-align:middle}
+[hidden]{display:none!important}
+
+/* ステップナビ */
+.stepNav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.stepChips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:220px}
+.stepChip{min-height:44px;padding:0 12px;font-size:.92rem;display:flex;align-items:center;gap:6px;border-width:2px}
+.stepChip .num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;color:#fff;font-size:.8rem;font-weight:700}
+.stepChip[aria-pressed="true"]{color:#fff}
+.stepChip[aria-pressed="true"] .num{background:rgba(255,255,255,.28)!important}
+.tourControls{display:flex;gap:6px;align-items:center}
+.tourControls button{min-height:44px;padding:0 12px;font-size:.9rem}
+
+/* 再生バー＆操作行 */
+.panelBox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+.seekrow{display:flex;align-items:center;gap:8px}
+.seekrow input[type=range]{flex:1;min-width:0;height:36px;accent-color:var(--accent)}
+.bar #speedBtn,.seekrow #speedBtn{display:flex;align-items:center;gap:6px;padding:0 10px}
+#speedBtn .sp-ic{font-size:1.1rem;color:var(--accent);transition:transform .25s}
+#speedBtn.spin .sp-ic{transform:rotate(360deg)}
+#speedBtn .sp-st{display:flex;gap:3px}
+#speedBtn .sp-st span{min-width:2.5em;text-align:center;font-size:.85rem;padding:4px 7px;border-radius:7px;color:var(--muted);transition:background .15s,color .15s}
+#speedBtn .sp-st span.on{background:var(--accent);color:#fff}
+
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.label{font-size:.8rem;color:var(--muted);margin:0 4px 0 0;font-weight:700}
+#bpmIn{font:inherit;font-weight:700;font-size:1.05rem;width:3.8em;min-height:44px;text-align:center;border:2px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
+button{font:inherit;font-weight:700;min-height:44px;padding:0 14px;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer;transition:transform .08s,background .15s}
+button:active{transform:scale(.97)}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#play{min-width:98px}
+.hint{font-size:.82rem;color:var(--muted);margin:0}
+@media (max-width:640px){
+  .telop{font-size:.88rem;padding:7px 12px}
+  .stepBadge{font-size:.82rem;padding:4px 10px 4px 6px}
+  .stageBtn{min-height:36px;padding:0 10px;font-size:.82rem}
+}
+</style>
+
+<div class="wrap">
+  <div class="topbar">
+    <h1>大なわ 八の字とび</h1>
+    <div class="editions" id="techs">
+      <button id="tech-jumper" aria-pressed="true">跳び手編（5ステップ）</button>
+      <button id="tech-turner" aria-pressed="false">回し手編（5ステップ）</button>
+    </div>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="stepBadge" id="stepBadge"><span class="dotNum" id="badgeDot">全</span><span id="badgeText">全体マップ</span></div>
+    <div class="slowPill" id="slowPill" hidden>🐢 注目スロー：手元と足下</div>
+    <div class="topRight">
+      <button class="stageBtn" id="focusToggle" hidden aria-pressed="true" aria-label="見せ場カメラ注目を切り替え">注目カメラ ON</button>
+      <button class="stageBtn" id="telopToggle" aria-pressed="true" aria-label="説明文の表示を切り替え">説明 ON</button>
+      <button class="stageBtn" id="backMapBtn" hidden>全体を見る</button>
+    </div>
+    <div class="beatBar" id="beatBar" hidden>
+      <span class="blbl">4拍</span>
+      <span class="bdot" data-b="1">1</span><span class="bdot" data-b="2">2</span><span class="bdot" data-b="3">3</span><span class="bdot" data-b="4">4</span>
+    </div>
+    <button id="fadeBtn" class="fadeBtn" hidden aria-pressed="false" aria-label="えらんだ子と回し手以外をうすくする" title="ほかをうすく（人形をタップしてえらぶ）">
+      <svg viewBox="0 0 36 28" width="38" height="30" aria-hidden="true"><g fill="currentColor"><circle cx="18" cy="6" r="4"/><rect x="14" y="11" width="8" height="15" rx="3"/></g><g fill="currentColor" opacity=".3"><circle cx="6" cy="9" r="3.2"/><rect x="3" y="13.5" width="6.4" height="12.5" rx="2.5"/><circle cx="30" cy="9" r="3.2"/><rect x="26.6" y="13.5" width="6.4" height="12.5" rx="2.5"/></g></svg>
+    </button>
+    <div class="legendPill" id="legendPill" hidden>
+      <span><i class="dot" style="background:#d93829"></i>赤＝おそい子</span>
+      <span><i class="dot" style="background:#2b6cb0"></i>青＝早い子</span>
+      <span><i class="dot" style="background:#2e9e6e"></i>緑＝ずれた子</span>
+    </div>
+  </div>
+  <div class="telop" id="telop">見たいコートをタップするか、「通しで見る」を押してね</div>
+
+  <div class="stepNav">
+    <div class="stepChips" id="stepChips"></div>
+    <div class="tourControls">
+      <button id="tourBtn">▶ 通しで見る</button>
+      <button id="prevStepBtn" aria-label="前のステップ">◀ 前へ</button>
+      <button id="nextStepBtn" aria-label="次のステップ">次へ ▶</button>
+    </div>
+  </div>
+
+  <div class="panelBox" id="detailPanel">
+    <div class="seekrow">
+      <button id="play">▶ 再生</button>
+      <input type="range" id="seek" min="0" max="1000" value="0" aria-label="再生位置">
+      <button id="speedBtn" aria-label="再生の速さ。押すたびに 1/4・1/2・1 と変わる">
+        <span class="sp-ic" aria-hidden="true">⟳</span>
+        <span class="sp-st"><span data-v="0.25">1/4</span><span data-v="0.5" class="on">1/2</span><span data-v="1">1</span></span>
+      </button>
+      <button id="soundBtn" aria-pressed="true" aria-label="音のオンオフ" title="床を打つ音">🔊</button>
+    </div>
+    <div class="row" id="povRow">
+      <span class="label">見る目</span>
+      <div class="row" id="povs"></div>
+    </div>
+    <div class="row" id="bpmRow">
+      <span class="label">回す速さ</span>
+      <button data-set="45">ゆっくり</button>
+      <button data-set="55">ふつう</button>
+      <button data-set="75">はやい</button>
+      <button data-d="-5" aria-label="5へらす">−</button>
+      <input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数">
+      <button data-d="5" aria-label="5ふやす">＋</button>
+    </div>
+    <p class="hint" id="hintText">指でドラッグすると向きを変えられます。人形をタップすると注目する子を選べます。</p>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script>
+(function(){
+// ---- lib/kid-mannequin.js ここから
+// 大縄跳び用の軽量デフォルメ人形（小学生の体育姿：つば付き帽子＋体操服、約3.8頭身）
+// 顔はシンプルな太縦線の目2つだけ（鼻・口・耳なし）。
+// 4GB児童端末でも無理なく動くよう、ジオメトリを共有しパーツ数（ドローコール）を最小限に抑えている。
+// 前は +Z、人形の右は -X。腕・脚は下（-Y）へ伸びる。2関節IK（solve2 / armIK / legIK）対応。
+function buildKidMannequin(THREE, opts) {
+  opts = opts || {};
+  const skinColor = opts.skin || '#f4cca6';
+  const shirtColor = opts.shirt || '#f8fafc';
+  const shortsColor = opts.shorts || '#2b4775';
+  const capColor = opts.cap || '#f8fafc';
+  const shoeColor = opts.shoe || '#ffffff';
+  const badgeColor = opts.badge || null;
+  const badgeText = opts.badgeText || null;
+
+  // ジオメトリキャッシュ（全人形で共有）
+  const C = (buildKidMannequin._geo = buildKidMannequin._geo || {
+    head: new THREE.SphereGeometry(0.155, 16, 12),
+    capDome: new THREE.SphereGeometry(0.163, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.425),
+    capVisor: new THREE.CylinderGeometry(0.138, 0.150, 0.018, 10, 1, false, -Math.PI * 0.35, Math.PI * 0.70),
+    torso: new THREE.CylinderGeometry(0.135, 0.125, 0.36, 10),
+    pelvis: new THREE.CylinderGeometry(0.128, 0.122, 0.15, 10),
+    upperArm: new THREE.CylinderGeometry(0.044, 0.035, 0.19, 7),
+    foreArm: new THREE.CylinderGeometry(0.034, 0.038, 0.21, 7), // 手先まで一体でドローコール削減
+    thigh: new THREE.CylinderGeometry(0.058, 0.044, 0.24, 7),
+    shank: new THREE.CylinderGeometry(0.042, 0.034, 0.23, 7),
+    shoe: new THREE.BoxGeometry(0.074, 0.056, 0.145),
+  });
+
+  // 頭に描く平面ペイントの目（上下の端が丸い太縦線2本のみ、鼻・口・耳なし）テクスチャを肌色ごとに共有
+  const headTexCache = (buildKidMannequin._headTex = buildKidMannequin._headTex || {});
+  if (!headTexCache[skinColor]) {
+    const cv = document.createElement('canvas');
+    cv.width = 512; cv.height = 256;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = skinColor;
+    ctx.fillRect(0, 0, 512, 256);
+    // SphereGeometry の +Z 正面は u = 0.25 (x = 128)。赤道やや下 (y = 136) に上下が丸い太縦線の目を2本ペイント
+    ctx.fillStyle = '#222a33';
+    const drawEye = (cx, cy, w, h) => {
+      const r = w / 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy - h / 2 + r, r, Math.PI, 0);
+      ctx.arc(cx, cy + h / 2 - r, r, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawEye(128 - 22, 136, 12, 36);
+    drawEye(128 + 22, 136, 12, 36);
+    const tex = new THREE.CanvasTexture(cv);
+    headTexCache[skinColor] = tex;
+  }
+
+  const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
+  const mats = {
+    skin: lam(skinColor),
+    head: new THREE.MeshLambertMaterial({ map: headTexCache[skinColor] }),
+    shirt: lam(shirtColor),
+    shorts: lam(shortsColor),
+    cap: lam(capColor),
+    shoe: lam(shoeColor),
+  };
+
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  const J_ = {};
+  const allMeshes = [];
+  const J = (p, name, x, y, z) => {
+    const g = new THREE.Group();
+    g.position.set(x || 0, y || 0, z || 0);
+    p.add(g);
+    if (name) J_[name] = g;
+    return g;
+  };
+  const addM = (geo, mat, p, x, y, z, rx, ry, rz) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x || 0, y || 0, z || 0);
+    if (rx || ry || rz) m.rotation.set(rx || 0, ry || 0, rz || 0);
+    p.add(m);
+    allMeshes.push(m);
+    return m;
+  };
+
+  // 寸法（身長 約1.34m）
+  const T1 = 0.24;
+  const T2 = 0.23;
+  const ankleH = 0.056;
+  const hipY = T1 + T2 + ankleH;
+  const ARM1 = 0.19;
+  const ARM2 = 0.18;
+
+  // 胴体と背骨
+  J(body, 'pelvis', 0, hipY, 0);
+  addM(C.pelvis, mats.shorts, J_.pelvis, 0, 0.04, 0);
+
+  J(J_.pelvis, 'spine', 0, 0.10, 0);
+  J(J_.spine, 'chest', 0, 0.17, 0);
+  const torsoMesh = addM(C.torso, mats.shirt, J_.spine, 0, 0.18, 0);
+  torsoMesh.scale.set(1.06, 1, 0.84);
+
+  // 胸・背中のゼッケン／マーク（必要な子だけ）
+  if (badgeColor || badgeText) {
+    const cv = document.createElement('canvas');
+    cv.width = 128;
+    cv.height = 128;
+    const ctx = cv.getContext('2d');
+    if (badgeColor) {
+      ctx.fillStyle = badgeColor;
+      ctx.beginPath();
+      ctx.arc(64, 64, 48, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (badgeText) {
+      ctx.fillStyle = badgeColor ? '#ffffff' : '#d63a2f';
+      ctx.font = 'bold 68px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeText, 64, 68);
+    }
+    const bMat = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false });
+    const bGeo = new THREE.PlaneGeometry(0.15, 0.15);
+    addM(bGeo, bMat, J_.spine, 0, 0.19, 0.118);
+    addM(bGeo, bMat, J_.spine, 0, 0.19, -0.118, 0, Math.PI, 0);
+  }
+
+  // 首と頭（頭に平面ペイントされた太縦線の目2つだけ。鼻・口・耳なし）
+  J(J_.chest, 'neck', 0, 0.18, 0);
+  J(J_.neck, 'head', 0, 0.05, 0);
+
+  const headPosY = 0.145;
+  addM(C.head, mats.head, J_.head, 0, headPosY, 0);
+  const capDome = addM(C.capDome, mats.cap, J_.head, 0, headPosY + 0.004, 0);
+  capDome.scale.set(1.02, 1.0, 1.02);
+  addM(C.capVisor, mats.cap, J_.head, 0, headPosY + 0.042, 0.082, 0.12, 0, 0);
+
+  // 腕・脚（パーツを統合して1体あたりのドローコールを最小化）
+  const handC = {};
+  [['R', -1], ['L', 1]].forEach(([sd, sx]) => {
+    const sh = J(J_.chest, 'sh' + sd, sx * 0.172, 0.12, 0);
+    addM(C.upperArm, mats.shirt, sh, 0, -ARM1 / 2, 0);
+    const el = J(sh, 'el' + sd, 0, -ARM1, 0);
+    addM(C.foreArm, mats.skin, el, 0, -ARM2 / 2 - 0.01, 0);
+    const wr = J(el, 'wr' + sd, 0, -ARM2, 0);
+    const hc = new THREE.Object3D();
+    hc.position.set(0, -0.03, 0);
+    wr.add(hc);
+    handC[sd] = hc;
+
+    const hp = J(J_.pelvis, 'hp' + sd, sx * 0.068, -0.01, 0);
+    addM(C.thigh, mats.shorts, hp, 0, -T1 / 2, 0);
+    const kn = J(hp, 'kn' + sd, 0, -T1, 0);
+    addM(C.shank, mats.skin, kn, 0, -T2 / 2, 0);
+    const an = J(kn, 'an' + sd, 0, -T2, 0);
+    addM(C.shoe, mats.shoe, an, 0, -ankleH * 0.5, 0.028);
+  });
+
+  // 2関節IK
+  const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  function solve2(j1, j2, T, P, A, B, sign) {
+    const S = j1.position.clone();
+    const d = T.clone().sub(S);
+    const Rr = A + B;
+    const raw = d.length();
+    const k0 = 0.99 * Rr;
+    const sp = 0.0095 * Rr;
+    const len = raw < k0 ? raw : k0 + sp * (1 - Math.exp(-(raw - k0) / sp));
+    d.setLength(Math.max(len, Math.abs(A - B) * 1.01));
+    const l = d.length();
+    const dirT = d.clone().normalize();
+    const a = Math.acos(Math.min(1, Math.max(-1, (A * A + l * l - B * B) / (2 * A * l))));
+    const pole = P.clone().sub(dirT.clone().multiplyScalar(P.dot(dirT))).normalize();
+    const dirU = dirT.clone().multiplyScalar(Math.cos(a)).add(pole.clone().multiplyScalar(Math.sin(a))).normalize();
+    const E = S.clone().add(dirU.clone().multiplyScalar(A));
+    const dirF = S.clone().add(d).sub(E).normalize();
+    const Y = dirU.clone().negate();
+    let Z = dirF.clone().sub(dirU.clone().multiplyScalar(dirF.dot(dirU)));
+    if (Z.lengthSq() < 1e-8) Z = pole.clone().multiplyScalar(-sign);
+    Z.normalize();
+    if (sign > 0) Z.negate();
+    const X = new THREE.Vector3().crossVectors(Y, Z).normalize();
+    j1.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+    const bend = Math.acos(Math.min(1, Math.max(-1, dirU.dot(dirF))));
+    j2.rotation.set(sign * bend, 0, 0);
+  }
+
+  function armIK(sd, target, pole) {
+    root.updateMatrixWorld(true);
+    solve2(J_['sh' + sd], J_['el' + sd], J_.chest.worldToLocal(target.clone()), pole, ARM1, ARM2, -1);
+    root.updateMatrixWorld(true);
+  }
+
+  function legIK(sd, targetW, sx) {
+    root.updateMatrixWorld(true);
+    solve2(J_['hp' + sd], J_['kn' + sd], J_.pelvis.worldToLocal(targetW.clone()), v3(sx * 0.06, 0.1, 1).normalize(), T1, T2, 1);
+    J_['an' + sd].rotation.set(0, 0, 0);
+  }
+
+  const eye = new THREE.Object3D();
+  eye.position.set(0, headPosY, 0.12);
+  J_.head.add(eye);
+
+  function aimHead(target, k) {
+    if (!target || k <= 0) return;
+    root.updateMatrixWorld(true);
+    const p = v3(0, 0, 0);
+    eye.getWorldPosition(p);
+    const q = new THREE.Quaternion();
+    J_.head.getWorldQuaternion(q);
+    const fwd = v3(0, -0.15, 1).normalize().applyQuaternion(q);
+    const want = target.clone().sub(p).normalize();
+    const full = new THREE.Quaternion().setFromUnitVectors(fwd, want);
+    const part = new THREE.Quaternion().slerp(full, k);
+    const pq = new THREE.Quaternion();
+    J_.head.parent.getWorldQuaternion(pq);
+    const wq = new THREE.Quaternion();
+    J_.head.getWorldQuaternion(wq);
+    J_.head.quaternion.copy(pq.invert().multiply(part.multiply(wq)));
+    const e = new THREE.Euler().setFromQuaternion(J_.head.quaternion, 'YXZ');
+    const D = Math.PI / 180;
+    J_.head.rotation.set(
+      Math.max(-25 * D, Math.min(25 * D, e.x)),
+      Math.max(-45 * D, Math.min(45 * D, e.y)),
+      Math.max(-15 * D, Math.min(15 * D, e.z)),
+      'YXZ'
+    );
+  }
+
+  function setFade(faded) {
+    allMeshes.forEach((m) => {
+      if (!m.material) return;
+      const isBadge = m.material.transparent && !faded && m.geometry && m.geometry.type === 'PlaneGeometry';
+      m.material.transparent = faded || isBadge;
+      m.material.opacity = faded ? 0.2 : 1;
+      m.material.depthWrite = !faded && !isBadge;
+    });
+  }
+
+  return {
+    root,
+    body,
+    J_,
+    handC,
+    eye,
+    solve2,
+    armIK,
+    legIK,
+    aimHead,
+    setFade,
+    dims: { hipY, T1, T2, ankleH, ARM1, ARM2, headTopY: 1.32 },
+  };
+}
+// ---- lib/kid-mannequin.js ここまで
+
+const D = Math.PI / 180, TAU = Math.PI * 2;
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const smooth = (u) => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+const lerp = (a, b, f) => a + (b - a) * f;
+
+// ---- 2編のステップ定義（体育館マット風のオリジナル配色）
+const COLORS = ['#3b82c4', '#2e9e6e', '#e09b2d', '#de624c', '#5c6bc0'];
+
+const EDITIONS = {
+  jumper: {
+    name: '跳び手編',
+    overviewTelop: '跳び手編（5ステップ）：見たいコートをタップするか、「通しで見る」を押してね',
+    steps: [
+      { id: 'wait',  title: '待つ場所と 見る所', color: COLORS[0], kind: 'wait',  count: 1,
+        telop: '回し手の すぐ横で 待つ。回し手の うでと 縄を しっかり 見るよ。', tourSec: 4.8 },
+      { id: 'enter', title: '入るタイミング',    color: COLORS[1], kind: 'enter', count: 1,
+        telop: '回し手の うでが 前で 下がったら、縄の うしろを 追って スッと入る！', tourSec: 5.5 },
+      { id: 'cross', title: '跳んで 斜めに抜ける', color: COLORS[2], kind: 'cross', count: 1,
+        telop: '真ん中で 小さく 1回 跳んで、反対の 回し手の 横へ 斜めに 抜けるよ。', tourSec: 5.8 },
+      { id: 'loop',  title: '外を回って 並ぶ',    color: COLORS[3], kind: 'loop',  count: 2,
+        telop: '抜けたら 回し手の 外を 回って 反対の 列へ。動線が『八の字』になるよ。', tourSec: 6.5 },
+      { id: 'all',   title: 'みんなで 続けて跳ぶ', color: COLORS[4], kind: 'all',   count: 8,
+        telop: '前の人の すぐ あとに 続いて、みんなで リズムよく 跳び続けよう！', tourSec: 7.0 },
+    ],
+  },
+  turner: {
+    name: '回し手編',
+    overviewTelop: '回し手編（5ステップ）：見たいコートをタップするか、「通しで見る」を押してね',
+    steps: [
+      { id: 'basic',  title: '手元と 基本の回し方',     color: COLORS[0], kind: 'basic',  count: 0,
+        telop: '白い点線の『真円』に そって 大きく 回し、真ん中の 床に『バシッ』と 当てよう。', tourSec: 5.5 },
+      { id: 'steady', title: '一定の リズムで回す',       color: COLORS[1], kind: 'all',    count: 8,
+        telop: '跳ぶ子が 入りやすいように、同じ 速さ・同じ 大きさで 回し続けよう。', tourSec: 6.0 },
+      { id: 'slow',   title: 'おそい子（赤）を跳ばせる',   color: COLORS[2], kind: 'slow',   count: 8,
+        telop: 'ふつうは1拍目で跳ぶのに、赤の子は3拍目で跳ぶ（2拍おくれ）！右の弧を大きくふくらませて待つよ。', tourSec: 9.0 },
+      { id: 'fast',   title: '早い子（青）を跳ばせる',     color: COLORS[3], kind: 'fast',   count: 8,
+        telop: 'ふつうは1拍目で跳ぶのに、青の子は前の子の直後（3拍目）に早く跳ぶ！右から下へ直線ショートカットで刈り取る！', tourSec: 9.0 },
+      { id: 'shift',  title: '場所がずれた子（緑）を跳ばせる', color: COLORS[4], kind: 'shift', count: 8,
+        telop: '真ん中から ずれた子（緑）には、近い 側の 回し手が 手元を 低く 下げて 足下に 縄を 合わせる！', tourSec: 9.0 },
+    ],
+  },
+};
+
+// ---- Three.js セットアップ（4GB児童端末向け：影なし・解像度上限1.25・30fps上限＋停止時スキップ）
+const stageEl = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+renderer.shadowMap.enabled = false;
+stageEl.insertBefore(renderer.domElement, stageEl.firstChild);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#dde9f2');
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9aaab8, 0.85));
+const sun = new THREE.DirectionalLight(0xffffff, 0.55);
+sun.position.set(10, 22, 16);
+scene.add(sun);
+
+const cam = new THREE.PerspectiveCamera(34, 1.6, 0.1, 180);
+
+// 明るい体育館フローリング床（CanvasTexture 1枚で軽量に木目＋コート枠を表現）
+(function buildGymFloor() {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 256;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#e5cfa8';
+  x.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 8; i++) {
+    x.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(130,90,40,0.06)';
+    x.fillRect(0, i * 32, 256, 32);
+    x.strokeStyle = 'rgba(130,90,40,0.12)';
+    x.beginPath(); x.moveTo(0, i * 32); x.lineTo(256, i * 32); x.stroke();
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(24, 14);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(140, 80),
+    new THREE.MeshLambertMaterial({ map: tex })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(16, -0.02, -2);
+  scene.add(floor);
+})();
+
+// ---- 場の寸法（小学生デフォルメ 1.34m）
+const TX = 1.60, HX = 1.28, HY = 0.86, HR = 0.24, RMAX = 0.92, LEAD = 0.5;
+const W0 = { x: -1.56, z: 0.62 }, E0 = { x: 1.56, z: -0.62 };
+const SIDE = {
+  A: { W: W0, E: E0 },
+  B: { W: { x: 1.56, z: 0.62 }, E: { x: -1.56, z: -0.62 } },
+};
+const OTHER = { A: 'B', B: 'A' };
+const LH = Math.hypot(W0.x, W0.z);
+// 跳び手のジャンプ：少し手前・早め（縄の底の 0.34秒前）に踏み切り、飛距離を伸ばして余裕をもって跳び越える（滞空 0.58秒）
+const JH_PRE = 0.34, JH_POST = 0.24, JH_TOT = JH_PRE + JH_POST, FOCUS = 2;
+const SP = 0.44;
+
+function smoothPath(c) {
+  const P = [c[0]].concat(c, [c[c.length - 1]]), out = [];
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+    for (let k = 0; k < 12; k++) {
+      const t = k / 12, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c2, d) => 0.5 * ((2 * b) + (-a + c2) * t + (2 * a - 5 * b + 4 * c2 - d) * t2 + (-a + 3 * b - 3 * c2 + d) * t3);
+      out.push({ x: f(p0.x, p1.x, p2.x, p3.x), z: f(p0.z, p1.z, p2.z, p3.z) });
+    }
+  }
+  out.push(c[c.length - 1]);
+  return out;
+}
+
+const LOOP = {};
+['A', 'B'].forEach((sd) => {
+  const sx = Math.sign(SIDE[sd].W.x);
+  const F = (x, z) => ({ x: sx * x, z });
+  const pts = smoothPath([F(1.56, -0.62), F(1.86, -0.73), F(2.42, -0.90), F(2.88, -0.45), F(2.94, 0.24), F(2.58, 0.90), F(1.94, 0.80), F(1.56, 0.62)]);
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  LOOP[sd] = { pts, cum, len: cum[cum.length - 1] };
+});
+function loopAt(sd, d) {
+  const L = LOOP[sd];
+  d = Math.max(0, Math.min(L.len, d));
+  let i = 1;
+  while (i < L.pts.length - 1 && L.cum[i] < d) i++;
+  const a = L.pts[i - 1], b = L.pts[i], f = (d - L.cum[i - 1]) / Math.max(1e-9, L.cum[i] - L.cum[i - 1]);
+  return { x: lerp(a.x, b.x, f), z: lerp(a.z, b.z, f), h: Math.atan2(b.x - a.x, b.z - a.z) };
+}
+function loopTo(sd, d) {
+  const L = LOOP[sd], out = [];
+  for (let i = 0; i < L.pts.length && L.cum[i] < d; i++) out.push(L.pts[i]);
+  const e = loopAt(sd, d);
+  out.push({ x: e.x, z: e.z });
+  return out;
+}
+function slotAt(sd, c) { return loopAt(sd, LOOP[sd].len - c * SP); }
+
+// ---- 縄のメッシュ
+const RN = 33, RS = 5, RRAD = 0.015;
+function makeTube(color) {
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(RN * RS * 3), idx = [];
+  for (let i = 0; i < RN - 1; i++) for (let s = 0; s < RS; s++) {
+    const a = i * RS + s, b = i * RS + (s + 1) % RS, c = a + RS, d = b + RS;
+    idx.push(a, c, b, b, c, d);
+  }
+  g.setIndex(idx);
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }));
+  m.frustumCulled = false;
+  return m;
+}
+function updateTube(mesh, X, rad) {
+  const pos = mesh.geometry.attributes.position.array;
+  const t = v3(0, 0, 0), n = v3(0, 0, 0), b = v3(0, 0, 0), up = v3(0, 1, 0), sd = v3(0, 0, 1);
+  for (let i = 0; i < RN; i++) {
+    const i0 = Math.max(0, i - 1) * 3, i1 = Math.min(RN - 1, i + 1) * 3;
+    t.set(X[i1] - X[i0], X[i1 + 1] - X[i0 + 1], X[i1 + 2] - X[i0 + 2]).normalize();
+    n.crossVectors(t, Math.abs(t.y) < 0.9 ? up : sd).normalize();
+    b.crossVectors(t, n);
+    for (let s = 0; s < RS; s++) {
+      const a = s / RS * TAU, c = Math.cos(a) * rad, si = Math.sin(a) * rad, o = (i * RS + s) * 3;
+      pos[o] = X[i * 3] + n.x * c + b.x * si;
+      pos[o + 1] = X[i * 3 + 1] + n.y * c + b.y * si;
+      pos[o + 2] = X[i * 3 + 2] + n.z * c + b.z * si;
+    }
+  }
+  mesh.geometry.attributes.position.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
+}
+
+const off = (a, r) => ({ y: -Math.cos(a) * r, z: -Math.sin(a) * r });
+// 手元の軌道（ふつう＝真円 / おそい子(wide)＝右側の弧を大きくふくらませる / 早い子(fast)＝右から下へ直線ショートカット / ずれた子(shift)＝近い側の手元を低く下げる）
+function handPos(side, psi, slack, wide, fast, shift) {
+  const a = psi + LEAD;
+  const ph = ((a % TAU) + TAU) % TAU; // 0=下, 0.5π=抜け側(-Z), π=上, 1.5π=右側・列の側(+Z)
+  const r0 = HR * (1 - slack);
+  let dy = -Math.cos(a) * r0;
+  let dz = -Math.sin(a) * r0;
+
+  // 1) おそい子（赤）：右側（+Z、ph ∈ [π, 2π]）の弧を大きく外へふくらませる（D字型に大きく膨張）
+  if (wide) {
+    const rightBulge = Math.max(0, -Math.sin(a)); // 1.5π で最大 1.0
+    dz += wide * r0 * 1.35 * Math.pow(rightBulge, 0.85);
+    dy += wide * r0 * 0.42 * Math.sin(Math.max(0, Math.min(Math.PI, ph - Math.PI)));
+  }
+
+  // 2) 早い子（青）：上までは真円のまま普通に回し、早い子のジャンプに一瞬遅れて（ph >= 1.28π）急に右の弧を捨てて下へ直線ショートカット！
+  if (fast && ph >= 1.28 * Math.PI) {
+    const u = (ph - 1.28 * Math.PI) / (0.72 * Math.PI); // 0(上右・反応開始) → 1(真下・刈り取り)
+    const pStart = off(1.28 * Math.PI, r0);
+    const pEnd = { y: -r0 * 1.06, z: -r0 * 0.14 };
+    const linY = lerp(pStart.y, pEnd.y, u);
+    const linZ = lerp(pStart.z, pEnd.z, u);
+    const blend = fast * Math.sin(Math.PI * u);
+    dy = lerp(dy, linY, 0.92 * blend);
+    dz = lerp(dz, linZ, 0.98 * blend);
+  }
+
+  // 3) ずれた子（緑）：左回し手側（side < 0）かつ手前（+Z）へ大きくずれて跳ぶので、左回し手が手元を低く・手前へ下げて合わせる
+  let dx = side * HX;
+  let yBase = HY;
+  if (shift && side < 0) {
+    const lowW = shift * (0.55 + 0.45 * Math.max(0, Math.cos(a)));
+    yBase -= 0.30 * lowW;
+    dx += 0.14 * shift;
+    dz += 0.14 * shift;
+  }
+
+  return v3(dx, yBase + dy - 0.22 * slack, (side < 0 ? 0.08 : -0.08) + dz);
+}
+
+function ropePts(psi, slack, out, wide, fast, shift) {
+  const A = handPos(-1, psi, slack, wide, fast, shift), B = handPos(1, psi, slack, wide, fast, shift);
+  for (let i = 0; i < RN; i++) {
+    const s = i / (RN - 1);
+    // ずれた子（緑）のときは縄のいちばん深い谷（最下点）を左寄り（x ≈ -0.78m）かつ手前（+Z）へ大きく寄せる！
+    const sEff = shift ? Math.pow(s, 0.50) : s;
+    const w = Math.pow(Math.sin(Math.PI * sEff), 0.52);
+    const a = psi + 0.35 * (1 - Math.sin(Math.PI * sEff));
+    const ph = ((a % TAU) + TAU) % TAU;
+    let oy = -Math.cos(a) * RMAX * w;
+    let oz = -Math.sin(a) * RMAX * w;
+
+    // おそい子：右側の弧を大きくふくらませる
+    if (wide) {
+      const rb = Math.max(0, -Math.sin(a));
+      oz += wide * RMAX * w * 0.85 * Math.pow(rb, 0.85);
+      oy += wide * RMAX * w * 0.22 * rb;
+    }
+    // 早い子：上までは普通に回し、反応開始（ph >= 1.28π）から急に直線ショートカットで足下を刈り込む
+    if (fast && ph >= 1.28 * Math.PI) {
+      const u = (ph - 1.28 * Math.PI) / (0.72 * Math.PI);
+      const pS = off(1.28 * Math.PI, RMAX * w), pE = { y: -RMAX * w, z: 0 };
+      const blend = fast * Math.sin(Math.PI * u);
+      oy = lerp(oy, lerp(pS.y, pE.y, u), 0.84 * blend);
+      oz = lerp(oz, lerp(pS.z, pE.z, u), 0.92 * blend);
+    }
+    // ずれた子：足下を通る谷を手前（+Z）側へも少し寄せて確実に足下をすくう
+    if (shift) {
+      oz += shift * 0.24 * Math.sin(Math.PI * sEff) * Math.max(0, Math.cos(a));
+    }
+
+    let x = lerp(A.x, B.x, s);
+    let y = lerp(A.y, B.y, s) + oy * (1 - slack) + (-lerp(A.y, B.y, s) * Math.sin(Math.PI * s)) * slack;
+    let z = lerp(A.z, B.z, s) + oz * (1 - slack);
+    if (y < RRAD) y = RRAD;
+    out[i * 3] = x; out[i * 3 + 1] = y; out[i * 3 + 2] = z;
+  }
+  return out;
+}
+
+// ---- 人形のポーズ計算（回し手の「右側ふくらみ／直線ショートカット／低く合わせる」表現）
+function poseTurner(f, side, rs, lookAt) {
+  const J_ = f.J_;
+  const a = rs.wide || 0, shf = (rs.shift && side < 0) ? rs.shift : 0;
+  const ph = ((rs.psi % TAU) + TAU) % TAU;
+  const up = a * (1 - Math.cos(ph)) / 2, dn = a * Math.pow(Math.max(0, -Math.sin(ph)), 1.2);
+  const fa = rs.fast || 0;
+  const WS = 1.35 * Math.PI - LEAD, fw = ph > WS ? (ph - WS) / (TAU - WS) : 0;
+  const sweepCurve = Math.pow(Math.sin(Math.PI * fw), 1.4);
+  const fe = (fa * 1.3 + a * 0.7) * sweepCurve;
+  const bob = rs.stop ? 0 : 0.015 * (1 + Math.cos(rs.psi));
+
+  f.body.position.set(
+    side * 0.16 * dn - side * 0.07 * fe,
+    -0.02 - bob + 0.06 * up - 0.14 * dn - 0.06 * fe - 0.18 * shf,
+    0.05 * shf
+  );
+  J_.pelvis.rotation.set(8 * D * shf, 0, side * -8 * D * dn + side * 5 * D * fe);
+  J_.spine.rotation.set((6 + 12 * dn + 8 * fe + 14 * shf) * D, side * 22 * D * dn - side * 14 * D * fe, side * 8 * D * dn);
+  J_.chest.rotation.set((2 - 8 * up + 6 * dn + 8 * fe + 6 * shf) * D, side * 14 * D * dn - side * 12 * D * fe, 0);
+  J_.neck.rotation.set(-10 * D * shf, 0, 0);
+  J_.head.rotation.set(0, 0, 0);
+  f.root.updateMatrixWorld(true);
+
+  [['L', 1], ['R', -1]].forEach(([sd, sx]) => {
+    const fz = (side < 0 ? -sx : sx) * 0.13;
+    const worldFoot = f.root.parent.localToWorld(v3(f.root.position.x, f.dims.ankleH + 0.05 * up, fz));
+    f.legIK(sd, worldFoot, sx);
+  });
+
+  const hpWorld = f.root.parent.localToWorld(handPos(side, rs.psi, rs.slack, rs.wide, rs.fast, rs.shift));
+  f.armIK('R', hpWorld, v3(-0.5, -1, -0.15).lerp(v3(1.0, -0.35, 0.3), Math.min(1, fe)).normalize());
+
+  J_.shL.rotation.set(-0.08 - 0.55 * dn + 0.28 * fe, 0, 0.16 + 0.65 * up + 0.28 * fe + 0.3 * shf);
+  J_.elL.rotation.set(-0.22 - 0.35 * up - 0.35 * fe, 0, 0);
+  f.root.updateMatrixWorld(true);
+  if (lookAt) f.aimHead(f.root.parent.localToWorld(lookAt.clone()), 0.72);
+}
+
+function poseRunner(f, p, bpm) {
+  const J_ = f.J_;
+  f.root.position.set(p.x, 0, p.z);
+  f.root.rotation.y = p.h;
+  const DS = Math.max(0, Math.min(1, (bpm - 70) / 30)) * (p.spd && !p.air && p.spd >= 1 ? 1 : 0);
+  const ph = p.run * TAU * 0.55 * (1 + 0.45 * DS);
+  const k = p.spd || 0;
+  // 接地連動モード（p.contact）では溜め・着地吸収の腰沈み（p.dip）を正確に反映し、不要なサイン揺れを消す
+  const bob = p.contact ? (p.dip || 0) : (k * 0.024 * Math.abs(Math.sin(ph)) + (p.readyBounce || 0));
+
+  f.body.position.set(0, (p.y || 0) + bob - (p.contact ? 0 : 0.015 * k), 0);
+  const lean = p.contact ? (p.lean || 10) : (7 * k + 12 * DS);
+  J_.pelvis.rotation.set(0, 0, 0);
+  J_.spine.rotation.set(lean * D, 0, 0);
+  J_.chest.rotation.set((p.contact ? lean * 0.35 : 3 * k) * D, 0, 0);
+  J_.neck.rotation.set((-lean * 0.45) * D, 0, 0);
+  J_.head.rotation.set(0, 0, 0);
+  f.root.updateMatrixWorld(true);
+
+  const stageParent = f.root.parent;
+  const fwd = v3(Math.sin(p.h), 0, Math.cos(p.h));
+  const ah = f.dims.ankleH;
+
+  [['L', 1], ['R', -1]].forEach(([sd, sx]) => {
+    const s = sd === 'L' ? 1 : -1;
+    let tgtLocal, anPitch = 0;
+
+    if (p.contact && p.feet && p.feet[sd]) {
+      // 縄ゾーン前後：世界座標（ステージ座標）で接地足をピン留め。足首角度によるつま先・かかとの床めり込みを厳密に防止！
+      const ft = p.feet[sd];
+      anPitch = ft.an || 0;
+      const toeDrop = Math.max(0, Math.sin(anPitch) * 0.102);
+      const heelDrop = Math.max(0, -Math.sin(anPitch) * 0.046);
+      const minAnkleY = ah + Math.max(toeDrop, heelDrop) + (1 - Math.cos(anPitch)) * 0.028;
+      tgtLocal = v3(ft.x, Math.max(minAnkleY, ft.y), ft.z);
+    } else {
+      const sw = Math.sin(ph) * s * k;
+      const hw = v3(0, 0, 0);
+      J_['hp' + sd].getWorldPosition(hw);
+      const hl = stageParent.worldToLocal(hw.clone());
+      const lift = Math.max(0, -Math.sin(ph) * s) * (0.09 + 0.07 * DS) * k;
+      tgtLocal = v3(hl.x, 0, hl.z).add(fwd.clone().multiplyScalar((0.18 + 0.08 * DS) * sw)).add(v3(0, Math.max(ah, ah + lift + (p.y || 0)), 0));
+    }
+
+    f.legIK(sd, stageParent.localToWorld(tgtLocal), sx);
+    J_['an' + sd].rotation.set(anPitch, 0, 0);
+
+    // 腕振り：踏み切り時は両腕を前上へ引き上げ、着地・走りは脚と逆に振る
+    if (p.contact) {
+      const armL = p.armSwing || 0;
+      const upA = p.armLift || 0;
+      J_['sh' + sd].rotation.set(-armL * s - upA, 0, sx * (0.14 + 0.16 * upA));
+      J_['el' + sd].rotation.set(-(0.65 + 0.55 * upA), 0, 0);
+    } else {
+      const ar = Math.sin(ph) * -s * k;
+      J_['sh' + sd].rotation.set(-ar * (0.6 + 0.45 * DS), 0, sx * 0.14);
+      J_['el' + sd].rotation.set(-(0.45 + 0.55 * k), 0, 0);
+    }
+  });
+  f.root.updateMatrixWorld(true);
+  if (p.lookAt) f.aimHead(stageParent.localToWorld(p.lookAt.clone()), 0.65);
+}
+
+// ---- 筋書きプラン生成
+let BPM = 50;
+function buildPlanForKind(kind, bpm) {
+  const PR = 60 / bpm, OMEGA = TAU / PR, DEP = (Math.PI / 2 + LEAD) / OMEGA;
+  const FA = 0.5, segs = [];
+
+  if (kind === 'basic' || kind === 'wait') {
+    const dur = PR * 2;
+    segs.push({ t0: 0, t1: PR, psi0: 0, psi1: TAU });
+    segs.push({ t0: PR, t1: dur, psi0: TAU, psi1: TAU * 2 });
+    return { kind, segs, T0: 0, DUR: dur, PR, DEP, bpm };
+  }
+  if (kind === 'enter' || kind === 'cross') {
+    // 1回転目の腕が下がる瞬間（PR - DEP）に入り始め、2回転目の底（2*PR）で跳び、3回転目で抜ける自然なリズム
+    const nRot = kind === 'enter' ? 3 : 4;
+    const dur = PR * nRot;
+    for (let i = 0; i < nRot; i++) segs.push({ t0: i * PR, t1: (i + 1) * PR, psi0: i * TAU, psi1: (i + 1) * TAU });
+    return { kind, segs, T0: 0, DUR: dur, PR, DEP, bpm };
+  }
+
+  const N = kind === 'loop' ? 2 : 8;
+  const isMix = kind === 'slow' || kind === 'fast' || kind === 'shift';
+  const WEAK = kind === 'slow' ? { 2: 'red' } : kind === 'fast' ? { 2: 'blue' } : kind === 'shift' ? { 2: 'green' } : {};
+  // 4拍基準：ふつう＝4拍（1拍目で跳ぶ）、赤（おそい）＝+2拍遅れて3拍目で跳ぶ（6拍＝1.50倍）、青（早い）＝走る速さ・ジャンプの長さは同じで、手前・早いタイミングで跳び始める（-1.3拍＝0.68倍）
+  const WOFF = { red: 0.50, blue: -0.32, green: 0.05 };
+  const V1 = isMix ? 1.6 * bpm / 50 : 1.6 * Math.max(1, bpm / 70);
+  const out = { kind, segs, legs: [], qrec: { A: [], B: [] }, PR, DEP, bpm, N, FA };
+  for (let j = 0; j < N; j++) out.legs.push([]);
+  for (let j = 0; j < N; j++) out.qrec.A.push({ kid: j, join: -10 + j * 0.001, leave: Infinity, ready: -10 });
+
+  const plen = (pts) => { let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); return d; };
+  function enqueue(kid, sd, fromPts, t0, spd) {
+    spd *= Math.max(1, bpm / 75);
+    const q = out.qrec[sd], waiting = q.filter((r) => r.leave === Infinity).length;
+    const end = slotAt(sd, waiting), dEnd = LOOP[sd].len - waiting * SP;
+    const pts = (fromPts.length > 1 ? fromPts.slice(0, -1) : []).concat(loopTo(sd, dEnd));
+    const ready = t0 + plen(pts) / spd;
+    const rec = { kid, join: ready, leave: Infinity, ready, ret: pts, t0, spd, end };
+    q.push(rec);
+    return rec;
+  }
+
+  let tPrev = 0.48, psiPrev = 0;
+  segs.push({ t0: 0, t1: tPrev, psi0: -0.8 * Math.PI, psi1: 0 });
+  const addRot = (d, wide, fast, shift) => {
+    segs.push({ t0: tPrev, t1: tPrev + d, psi0: psiPrev, psi1: psiPrev + TAU, wide: !!wide, fast: !!fast, shift: !!shift });
+    tPrev += d; psiPrev += TAU;
+  };
+  const mkX = (kid, sd, dep, tb, shiftX, shiftZ, normalCenterT) => {
+    // normalCenterT：ふつうの速さで真ん中に着く時刻（早い子＝青は走る速さ・ジャンプの長さは普通と同じで、手前・早い時刻 tb で跳び始める！）
+    const tc = normalCenterT || tb;
+    const tE = tc + LH / V1;
+    out.legs[kid].push({ type: 'x', sd, dep, jump: tb, centerT: tc, tE, shiftX: shiftX || 0, shiftZ: shiftZ || 0 });
+    out.legs[kid][out.legs[kid].length - 1].rec = enqueue(kid, OTHER[sd], [SIDE[sd].E], tE, 2.2);
+  };
+
+  let rot = 0, cur = 'A';
+  const maxRot = N === 2 ? 32 : 56;
+  while (rot < maxRot) {
+    if (!out.qrec[cur].some((r) => r.leave === Infinity)) cur = OTHER[cur];
+    const sd = cur, q = out.qrec[sd];
+    const cand = q.filter((r) => r.leave === Infinity && r.ready <= tPrev - DEP - 0.25).sort((x, y) => x.join - y.join)[0];
+    rot++;
+    if (!cand) { addRot(PR); continue; }
+    const kid = cand.kid, weak = WEAK[kid];
+    if (weak) {
+      const offT = WOFF[weak] * PR;
+      const tNormCenter = tPrev + PR; // ふつうの速さで真ん中に着く時刻
+      // 赤：2拍遅れて入り3拍目で跳ぶ
+      // 青：入り始めも走る速さもジャンプの長さも他の子と同じ。ただタイミングと開始位置だけが早く・手前で跳び始める！
+      const dep = tPrev - DEP + (weak === 'red' ? offT : 0);
+      cand.leave = dep;
+      addRot(PR + offT, weak === 'red', weak === 'blue', weak === 'green');
+      mkX(kid, sd, dep, tPrev, weak === 'green' ? -0.78 : 0, weak === 'green' ? 0.28 : 0, weak === 'blue' ? tNormCenter : tPrev);
+    } else {
+      const dep = tPrev - DEP;
+      cand.leave = dep;
+      addRot(PR);
+      mkX(kid, sd, dep, tPrev, 0, 0, tPrev);
+    }
+  }
+  addRot(PR); addRot(PR);
+  out.T0 = 0; out.DUR = tPrev - 2 * PR;
+
+  const B = segs.filter((g) => g.t0 > 3 * PR && Math.abs(((g.psi0 % TAU) + TAU) % TAU) < 1e-6 && g.t1 < out.DUR).map((g) => g.t0);
+  const st = (x) => {
+    const a = [];
+    for (let j = 0; j < N; j++) { const p = personAtPlan(out, j, x); a.push(p ? [p.x, p.z, p.y || 0] : null); }
+    const r = ropeStatePlan(out, x); a.push([r.wide || 0, r.fast || 0, r.shift || 0]);
+    return a;
+  };
+  const cost = (x, y) => {
+    let c = 0;
+    for (const o of [0, 0.35, 0.7]) {
+      const A = st(x + o * PR), Bq = st(y + o * PR);
+      A.forEach((u, k) => { const v = Bq[k]; if (!u !== !v) c += 9; else if (u) c += Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]); });
+    }
+    return c;
+  };
+  let best = null;
+  for (let a = 0; a < B.length; a++) for (let b = a + 1; b < B.length; b++) {
+    if (B[b] - B[a] < (N === 2 ? 4 : 8)) continue;
+    // 見せ場の回転がループの切れ目（最初・最後）にかからない区間を選ぶ
+    if (isMix) {
+      const margin = PR * 2.0;
+      const isSp = (s) => s.wide || s.fast || s.shift;
+      const hasMid = segs.some((s) => isSp(s) && s.t0 >= B[a] + margin && s.t1 <= B[b] - margin);
+      const hasEdge = segs.some((s) => isSp(s) && (
+        (s.t1 > B[a] - PR && s.t0 < B[a] + margin * 0.7) ||
+        (s.t1 > B[b] - margin * 0.7 && s.t0 < B[b] + PR)
+      ));
+      if (!hasMid || hasEdge) continue;
+    }
+    const c = cost(B[a], B[b]);
+    if (!best || c < best.c - 1e-3) best = { c, a: B[a], b: B[b] };
+    if (c < 1e-3) break;
+  }
+  if (best) { out.T0 = best.a; out.DUR = best.b - best.a; }
+  return out;
+}
+
+function ropeStatePlan(plan, t) {
+  for (const s of plan.segs) {
+    if (t >= s.t0 && t < s.t1) {
+      let u = (t - s.t0) / (s.t1 - s.t0);
+      // 早い子(fast)：前半（u <= 0.46）は普通の速さで真円を回し、早い子のジャンプに一瞬遅れて（u > 0.46）急加速＋直線ショートカットで刈り込む！
+      // おそい子(wide)：前半ゆったり右にふくらませて待ち、後半キュッと加速して刈り取る
+      let reactingFast = 0;
+      if (s.fast) {
+        const uReact = 0.46; // 真上を過ぎて右側へ入る直前＝早い子のジャンプを見て反応開始
+        if (u <= uReact) {
+          u = u * 0.72; // 反応前は通常のゆったりしたテンポ
+        } else {
+          const k = (u - uReact) / (1 - uReact);
+          u = uReact * 0.72 + (1 - uReact * 0.72) * (k * k * (2 - k) * 0.35 + k * 0.65);
+          reactingFast = 1;
+        }
+      } else if (s.wide) {
+        u = u - 0.52 * Math.sin(TAU * u) / TAU;
+      }
+      const psi = lerp(s.psi0, s.psi1, u);
+      const ph = ((psi % TAU) + TAU) % TAU;
+      const sweeping = (reactingFast && ph > 1.25 * Math.PI) || ((s.wide || s.shift) && (ph > 1.32 * Math.PI || ph < 0.18 * Math.PI));
+      return { psi, slack: 0, wide: s.wide ? 1 : 0, fast: reactingFast, shift: s.shift ? 1 : 0, sweeping, u };
+    }
+  }
+  return { psi: 0, slack: 0, wide: 0, fast: 0, shift: 0, sweeping: false, u: 0 };
+}
+
+function along(pts, d) {
+  let tot = 0;
+  for (let i = 1; i < pts.length; i++) tot += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+  if (d > tot) return null;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], l = Math.hypot(b.x - a.x, b.z - a.z);
+    if (d <= l) return { x: lerp(a.x, b.x, d / l), z: lerp(a.z, b.z, d / l), h: Math.atan2(b.x - a.x, b.z - a.z) };
+    d -= l;
+  }
+  return null;
+}
+
+// 接点駆動（Contact-Driven）による縄ゾーン通過の歩調・移動速度・膝＆足首計算
+// 1歩目(左足L接地) → 2歩目(右足R接地＋膝を曲げて溜め) → 右足R片足ジャンプ(放物線) → 同じ右足Rで着地＆膝で衝撃吸収 → 3歩目(左足Lで抜け出し)
+function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ) {
+  const hIn = Math.atan2(S.E.x - S.W.x, S.E.z - S.W.z);
+  const fx = Math.sin(hIn), fz = Math.cos(hIn);
+  const rx = fz, rz = -fx; // 進行方向の左(+X_local)ベクトル（L=+0.072, R=-0.072。交差しない！）
+  const ah = 0.056;
+
+  // 各フェーズの境界時刻（入り始め dep から抜け出し tE まで連続した自然な足運び）
+  const tTake = tb - JH_PRE;
+  const tLand = tb + JH_POST;
+  const tPlant = tTake - 0.18;                      // 2歩目（右足R）接地→溜め開始
+  const tS1 = Math.max(dep + 0.22, tPlant - 0.24);  // 1歩目（左足L）接地（縄ゾーン侵入）
+  const tS0 = Math.max(dep + 0.05, tS1 - 0.28);     // 助走の一歩目（右足R）接地
+  const tStep3 = tLand + 0.20;                      // 3歩目（左足L）接地（抜け出し）
+  const tStep4 = Math.min(tE, tStep3 + 0.32);       // 4歩目（右足R）接地
+
+  const T1 = tc - dep;
+  const baseS = (tt) => {
+    if (tt <= dep) return 0;
+    if (tt >= tE) return 2 * LH;
+    if (tt < tc) {
+      const u = (tt - dep) / Math.max(0.1, T1), v0 = Math.max(0.25, 2 * LH / T1 - V1);
+      return (v0 * u + (LH / T1 * 3 - 2 * v0 - V1) * u * u + (v0 + V1 - 2 * LH / T1) * u * u * u) * T1;
+    }
+    return LH + V1 * (tt - tc);
+  };
+
+  // 接地足の位置（ステージ座標上の距離 s）を自然な歩幅で確定して床にピン留め
+  const sTake = baseS(tTake);
+  const sLand = baseS(tLand);
+  const sS1 = Math.max(0.24, sTake - 0.48);
+  const sS0 = Math.max(0.02, sS1 - 0.44);
+  const sStep3 = Math.min(2 * LH - 0.08, sLand + 0.54);
+  const sStep4 = Math.min(2 * LH, sStep3 + 0.50);
+
+  // s に対応する床上の座標（ずれた子＝緑のオフセット込み）
+  const ptAt = (s, sideSign) => {
+    const f = Math.max(0, Math.min(1, s / (2 * LH)));
+    const bump = Math.sin(Math.PI * f);
+    const cx = lerp(S.W.x, S.E.x, f) + (shiftX || 0) * bump;
+    const cz = lerp(S.W.z, S.E.z, f) + (shiftZ || 0) * bump;
+    const lat = (sideSign || 0) * 0.072;
+    return { x: cx + rx * lat, z: cz + rz * lat };
+  };
+
+  let sNow = baseS(t);
+  let y = 0, dip = 0, lean = 10, air = false, armSwing = 0, armLift = 0;
+  let feet = null;
+
+  if (t < tS0) {
+    // [フェーズ0a：待機位置からの踏み出し（左足Lで蹴って右足Rを sS0 へ踏み出す）]
+    const u = Math.max(0, (t - dep) / Math.max(0.05, tS0 - dep));
+    sNow = lerp(0, sS0, smooth(u));
+    dip = -0.02 * Math.sin(Math.PI * u);
+    lean = lerp(4, 11, u);
+    armSwing = lerp(0, 0.45, u);
+    const pL = ptAt(0, 1);
+    const pR = ptAt(lerp(0, sS0, smooth(u)), -1);
+    feet = {
+      L: { x: pL.x, y: ah, z: pL.z, an: 0.14 * u },
+      R: { x: pR.x, y: ah + 0.09 * Math.sin(Math.PI * u), z: pR.z, an: -0.10 * Math.sin(Math.PI * u) },
+    };
+  } else if (t < tS1) {
+    // [フェーズ0b：右足R接地(sS0) → 1歩目の左足Lを縄ゾーン手前(sS1)へ運ぶ]
+    const u = (t - tS0) / Math.max(0.05, tS1 - tS0);
+    sNow = lerp(sS0, sS1 - 0.04, smooth(u));
+    dip = -0.024 * Math.sin(Math.PI * u);
+    lean = 11;
+    armSwing = lerp(0.45, -0.50, u);
+    const pR = ptAt(sS0, -1);
+    const pL = ptAt(lerp(0, sS1, smooth(u)), 1);
+    feet = {
+      R: { x: pR.x, y: ah, z: pR.z, an: 0.16 * u },
+      L: { x: pL.x, y: ah + 0.11 * Math.sin(Math.PI * u), z: pL.z, an: -0.14 * Math.sin(Math.PI * u) },
+    };
+  } else if (t < tPlant) {
+    // [フェーズ1：1歩目 左足L接地(sS1) → 右足Rを踏み切り位置 sTake へ振り出す]
+    const u = (t - tS1) / Math.max(0.05, tPlant - tS1);
+    sNow = lerp(sS1 - 0.04, sTake - 0.14, smooth(u));
+    dip = -0.026 * Math.sin(Math.PI * u);
+    lean = 11;
+    armSwing = lerp(-0.50, 0.55, u);
+    const pL = ptAt(sS1, 1);
+    const pR = ptAt(lerp(sS0, sTake, smooth(u)), -1);
+    feet = {
+      L: { x: pL.x, y: ah, z: pL.z, an: 0.16 * u },
+      R: { x: pR.x, y: ah + 0.12 * Math.sin(Math.PI * u), z: pR.z, an: -0.16 * Math.sin(Math.PI * u) },
+    };
+  } else if (t < tTake) {
+    // [フェーズ2：2歩目 右足R接地＋膝を曲げて「溜め」→ 強く蹴り出し！]
+    const u = (t - tPlant) / Math.max(0.05, tTake - tPlant);
+    sNow = lerp(sTake - 0.14, sTake + 0.06, u * u * 0.45 + u * 0.55);
+    dip = -0.065 * Math.sin(Math.PI * Math.pow(u, 0.85));
+    lean = lerp(11, 15, u);
+    armSwing = lerp(0.55, -0.3, u);
+    armLift = 0.55 * smooth(Math.max(0, (u - 0.35) / 0.65));
+    const pR = ptAt(sTake, -1); // 右足Rを地面に完全固定！
+    const pL = ptAt(lerp(sS1, sTake + 0.16, smooth(u)), 1);
+    feet = {
+      R: { x: pR.x, y: ah, z: pR.z, an: 0.30 * Math.pow(u, 2) },
+      L: { x: pL.x, y: ah + 0.16 * Math.pow(u, 0.9), z: pL.z, an: -0.20 * u },
+    };
+  } else if (t < tLand) {
+    // [フェーズ3：片足ジャンプ空中（放物線軌道）→ 同じ右足Rで着地準備]
+    air = true;
+    const ua = (t - tTake) / JH_TOT;
+    sNow = lerp(sTake + 0.06, sLand - 0.05, ua);
+    y = 0.19 * 4 * ua * (1 - ua);
+    lean = lerp(14, 9, ua);
+    armLift = 0.55 * Math.sin(Math.PI * Math.min(1, ua * 1.15));
+    const rS = ua < 0.35 ? lerp(sTake, sNow - 0.06, ua / 0.35) : lerp(sNow - 0.06, sLand, smooth((ua - 0.35) / 0.65));
+    const rLift = 0.12 * Math.sin(Math.PI * Math.pow(ua, 0.8));
+    const rAn = ua < 0.3 ? 0.32 * (1 - ua / 0.3) : -0.14 * smooth((ua - 0.5) / 0.5);
+    const lS = lerp(sTake + 0.16, sNow + 0.05, ua);
+    const lLift = 0.18 + 0.06 * Math.sin(Math.PI * ua);
+    const pR = ptAt(rS, -1), pL = ptAt(lS, 1);
+    feet = {
+      R: { x: pR.x, y: ah + y + rLift, z: pR.z, an: rAn },
+      L: { x: pL.x, y: ah + y + lLift, z: pL.z, an: 0.18 },
+    };
+  } else if (t < tStep3) {
+    // [フェーズ4：同じ右足Rで着地＆膝を曲げて衝撃吸収 → 左足Lを抜け出し一歩目 sStep3 へ！]
+    const u = (t - tLand) / Math.max(0.05, tStep3 - tLand);
+    sNow = lerp(sLand - 0.05, sLand + 0.24, Math.pow(u, 1.25));
+    dip = -0.068 * Math.sin(Math.PI * Math.pow(u, 0.72));
+    lean = lerp(11, 14, u);
+    armSwing = lerp(-0.3, 0.55, u);
+    const pR = ptAt(sLand, -1);
+    const pL = ptAt(lerp(sLand + 0.02, sStep3, smooth(u)), 1);
+    feet = {
+      R: { x: pR.x, y: ah, z: pR.z, an: lerp(-0.10, 0.26, u) },
+      L: { x: pL.x, y: ah + 0.14 * Math.sin(Math.PI * (0.25 + 0.75 * u)), z: pL.z, an: -0.15 * (1 - u) },
+    };
+  } else if (t <= tStep4) {
+    // [フェーズ5：3歩目 左足L接地で縄ゾーンから力強く抜け出す！]
+    const u = (t - tStep3) / Math.max(0.05, tStep4 - tStep3);
+    sNow = lerp(sLand + 0.24, sStep4 - 0.08, u);
+    dip = -0.028 * Math.sin(Math.PI * u);
+    lean = 12;
+    armSwing = lerp(0.55, -0.55, u);
+    const pL = ptAt(sStep3, 1);
+    const pR = ptAt(lerp(sLand, sStep4, smooth(u)), -1);
+    feet = {
+      L: { x: pL.x, y: ah, z: pL.z, an: 0.20 * u },
+      R: { x: pR.x, y: ah + 0.13 * Math.sin(Math.PI * u), z: pR.z, an: 0.12 * Math.sin(Math.PI * u) },
+    };
+  }
+
+  const pos = ptAt(sNow, 0);
+  return {
+    x: pos.x, z: pos.z, h: hIn, y, dip, lean, air, armSwing, armLift,
+    contact: !!feet, feet,
+    run: (t - dep) * 3.0, spd: air ? 0.3 : 1,
+  };
+}
+
+function personAtPlan(plan, j, t) {
+  const kind = plan.kind, hWait = Math.atan2(-W0.x, -W0.z);
+
+  if (kind === 'wait') {
+    if (j > 0) return null;
+    const rs = ropeStatePlan(plan, t);
+    return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, readyBounce: 0.015 * Math.max(0, Math.cos(rs.psi)), lookAt: v3(-TX, 0.9, 0.1) };
+  }
+  if (kind === 'enter' || kind === 'cross') {
+    if (j > 0) return null;
+    // 1回転目の縄が列の前を下りる瞬間（dep = PR - DEP）に入り始め、2回転目の底（tb = 2*PR）で跳び、そのまま斜めに抜ける
+    const PR = plan.PR, DEP = plan.DEP, V1 = 1.6;
+    const tb = PR * 2, dep = PR - DEP, tE = tb + LH / V1;
+    if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, lookAt: v3(-TX, 0.85, 0.1) };
+    if (t >= tE) return { x: E0.x, z: E0.z, h: Math.atan2(E0.x - W0.x, E0.z - W0.z), y: 0, run: 0, spd: 0 };
+    return solveRopeCrossing(t, dep, tb, tb, tE, SIDE.A, V1, 0, 0);
+  }
+
+  const qCount = (sd, R) => {
+    let c = 0;
+    plan.qrec[sd].forEach((r) => {
+      if (r === R || r.join >= R.join || r.join > t) return;
+      if (r.leave > t) c += 1;
+      else if (t - r.leave < 0.4) c += 1 - (t - r.leave) / 0.4;
+    });
+    return c;
+  };
+  for (const sd of ['A', 'B']) {
+    for (const R of plan.qrec[sd]) {
+      if (R.kid !== j) continue;
+      if (R.ret && t >= R.t0 && t < R.join) {
+        const r = along(R.ret, (t - R.t0) * R.spd);
+        if (r) return Object.assign(r, { y: 0, run: (t - R.t0) * 3.2, spd: 1 });
+      }
+      if (t >= R.join && t < R.leave) {
+        const S = SIDE[sd], c = qCount(sd, R), p = slotAt(sd, c);
+        const h0 = Math.atan2(-S.W.x, -S.W.z);
+        const dh = Math.atan2(Math.sin(p.h - h0), Math.cos(p.h - h0));
+        const h = h0 + dh * Math.min(1, c);
+        if (R.end && t < R.join + 0.4) {
+          const f = smooth((t - R.join) / 0.4);
+          return { x: lerp(R.end.x, p.x, f), z: lerp(R.end.z, p.z, f), h, y: 0, run: (t - R.join) * 3, spd: 1 };
+        }
+        let moving = false;
+        plan.qrec[sd].forEach((r) => { if (r.join < R.join && t >= r.leave && t - r.leave < 0.4) moving = true; });
+        return { x: p.x, z: p.z, h, y: 0, run: t * 3, spd: moving ? 1 : 0 };
+      }
+    }
+  }
+  const V1 = (plan.kind === 'slow' || plan.kind === 'fast' || plan.kind === 'shift') ? 1.6 * plan.bpm / 50 : 1.6 * Math.max(1, plan.bpm / 70);
+  for (const L of plan.legs[j] || []) {
+    if (t < L.dep || t >= L.tE) continue;
+    return solveRopeCrossing(t, L.dep, L.jump, L.centerT || L.jump, L.tE, SIDE[L.sd], V1, L.shiftX || 0, L.shiftZ || 0);
+  }
+  return null;
+}
+
+// ---- 体育館マット風コート（横並び＋ゆるやかなカーブ配置）
+const MAT_W = 7.2, MAT_D = 4.6, MAT_H = 0.08;
+const STEP_DX = 8.4;
+
+let worldGroup = new THREE.Group();
+scene.add(worldGroup);
+let stageObjs = [];
+
+function makeCircleBadge(num, color) {
+  const cv = document.createElement('canvas');
+  cv.width = 128; cv.height = 128;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#ffffff';
+  x.beginPath(); x.arc(64, 64, 54, 0, TAU); x.fill();
+  x.strokeStyle = color; x.lineWidth = 10;
+  x.beginPath(); x.arc(64, 64, 47, 0, TAU); x.stroke();
+  x.fillStyle = color;
+  x.font = 'bold 58px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(String(num), 64, 68);
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 0.95),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true })
+  );
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
+
+function makeMatTexture(color) {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 160;
+  const x = cv.getContext('2d');
+  x.fillStyle = color;
+  x.fillRect(0, 0, 256, 160);
+  // 体育館マット風の白枠フレーム
+  x.strokeStyle = 'rgba(255,255,255,0.75)';
+  x.lineWidth = 6;
+  x.strokeRect(8, 8, 240, 144);
+  return new THREE.CanvasTexture(cv);
+}
+
+function addFloorGuide(group, kind) {
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
+  const seg = (a, b, w) => {
+    const l = Math.hypot(b.x - a.x, b.z - a.z);
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w || 0.055, 0.004, l), lineMat);
+    o.position.set((a.x + b.x) / 2, 0.004, (a.z + b.z) / 2);
+    o.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+    group.add(o);
+  };
+  const ring = (x, z, col) => {
+    const r = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.30, 20), new THREE.MeshBasicMaterial({ color: col || '#ffe066' }));
+    r.rotation.x = -Math.PI / 2;
+    r.position.set(x, 0.006, z);
+    group.add(r);
+    return r;
+  };
+
+  if (kind === 'basic') {
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.24), new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true, opacity: 0.8 }));
+    band.rotation.x = -Math.PI / 2;
+    band.position.set(0, 0.005, 0);
+    group.add(band);
+    return {};
+  }
+  if (kind === 'wait') return { waitRing: ring(W0.x, W0.z, '#ffe066') };
+  if (kind === 'enter') {
+    const r = ring(W0.x, W0.z, '#ffe066');
+    seg(W0, { x: 0, z: 0 }, 0.07);
+    return { waitRing: r };
+  }
+  if (kind === 'cross') {
+    ring(W0.x, W0.z, '#ffe066');
+    seg(W0, E0, 0.07);
+    ring(E0.x, E0.z, '#ffffff');
+    return {};
+  }
+  ['A', 'B'].forEach((k) => {
+    const S = SIDE[k];
+    seg(S.W, S.E, 0.055);
+    const P = LOOP[k].pts;
+    for (let i = 1; i < P.length; i++) seg(P[i - 1], P[i], 0.05);
+    ring(S.W.x, S.W.z, '#ffe066');
+  });
+  return {};
+}
+
+function buildEditionWorld(edKey) {
+  scene.remove(worldGroup);
+  worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+  stageObjs = [];
+
+  const ed = EDITIONS[edKey];
+  const shM = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.26, depthWrite: false });
+  const shGeo = new THREE.CircleGeometry(0.17, 14);
+  const arrowMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 });
+
+  ed.steps.forEach((st, idx) => {
+    const g = new THREE.Group();
+    const ox = idx * STEP_DX;
+    // ゆるやかなアーチ（カーブ）配置で体育館の練習コースを表現
+    const mid = (ed.steps.length - 1) / 2;
+    const oz = Math.pow((idx - mid) * 0.55, 2) * 1.1;
+    const oy = 0.04;
+    g.position.set(ox, oy, oz);
+    worldGroup.add(g);
+
+    // ステップ間のつなぎ矢印（床の上）
+    if (idx < ed.steps.length - 1) {
+      const nextOx = (idx + 1) * STEP_DX;
+      const nextOz = Math.pow((idx + 1 - mid) * 0.55, 2) * 1.1;
+      const arr = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.56, 3), arrowMat);
+      arr.rotation.z = -Math.PI / 2;
+      arr.rotation.y = -Math.atan2(nextOz - oz, nextOx - ox);
+      arr.position.set((ox + nextOx) / 2, 0.02, (oz + nextOz) / 2);
+      worldGroup.add(arr);
+    }
+
+    // 体育館カラーマット（フラット＋白枠）
+    const topMat = new THREE.MeshLambertMaterial({ map: makeMatTexture(st.color) });
+    const sideMat = new THREE.MeshLambertMaterial({ color: st.color });
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(MAT_W, MAT_H, MAT_D), [sideMat, sideMat, topMat, sideMat, sideMat, sideMat]);
+    plat.position.set(0, -MAT_H / 2, 0);
+    plat.userData.stageIndex = idx;
+    g.add(plat);
+
+    // 丸番号バッジ（前面中央手前）
+    const badge = makeCircleBadge(idx + 1, st.color);
+    badge.position.set(0, 0.009, MAT_D / 2 - 0.58);
+    badge.userData.stageIndex = idx;
+    g.add(badge);
+
+    const guides = addFloorGuide(g, st.kind);
+
+    // 縄（視認性の高い鮮やかなオレンジ〜山吹系）
+    const rope = makeTube('#f5b82e');
+    g.add(rope);
+    const rb = new Float32Array(RN * 3);
+
+    // 回し手2人（赤帽＋体操服）
+    const TL = buildKidMannequin(THREE, { cap: '#d63a2f', shirt: '#f8fafc', shorts: '#2b4775', badgeText: '回' });
+    TL.root.position.set(-TX, 0, 0); TL.root.rotation.y = Math.PI / 2; g.add(TL.root);
+    const TRn = buildKidMannequin(THREE, { cap: '#d63a2f', shirt: '#f8fafc', shorts: '#2b4775', badgeText: '回' });
+    TRn.root.position.set(TX, 0, 0); TRn.root.rotation.y = -Math.PI / 2; g.add(TRn.root);
+
+    // 跳び手（全員同じ軽量デフォルメ人形）
+    const kids = [], shadows = [];
+    for (let j = 0; j < st.count; j++) {
+      let opts = { cap: '#f8fafc', shirt: '#f8fafc', shorts: '#2b4775' };
+      if (st.kind === 'slow' && j === 2) {
+        opts = { cap: '#d93829', shirt: '#e04238', shorts: '#2b4775', badgeColor: '#9e1c14', badgeText: '赤' };
+      } else if (st.kind === 'fast' && j === 2) {
+        opts = { cap: '#2563ab', shirt: '#2f72c4', shorts: '#1d3557', badgeColor: '#164278', badgeText: '青' };
+      } else if (st.kind === 'shift' && j === 2) {
+        opts = { cap: '#238c5e', shirt: '#2e9e6e', shorts: '#1f3d30', badgeColor: '#176644', badgeText: '緑' };
+      } else if ((st.count === 1 && j === 0) || (st.count >= 2 && j === (st.count === 2 ? 0 : FOCUS))) {
+        opts = { cap: '#f8fafc', shirt: '#ffffff', shorts: '#2b4775', badgeColor: '#e0761c', badgeText: '★' };
+      }
+      const k = buildKidMannequin(THREE, opts);
+      k.root.userData.kidIndex = j;
+      k.root.userData.stageIndex = idx;
+      g.add(k.root);
+      kids.push(k);
+
+      const sm = new THREE.Mesh(shGeo, shM);
+      sm.rotation.x = -Math.PI / 2;
+      sm.visible = false;
+      g.add(sm);
+      shadows.push(sm);
+    }
+
+    const selMark = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.14, 12), new THREE.MeshBasicMaterial({ color: '#e0761c' }));
+    selMark.rotation.x = Math.PI;
+    selMark.visible = false;
+    g.add(selMark);
+
+    // 回し手編向け：比較用の「ふつうの真円（白点線）」＋「手元の軌跡ライン」＋「足下刈り取りリング」
+    let handTrail = null, sweepArc = null;
+    if (st.kind === 'basic' || st.kind === 'slow' || st.kind === 'fast' || st.kind === 'shift') {
+      // ふつうの真円ガイド（これと比較して「右側ふくらみ」「直線ショートカット」「低く下げる」が一目瞭然！）
+      const refPts = [];
+      for (let i = 0; i <= 36; i++) {
+        const ang = (i / 36) * TAU;
+        refPts.push(v3(-HX, HY - Math.cos(ang) * HR, 0.08 - Math.sin(ang) * HR));
+      }
+      const refGeo = new THREE.BufferGeometry().setFromPoints(refPts);
+      const refLine = new THREE.Line(refGeo, new THREE.LineDashedMaterial({ color: '#ffffff', dashSize: 0.05, gapSize: 0.035, transparent: true, opacity: 0.85 }));
+      refLine.computeLineDistances();
+      g.add(refLine);
+
+      const trGeo = new THREE.BufferGeometry();
+      trGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(32 * 3), 3));
+      handTrail = new THREE.Line(trGeo, new THREE.LineBasicMaterial({ color: '#ff6d00', transparent: true, opacity: 0.95 }));
+      handTrail.frustumCulled = false;
+      g.add(handTrail);
+      sweepArc = new THREE.Mesh(
+        new THREE.RingGeometry(0.18, 0.42, 24),
+        new THREE.MeshBasicMaterial({ color: '#ff5722', transparent: true, opacity: 0.0, depthWrite: false })
+      );
+      sweepArc.rotation.x = -Math.PI / 2;
+      sweepArc.position.set(st.kind === 'shift' ? -0.78 : 0, 0.012, st.kind === 'shift' ? 0.28 : 0);
+      g.add(sweepArc);
+
+      // ずれた子（緑）ステップでは「本来の真ん中（白丸）」と「ずれた跳び位置（緑リング）」をハッキリ対比表示
+      if (st.kind === 'shift') {
+        const ctrRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.25, 20), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }));
+        ctrRing.rotation.x = -Math.PI / 2; ctrRing.position.set(0, 0.008, 0); g.add(ctrRing);
+        const shiftRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.32, 20), new THREE.MeshBasicMaterial({ color: '#00e676' }));
+        shiftRing.rotation.x = -Math.PI / 2; shiftRing.position.set(-0.78, 0.009, 0.28); g.add(shiftRing);
+      }
+    }
+
+    const plan = buildPlanForKind(st.kind, BPM);
+    const obj = {
+      idx, def: st, group: g, plat, ox, oy, oz,
+      TL, TRn, kids, shadows, rope, rb, selMark, guides, plan,
+      handTrail, sweepArc,
+      focusKid: st.count >= 3 ? FOCUS : 0,
+    };
+    stageObjs.push(obj);
+
+    const previewT = plan.T0 + plan.DUR * (st.kind === 'cross' ? 0.34 : st.kind === 'enter' ? 0.45 : 0.25);
+    updateStageFrame(obj, previewT, false, true);
+  });
+}
+
+// overviewThin=true のときは8人ステージを4人に間引いてドローコールを削減（個別ズーム時は全員表示）
+function updateStageFrame(stObj, tVal, showSelMark, overviewThin) {
+  const rs = ropeStatePlan(stObj.plan, tVal);
+  updateTube(stObj.rope, ropePts(rs.psi, rs.slack, stObj.rb, rs.wide, rs.fast, rs.shift), RRAD);
+  // 刈り取りの瞬間だけ縄の色を鮮やかに強調（回し手の技量を視覚化）
+  stObj.rope.material.color.set(rs.sweeping ? '#ff5722' : '#f5b82e');
+  poseTurner(stObj.TL, -1, rs, v3(rs.shift ? -0.78 : 0, 0.68, rs.shift ? 0.28 : 0));
+  poseTurner(stObj.TRn, 1, rs, v3(rs.shift ? -0.78 : 0, 0.68, rs.shift ? 0.28 : 0));
+
+  // 手元の軌跡ライン＆足下刈り取りリング更新
+  if (stObj.handTrail) {
+    const arr = stObj.handTrail.geometry.attributes.position.array;
+    const span = stObj.plan.PR * (rs.wide ? 1.35 : 0.85);
+    for (let i = 0; i < 32; i++) {
+      const ti = Math.max(stObj.plan.T0, tVal - (i / 31) * span);
+      const ri = ropeStatePlan(stObj.plan, ti);
+      const p = handPos(-1, ri.psi, ri.slack, ri.wide, ri.fast, ri.shift);
+      arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z;
+    }
+    stObj.handTrail.geometry.attributes.position.needsUpdate = true;
+    stObj.handTrail.material.color.set(rs.sweeping ? '#ff3d00' : (rs.wide ? '#ffd600' : (rs.shift ? '#00e676' : '#ff8f00')));
+  }
+  if (stObj.sweepArc) {
+    stObj.sweepArc.material.opacity = rs.sweeping ? 0.55 : 0.0;
+    if (rs.sweeping) stObj.sweepArc.scale.setScalar(1.0 + 0.35 * Math.sin(rs.psi * 2));
+  }
+
+  if (stObj.guides.waitRing && stObj.def.kind === 'enter') {
+    const ph = ((rs.psi % TAU) + TAU) % TAU;
+    stObj.guides.waitRing.material.color.set(ph > Math.PI * 1.1 && ph < Math.PI * 1.7 ? '#ff5722' : '#ffe066');
+  }
+
+  for (let j = 0; j < stObj.kids.length; j++) {
+    const k = stObj.kids[j], sh = stObj.shadows[j];
+    if (overviewThin && stObj.kids.length >= 6 && j > 3) {
+      k.root.visible = false; sh.visible = false; continue;
+    }
+    const p = personAtPlan(stObj.plan, j, tVal);
+    k.root.visible = !!p;
+    sh.visible = !!(p && p.air);
+    if (sh.visible) {
+      sh.position.set(p.x, 0.008, p.z);
+      sh.scale.setScalar(1 + 2.2 * (p.y || 0));
+    }
+    if (p) poseRunner(k, p, stObj.plan.bpm);
+  }
+
+  if (showSelMark && stObj.kids.length > 0) {
+    const selIdx = Math.min(SEL, stObj.kids.length - 1);
+    const ps = personAtPlan(stObj.plan, selIdx, tVal);
+    stObj.selMark.visible = !!ps;
+    if (ps) stObj.selMark.position.set(ps.x, (ps.y || 0) + 1.52, ps.z);
+  } else {
+    stObj.selMark.visible = false;
+  }
+}
+
+// ---- 状態管理
+let editionKey = 'jumper';
+let viewMode = 'overview';
+let activeStep = 0;
+let tourActive = false, tourElapsed = 0;
+let playing = true, speed = 0.5, soundOn = true;
+let t = 0, lastNow = performance.now(), lastDraw = 0;
+let dirty = true;
+let SEL = FOCUS, fadeOn = false;
+let POV = null, pYaw = 0, pPitch = 0, JC = null;
+let az = 0.45, el = 0.36, zoom = 1;
+
+const camCurPos = v3(16, 16, 26), camCurLook = v3(16, 0, 0);
+const camTgtPos = v3(16, 16, 26), camTgtLook = v3(16, 0, 0);
+let camSnap = true;
+
+// ---- 音：バシッ
+let AC = null;
+const HIT = -Math.acos(Math.min(1, HY / RMAX));
+function slap() {
+  if (!soundOn) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const n = AC.currentTime, len = 0.11;
+    const buf = AC.createBuffer(1, Math.floor(AC.sampleRate * len), AC.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 6);
+    const src = AC.createBufferSource(); src.buffer = buf;
+    const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.8;
+    const g = AC.createGain(); g.gain.setValueAtTime(0.85, n); g.gain.exponentialRampToValueAtTime(0.001, n + len);
+    src.connect(bp).connect(g).connect(AC.destination); src.start(n);
+    const o = AC.createOscillator(), og = AC.createGain();
+    o.frequency.setValueAtTime(140, n); o.frequency.exponentialRampToValueAtTime(60, n + 0.08);
+    og.gain.setValueAtTime(0.45, n); og.gain.exponentialRampToValueAtTime(0.001, n + 0.1);
+    o.connect(og).connect(AC.destination); o.start(n); o.stop(n + 0.11);
+  } catch (e) {}
+}
+
+// ---- UI要素
+const badgeDot = document.getElementById('badgeDot');
+const badgeText = document.getElementById('badgeText');
+const backMapBtn = document.getElementById('backMapBtn');
+const telopEl = document.getElementById('telop');
+const telopToggle = document.getElementById('telopToggle');
+const focusToggle = document.getElementById('focusToggle');
+const slowPill = document.getElementById('slowPill');
+const beatBar = document.getElementById('beatBar');
+const beatDots = [...beatBar.querySelectorAll('.bdot')];
+let showTelop = true, autoFocusSlow = true, userOrbited = false;
+telopToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+telopToggle.addEventListener('pointerup', (e) => e.stopPropagation());
+telopToggle.onclick = () => {
+  showTelop = !showTelop;
+  telopEl.hidden = !showTelop;
+  telopToggle.setAttribute('aria-pressed', String(showTelop));
+  telopToggle.textContent = showTelop ? '説明 ON' : '説明 OFF';
+};
+focusToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+focusToggle.addEventListener('pointerup', (e) => e.stopPropagation());
+focusToggle.onclick = () => {
+  autoFocusSlow = !autoFocusSlow;
+  userOrbited = false;
+  focusToggle.setAttribute('aria-pressed', String(autoFocusSlow));
+  focusToggle.textContent = autoFocusSlow ? '注目カメラ ON' : '注目カメラ OFF';
+  if (!autoFocusSlow) slowPill.hidden = true;
+  dirty = true;
+};
+const fadeBtn = document.getElementById('fadeBtn');
+const legendPill = document.getElementById('legendPill');
+const stepChipsEl = document.getElementById('stepChips');
+const tourBtn = document.getElementById('tourBtn');
+const prevStepBtn = document.getElementById('prevStepBtn');
+const nextStepBtn = document.getElementById('nextStepBtn');
+const detailPanel = document.getElementById('detailPanel');
+const playBtn = document.getElementById('play');
+const seekEl = document.getElementById('seek');
+const speedBtn = document.getElementById('speedBtn');
+const soundBtn = document.getElementById('soundBtn');
+const povsEl = document.getElementById('povs');
+const bpmRow = document.getElementById('bpmRow');
+const bpmIn = document.getElementById('bpmIn');
+
+function applyFade() {
+  const st = stageObjs[activeStep];
+  if (!st) return;
+  st.kids.forEach((k, j) => k.setFade(fadeOn && j !== Math.min(SEL, st.kids.length - 1)));
+  dirty = true;
+}
+
+function updateUI() {
+  const ed = EDITIONS[editionKey];
+  document.getElementById('tech-jumper').setAttribute('aria-pressed', String(editionKey === 'jumper'));
+  document.getElementById('tech-turner').setAttribute('aria-pressed', String(editionKey === 'turner'));
+
+  stepChipsEl.innerHTML = '';
+  const ovBtn = document.createElement('button');
+  ovBtn.className = 'stepChip';
+  ovBtn.textContent = '全体（並び）';
+  ovBtn.setAttribute('aria-pressed', String(viewMode === 'overview' && !tourActive));
+  ovBtn.onclick = () => { stopTour(); enterOverview(); };
+  stepChipsEl.appendChild(ovBtn);
+
+  ed.steps.forEach((st, idx) => {
+    const b = document.createElement('button');
+    b.className = 'stepChip';
+    const isSel = viewMode === 'step' && activeStep === idx;
+    b.setAttribute('aria-pressed', String(isSel));
+    if (isSel) { b.style.background = st.color; b.style.borderColor = st.color; }
+    b.innerHTML = '<span class="num" style="background:' + st.color + '">' + (idx + 1) + '</span>' + st.title;
+    b.onclick = () => { stopTour(); enterStep(idx); };
+    stepChipsEl.appendChild(b);
+  });
+
+  tourBtn.setAttribute('aria-pressed', String(tourActive));
+  tourBtn.textContent = tourActive ? '⏹ 通しを止める' : '▶ 通しで見る';
+
+  if (viewMode === 'overview') {
+    badgeDot.style.background = 'var(--accent)';
+    badgeDot.textContent = '全';
+    badgeText.textContent = ed.name + '｜全体マップ';
+    telopEl.textContent = ed.overviewTelop;
+    backMapBtn.hidden = true;
+    focusToggle.hidden = true;
+    slowPill.hidden = true;
+    beatBar.hidden = true;
+    fadeBtn.hidden = true;
+    legendPill.hidden = true;
+    detailPanel.hidden = true;
+  } else {
+    const st = ed.steps[activeStep];
+    badgeDot.style.background = st.color;
+    badgeDot.textContent = String(activeStep + 1);
+    badgeText.textContent = st.title;
+    telopEl.textContent = st.telop;
+    backMapBtn.hidden = false;
+    focusToggle.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'shift' || st.kind === 'basic');
+    beatBar.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'all');
+    fadeBtn.hidden = st.count < 2;
+    legendPill.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'shift');
+    detailPanel.hidden = false;
+    const jBtn = povsEl.querySelector('[data-pov="J"]');
+    if (jBtn) jBtn.hidden = st.count === 0;
+    if (POV === 'J' && st.count === 0) setPOV(null);
+    bpmIn.value = BPM;
+    bpmRow.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.set === BPM)));
+    applyFade();
+  }
+  playBtn.textContent = playing ? '❚❚ 止める' : '▶ 再生';
+  dirty = true;
+}
+
+function enterOverview() {
+  viewMode = 'overview';
+  POV = null; JC = null;
+  // 全体俯瞰用：全ステージ表示＆8人ステージは間引きプレビュー
+  stageObjs.forEach((st) => {
+    st.group.visible = true;
+    const pt = st.plan.T0 + st.plan.DUR * (st.def.kind === 'cross' ? 0.34 : st.def.kind === 'enter' ? 0.45 : 0.25);
+    updateStageFrame(st, pt, false, true);
+  });
+  updatePOVButtons();
+  updateUI();
+}
+
+function enterStep(idx) {
+  const ed = EDITIONS[editionKey];
+  activeStep = Math.max(0, Math.min(ed.steps.length - 1, idx));
+  viewMode = 'step';
+  stageObjs.forEach((st) => { st.group.visible = true; });
+  const stObj = stageObjs[activeStep];
+  SEL = stObj.focusKid;
+  t = stObj.plan.T0;
+  playing = true;
+  POV = null; pYaw = 0; pPitch = 0; zoom = 1; JC = null; userOrbited = false;
+  az = stObj.def.kind === 'basic' ? 0.28 : 0.45;
+  el = stObj.def.kind === 'basic' ? 0.24 : 0.34;
+  // おそい子・早い子・ずれた子ステップは、ループ内の切れ目から十分離れた見せ場の少し前から開始する
+  if (stObj.def.kind === 'slow' || stObj.def.kind === 'fast' || stObj.def.kind === 'shift') {
+    const seg = stObj.plan.segs.find((s) => (s.wide || s.fast || s.shift) && s.t0 >= stObj.plan.T0 + stObj.plan.PR && s.t1 <= stObj.plan.T0 + stObj.plan.DUR - stObj.plan.PR);
+    if (seg) t = Math.max(stObj.plan.T0 + 0.1, seg.t0 - stObj.plan.PR * 1.1);
+  }
+  updateStageFrame(stObj, t, true, false);
+  updatePOVButtons();
+  updateUI();
+}
+
+function startTour() { tourActive = true; tourElapsed = 0; enterStep(0); }
+function stopTour() { if (!tourActive) return; tourActive = false; updateUI(); }
+
+function useEdition(key, opts) {
+  opts = opts || {};
+  stopTour();
+  editionKey = EDITIONS[key] ? key : 'jumper';
+  buildEditionWorld(editionKey);
+  camSnap = true;
+  if (typeof opts.step === 'number' && opts.step >= 0 && opts.step < EDITIONS[editionKey].steps.length) {
+    enterStep(opts.step);
+  } else {
+    enterOverview();
+  }
+}
+
+// ---- ボタンイベント
+document.getElementById('tech-jumper').onclick = () => useEdition('jumper');
+document.getElementById('tech-turner').onclick = () => useEdition('turner');
+backMapBtn.onclick = () => { stopTour(); enterOverview(); };
+tourBtn.onclick = () => { if (tourActive) stopTour(); else startTour(); };
+prevStepBtn.onclick = () => {
+  stopTour();
+  if (viewMode === 'overview') enterStep(0);
+  else if (activeStep > 0) enterStep(activeStep - 1);
+  else enterOverview();
+};
+nextStepBtn.onclick = () => {
+  stopTour();
+  const len = EDITIONS[editionKey].steps.length;
+  if (viewMode === 'overview') enterStep(0);
+  else if (activeStep < len - 1) enterStep(activeStep + 1);
+  else enterOverview();
+};
+
+playBtn.onclick = () => { playing = !playing; lastNow = performance.now(); updateUI(); };
+seekEl.oninput = () => {
+  const st = stageObjs[activeStep]; if (!st) return;
+  playing = false;
+  t = st.plan.T0 + (seekEl.value / 1000) * st.plan.DUR;
+  updateStageFrame(st, t, true, false);
+  updateUI();
+};
+
+const SPEEDS = [0.25, 0.5, 1];
+speedBtn.onclick = () => {
+  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+  speedBtn.querySelectorAll('.sp-st span').forEach((s) => s.classList.toggle('on', +s.dataset.v === speed));
+  speedBtn.classList.remove('spin'); void speedBtn.offsetWidth; speedBtn.classList.add('spin');
+  setTimeout(() => speedBtn.classList.remove('spin'), 260);
+};
+soundBtn.onclick = () => {
+  soundOn = !soundOn;
+  soundBtn.setAttribute('aria-pressed', String(soundOn));
+  soundBtn.textContent = soundOn ? '🔊' : '🔇';
+};
+
+fadeBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+fadeBtn.addEventListener('pointerup', (e) => e.stopPropagation());
+fadeBtn.onclick = () => {
+  fadeOn = !fadeOn;
+  fadeBtn.setAttribute('aria-pressed', String(fadeOn));
+  applyFade();
+};
+
+function setPOV(v) { POV = v; pYaw = 0; pPitch = 0; zoom = 1; JC = null; dirty = true; updatePOVButtons(); }
+function updatePOVButtons() {
+  povsEl.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.pov || null) === POV)));
+}
+[[null, '外から'], ['L', '回し手（左）'], ['R', '回し手（右）'], ['J', '跳ぶ子']].forEach(([v, label]) => {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (v) b.dataset.pov = v;
+  b.onclick = () => setPOV(v);
+  povsEl.appendChild(b);
+});
+
+function setBPM(v) {
+  v = Math.max(40, Math.min(100, Math.round(+v || BPM)));
+  if (v === BPM) return;
+  BPM = v;
+  bpmIn.value = BPM;
+  stageObjs.forEach((st) => {
+    st.plan = buildPlanForKind(st.def.kind, BPM);
+    if (st.idx !== activeStep) updateStageFrame(st, st.plan.T0 + st.plan.DUR * 0.25, false, true);
+  });
+  if (viewMode === 'step') { t = stageObjs[activeStep].plan.T0; updateStageFrame(stageObjs[activeStep], t, true, false); }
+  updateUI();
+}
+bpmRow.querySelectorAll('[data-set]').forEach((b) => b.onclick = () => setBPM(+b.dataset.set));
+bpmRow.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => setBPM(BPM + +b.dataset.d));
+bpmIn.onchange = () => setBPM(bpmIn.value);
+
+// ---- ポインター操作
+const pts = new Map();
+let pinch0 = 0, zoom0 = 1, drag = null, tap0 = null;
+const ray = new THREE.Raycaster();
+function setZoom(z) { zoom = Math.max(0.45, Math.min(2.0, z)); dirty = true; }
+
+stageEl.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey && viewMode === 'overview') return;
+  e.preventDefault();
+  setZoom(zoom * Math.exp(e.deltaY * 0.002));
+}, { passive: false });
+
+stageEl.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button')) return;
+  tap0 = { x: e.clientX, y: e.clientY, n: pts.size };
+  if (e.pointerType !== 'touch') pts.clear();
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' });
+  stageEl.setPointerCapture(e.pointerId);
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    pinch0 = Math.hypot(a.x - b.x, a.y - b.y);
+    zoom0 = zoom; drag = null;
+  } else drag = { x: e.clientX, y: e.clientY };
+});
+
+stageEl.addEventListener('pointermove', (e) => {
+  if (!pts.has(e.pointerId)) return;
+  const q0 = pts.get(e.pointerId);
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY, touch: q0.touch });
+  if (pts.size === 2 && pinch0 && [...pts.values()].every((q) => q.touch)) {
+    const [a, b] = [...pts.values()];
+    setZoom(zoom0 * pinch0 / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)));
+  } else if (drag && POV) {
+    pYaw += (e.clientX - drag.x) * 0.006;
+    pPitch = Math.max(-1.1, Math.min(1.1, pPitch + (e.clientY - drag.y) * 0.006));
+    drag = { x: e.clientX, y: e.clientY }; dirty = true;
+  } else if (drag && viewMode === 'step') {
+    az -= (e.clientX - drag.x) * 0.009;
+    el = Math.max(0.08, Math.min(1.42, el + (e.clientY - drag.y) * 0.006));
+    userOrbited = true;
+    drag = { x: e.clientX, y: e.clientY }; dirty = true;
+  }
+});
+
+stageEl.addEventListener('pointerup', (e) => {
+  if (!tap0 || tap0.n > 0 || Math.hypot(e.clientX - tap0.x, e.clientY - tap0.y) > 8) { tap0 = null; return; }
+  tap0 = null;
+  const rc = stageEl.getBoundingClientRect();
+  ray.setFromCamera({ x: (e.clientX - rc.left) / rc.width * 2 - 1, y: -(e.clientY - rc.top) / rc.height * 2 + 1 }, cam);
+
+  if (viewMode === 'overview') {
+    const hit = ray.intersectObjects(stageObjs.map((s) => s.group), true)[0];
+    if (hit) {
+      let o = hit.object;
+      while (o && o.userData.stageIndex === undefined) o = o.parent;
+      if (o && o.userData.stageIndex !== undefined) { stopTour(); enterStep(o.userData.stageIndex); }
+    }
+    return;
+  }
+  const st = stageObjs[activeStep];
+  if (!st || !st.kids.length) return;
+  const hit = ray.intersectObjects(st.kids.map((k) => k.root).filter((r) => r.visible), true)[0];
+  if (hit) {
+    let o = hit.object;
+    while (o && o.userData.kidIndex === undefined) o = o.parent;
+    if (o && o.userData.kidIndex !== undefined) { SEL = o.userData.kidIndex; applyFade(); }
+  }
+});
+
+['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave'].forEach((ev) =>
+  stageEl.addEventListener(ev, (e) => { pts.delete(e.pointerId); if (pts.size < 2) pinch0 = 0; drag = null; })
+);
+
+let W = 0, Hh = 0;
+function resize() {
+  W = stageEl.clientWidth; Hh = stageEl.clientHeight;
+  if (W && Hh) { renderer.setSize(W, Hh, false); cam.aspect = W / Hh; cam.updateProjectionMatrix(); dirty = true; }
+}
+new ResizeObserver(resize).observe(stageEl);
+
+// ---- メインループ（30fps上限＋停止時は描画完全スキップ＋個別時は他ステージ非表示）
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.08, (now - lastNow) / 1000);
+  lastNow = now;
+
+  if (tourActive && viewMode === 'step') {
+    tourElapsed += dt;
+    if (tourElapsed >= EDITIONS[editionKey].steps[activeStep].tourSec) {
+      tourElapsed = 0;
+      if (activeStep < EDITIONS[editionKey].steps.length - 1) enterStep(activeStep + 1);
+      else { tourActive = false; enterOverview(); }
+    }
+  }
+
+  // 4拍メトロノーム更新（ふつうの子＝1拍目で跳ぶ基準拍を常に一定テンポで刻み、赤＝3拍目・青＝2拍早いズレを可視化）
+  if (viewMode === 'step' && stageObjs[activeStep] && !beatBar.hidden) {
+    const st = stageObjs[activeStep], PR = st.plan.PR;
+    const beatIdx = Math.floor((((t - st.plan.T0) % PR) + PR) % PR / (PR / 4)); // 0,1,2,3 -> 1,2,3,4拍目
+    const rsNow = ropeStatePlan(st.plan, t);
+    const ph = ((rsNow.psi % TAU) + TAU) % TAU;
+    const isBottom = ph < 0.16 * Math.PI || ph > 1.84 * Math.PI;
+    beatDots.forEach((el, i) => {
+      el.className = 'bdot';
+      if (i === beatIdx) {
+        if (isBottom && rsNow.wide) el.classList.add('late');
+        else if (isBottom && rsNow.fast) el.classList.add('early');
+        else if (isBottom) el.classList.add('jump');
+        else el.classList.add('on');
+      }
+    });
+  }
+
+  // 回し手編の見せ場判定（拍のズレが体感できるよう再生速度は変えず一定テンポを保ち、カメラだけ手元と足下へ寄る！）
+  let focusInfo = null;
+  if (viewMode === 'step' && stageObjs[activeStep] && autoFocusSlow) {
+    const st = stageObjs[activeStep], k = st.def.kind;
+    if (k === 'slow' || k === 'fast' || k === 'shift') {
+      const seg = st.plan.segs.find((s) => (s.wide || s.fast || s.shift) && t >= s.t0 - st.plan.PR * 0.35 && t <= s.t1 + st.plan.PR * 0.25);
+      if (seg) {
+        const rsNow = ropeStatePlan(st.plan, t);
+        const kp = personAtPlan(st.plan, 2, t);
+        let label = '';
+        if (k === 'slow') label = rsNow.sweeping ? '⚡ 3拍目で刈り取り！（2拍おくれの赤に合わせる）' : '赤＝3拍目で跳ぶ！右の弧をふくらませて1・2拍目を待つ';
+        else if (k === 'fast') label = rsNow.sweeping ? '⚡ 直線ショートカット！手前で早く跳んだ青の足下を刈り取る' : '青＝他の子と同じ速さで、手前・早いタイミングで跳び始める！';
+        else label = rsNow.sweeping ? '⚡ 低く合わせる！ずれた足下（緑）に縄の底を寄せる' : '緑＝左にずれて跳ぶ！手元を低く下げて合わせる';
+        focusInfo = {
+          slowMul: 1.0,
+          label,
+          lookX: kp ? lerp(k === 'shift' ? -0.78 : -1.25, kp.x, 0.35) : -0.8,
+          lookY: k === 'shift' ? 0.54 : 0.68,
+          lookZ: kp ? lerp(k === 'shift' ? 0.22 : 0.12, kp.z, 0.35) : 0.12,
+          dist: k === 'shift' ? 4.9 : 4.5,
+          fAz: k === 'shift' ? 0.18 : 1.05,
+          fEl: k === 'shift' ? 0.26 : 0.18,
+        };
+      }
+    } else if (k === 'basic') {
+      const rsNow = ropeStatePlan(st.plan, t);
+      const ph = ((rsNow.psi % TAU) + TAU) % TAU;
+      const hitZone = ph > 1.45 * Math.PI || ph < 0.2 * Math.PI;
+      focusInfo = {
+        slowMul: 1.0,
+        label: hitZone ? '⚡ 手元から床を『バシッ』と刈り取る' : '👀 手元フォーカス：白い真円にそって大きく回す',
+        lookX: -1.10, lookY: 0.72, lookZ: 0.08, dist: 4.3, fAz: 1.05, fEl: 0.18,
+      };
+    }
+  }
+  slowPill.hidden = !focusInfo;
+  if (focusInfo) slowPill.textContent = focusInfo.label;
+
+  let moved = false;
+  if (viewMode === 'step' && stageObjs[activeStep] && playing) {
+    const st = stageObjs[activeStep];
+    const r0 = ropeStatePlan(st.plan, t);
+    const effSpeed = speed * (focusInfo ? focusInfo.slowMul : 1);
+    t += dt * effSpeed;
+    const endT = st.plan.T0 + st.plan.DUR;
+    if (t >= endT) t = st.plan.T0 + (t - endT);
+    const r1 = ropeStatePlan(st.plan, t);
+    if (Math.floor((r1.psi - HIT) / TAU) > Math.floor((r0.psi - HIT) / TAU)) slap();
+    seekEl.value = Math.round(((t - st.plan.T0) / st.plan.DUR) * 1000);
+    moved = true;
+  }
+
+  // カメラ目標計算
+  if (!POV) {
+    cam.fov = 34;
+    if (viewMode === 'overview') {
+      const n = stageObjs.length, mid = (n - 1) / 2;
+      const cx = mid * STEP_DX, cz = 0.8;
+      const aspectScale = cam.aspect < 1.55 ? 1.55 / Math.max(0.8, cam.aspect) : 1;
+      const dist = (n >= 5 ? 38 : 30.5) * aspectScale * zoom;
+      camTgtLook.set(cx, 0.2, cz);
+      camTgtPos.set(cx, dist * 0.56, cz + dist * 0.82);
+    } else if (stageObjs[activeStep]) {
+      const st = stageObjs[activeStep];
+      if (focusInfo && !userOrbited) {
+        const d = focusInfo.dist * zoom;
+        const fAz = focusInfo.fAz !== undefined ? focusInfo.fAz : 0.34;
+        const fEl = focusInfo.fEl !== undefined ? focusInfo.fEl : 0.22;
+        camTgtLook.set(st.ox + focusInfo.lookX, st.oy + focusInfo.lookY, st.oz + focusInfo.lookZ);
+        camTgtPos.set(
+          st.ox + focusInfo.lookX + Math.sin(fAz) * Math.cos(fEl) * d,
+          st.oy + focusInfo.lookY + Math.sin(fEl) * d,
+          st.oz + focusInfo.lookZ + Math.cos(fAz) * Math.cos(fEl) * d
+        );
+      } else {
+        const dist = 7.4 * zoom;
+        camTgtLook.set(st.ox, st.oy + 0.68, st.oz);
+        camTgtPos.set(
+          st.ox + Math.sin(az) * Math.cos(el) * dist,
+          st.oy + 0.68 + Math.sin(el) * dist,
+          st.oz + Math.cos(az) * Math.cos(el) * dist
+        );
+      }
+    }
+    if (camSnap) {
+      camCurPos.copy(camTgtPos); camCurLook.copy(camTgtLook); camSnap = false; dirty = true;
+    } else if (camCurPos.distanceToSquared(camTgtPos) > 1e-4 || camCurLook.distanceToSquared(camTgtLook) > 1e-4) {
+      const k = 1 - Math.exp(-dt * 8.0);
+      camCurPos.lerp(camTgtPos, k); camCurLook.lerp(camTgtLook, k);
+      dirty = true;
+    } else if (viewMode === 'step') {
+      // ズーム完了後は他のステージを非表示にしてドローコールを最小化
+      stageObjs.forEach((st, i) => { st.group.visible = (i === activeStep); });
+    }
+  }
+
+  if (moved) dirty = true;
+  if (!dirty || !W || now - lastDraw < 33) return; // 30fps上限＆静止時スキップ
+  dirty = false;
+  lastDraw = now;
+
+  if (viewMode === 'step' && stageObjs[activeStep]) {
+    updateStageFrame(stageObjs[activeStep], t, !POV, false);
+  }
+
+  if (viewMode === 'step' && POV && stageObjs[activeStep]) {
+    const st = stageObjs[activeStep];
+    stageObjs.forEach((s, i) => { s.group.visible = (i === activeStep); });
+    const fig = POV === 'L' ? st.TL : POV === 'R' ? st.TRn : st.kids[Math.min(SEL, st.kids.length - 1)];
+    if (fig) {
+      fig.root.updateMatrixWorld(true);
+      const hp = v3(0, 0, 0), q = new THREE.Quaternion();
+      fig.J_.head.getWorldPosition(hp);
+      fig.root.getWorldQuaternion(q);
+      const fw = v3(0, 0, 1).applyQuaternion(q); fw.y = 0; fw.normalize();
+
+      if (POV === 'J') {
+        const pp = personAtPlan(st.plan, Math.min(SEL, st.kids.length - 1), t);
+        if (pp) {
+          const dtJ = t - (JC ? JC.t : -9);
+          if (!JC || Math.abs(dtJ) > 0.3) JC = { x: pp.x, z: pp.z, y: pp.y || 0, h: pp.h, t };
+          else {
+            const a = 1 - Math.exp(-Math.abs(dtJ) / 0.2), ah = 1 - Math.exp(-Math.abs(dtJ) / 0.35);
+            const dh = Math.atan2(Math.sin(pp.h - JC.h), Math.cos(pp.h - JC.h));
+            JC.x += (pp.x - JC.x) * a; JC.z += (pp.z - JC.z) * a; JC.y += ((pp.y || 0) - JC.y) * a; JC.h += dh * ah; JC.t = t;
+          }
+          fw.set(Math.sin(JC.h), 0, Math.cos(JC.h));
+          hp.set(st.ox + JC.x, st.oy + 1.44 + 0.7 * JC.y, st.oz + JC.z);
+        }
+      }
+      fw.applyAxisAngle(v3(0, 1, 0), pYaw);
+      const look = Math.max(-1.2, Math.min(1.2, (POV === 'J' ? 0.30 : 0.05) + pPitch));
+      cam.fov = Math.max(24, Math.min(95, 70 * zoom));
+      cam.position.copy(hp).add(fw.clone().multiplyScalar(POV === 'J' ? -0.10 : 0.14)).add(v3(0, POV === 'J' ? 0.08 : 0.06, 0));
+      cam.lookAt(cam.position.clone().add(fw.clone().multiplyScalar(Math.cos(look))).add(v3(0, -Math.sin(look), 0)));
+      cam.updateProjectionMatrix();
+
+      const hid = [];
+      if (POV === 'J') {
+        if (fig.root.visible) { fig.root.visible = false; hid.push(fig.root); }
+        st.kids.forEach((k) => {
+          if (!k.root.visible) return;
+          const wx = st.ox + k.root.position.x, wz = st.oz + k.root.position.z;
+          if (Math.hypot(wx - cam.position.x, wz - cam.position.z) < 0.30) { k.root.visible = false; hid.push(k.root); }
+        });
+      }
+      renderer.render(scene, cam);
+      hid.forEach((r) => { r.visible = true; });
+      return;
+    }
+  }
+
+  cam.position.copy(camCurPos);
+  cam.lookAt(camCurLook);
+  cam.updateProjectionMatrix();
+  renderer.render(scene, cam);
+}
+
+function initFromHash() {
+  const h = String(location.hash || '').replace(/^#/, '');
+  const p = {};
+  if (h) h.split('&').forEach((kv) => { const i = kv.indexOf('='); if (i > 0) p[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); });
+  const ed = p.tech === 'turner' ? 'turner' : 'jumper';
+  const step = p.step !== undefined ? parseInt(p.step, 10) - 1 : undefined;
+  useEdition(ed, { step });
+}
+
+resize();
+initFromHash();
+requestAnimationFrame(animate);
+
+window.__longrope = {
+  useEdition, enterOverview, enterStep, startTour, stopTour, setBPM, setPOV,
+  getState: () => ({ editionKey, viewMode, activeStep, BPM, POV }),
+};
+})();
+</script>
+</html>
