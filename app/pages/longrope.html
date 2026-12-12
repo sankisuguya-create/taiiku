@@ -1017,28 +1017,29 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
     armSwing = lerp(0.45 * hSign, -0.18 * hSign, eu);
     armLift = 0.34 * smooth(Math.max(0, (u - 0.30) / 0.70));
     const pH = ptAt(sTake, hSign);
-    const pO = ptAt(lerp(sStep1, sTake + 0.14, eu), oSign);
+    const pO = ptAt(lerp(sStep1, sTake + 0.16, eu), oSign);
     feet[H] = { x: pH.x, y: ah, z: pH.z, an: 0.22 * Math.pow(u, 1.8) };
-    feet[O] = { x: pO.x, y: ah + 0.11 * Math.pow(eu, 0.9), z: pO.z, an: -0.10 * eu };
+    // 踏み切らない方の足(O)の膝を上へグッと引き上げる勢いで跳び上がる！
+    feet[O] = { x: pO.x, y: ah + 0.175 * Math.pow(eu, 0.85), z: pO.z, an: -0.14 * eu };
   } else if (t < tLand) {
-    // [空中：自然な放物線片足ホップ] H足は軽くたたんで縄をかわし、O足は前方に自然な膝曲げで保つ
+    // [空中：自然な放物線片足ホップ] H足は軽くたたんで縄をかわし、O足は膝をしっかり上に引き付けて勢いを出す
     air = true;
     const ua = (t - tTake) / JH_TOT;
     const eua = ease(ua);
     sNow = lerp(sTake + 0.04, sLand - 0.04, ua);
     y = 0.010 + 0.165 * 4 * ua * (1 - ua); // 離陸・着地が滑らかにつながる放物線
     lean = lerp(13, 9, eua);
-    armLift = 0.34 * Math.sin(Math.PI * Math.min(1, ua * 1.1));
+    armLift = 0.36 * Math.sin(Math.PI * Math.min(1, ua * 1.1));
     // 踏み切り足(H)：離陸後ゆっくり体の真下〜少し前へ運び、軽く(7.5cm)たたんでから着地点 sLand へ自然に下ろす
     const hS = lerp(sTake, sLand, eua);
     const hLift = 0.075 * Math.pow(Math.sin(Math.PI * ua), 1.15);
     const hAn = ua < 0.32 ? 0.22 * (1 - ua / 0.32) : -0.06 * ease((ua - 0.50) / 0.50);
-    // 遊脚(O)：体の少し前方(sNow + 0.10〜0.14)を保ち、自然な膝曲げ高さ(11cm)で無理なく浮かす
-    const oS = sNow + lerp(0.10, 0.08, eua);
-    const oLift = 0.11 + 0.025 * Math.sin(Math.PI * ua);
+    // 遊脚(O)：離陸の勢いで膝をさらに高く引き付け（最大 22cm）、後半は着地→抜け出しに向けて自然に下ろす
+    const oS = sNow + lerp(0.14, 0.09, eua);
+    const oLift = lerp(0.175, 0.13, eua) + 0.065 * Math.sin(Math.PI * Math.pow(ua, 0.78));
     const pH = ptAt(hS, hSign), pO = ptAt(oS, oSign);
     feet[H] = { x: pH.x, y: ah + y + hLift, z: pH.z, an: hAn };
-    feet[O] = { x: pO.x, y: ah + y + oLift, z: pO.z, an: 0.08 };
+    feet[O] = { x: pO.x, y: ah + y + oLift, z: pO.z, an: 0.12 };
   } else if (t < tExit) {
     // [とん：同じ足 H で柔らかく着地＆膝吸収] → O 足を抜け出し位置 sExit へ滑らかに運ぶ
     const u = (t - tLand) / Math.max(0.05, tExit - tLand);
@@ -1048,9 +1049,9 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
     lean = lerp(9, 12, eu);
     armSwing = lerp(-0.18 * hSign, 0.44 * hSign, eu);
     const pH = ptAt(sLand, hSign);
-    const pO = ptAt(lerp(sLand + 0.04, sExit, eu), oSign);
+    const pO = ptAt(lerp(sLand + 0.05, sExit, eu), oSign);
     feet[H] = { x: pH.x, y: ah, z: pH.z, an: lerp(-0.06, 0.18, eu) };
-    feet[O] = { x: pO.x, y: ah + 0.11 * (1 - eu) + 0.03 * Math.sin(Math.PI * u), z: pO.z, an: -0.06 * (1 - eu) };
+    feet[O] = { x: pO.x, y: ah + 0.13 * (1 - eu) + 0.03 * Math.sin(Math.PI * u), z: pO.z, an: -0.06 * (1 - eu) };
   } else {
     // [とん：出る] O 足が sExit に接地固定され、H 足が前へ振り出されて縄ゾーンから滑らかに抜け出す！
     const u = Math.min(1, (t - tExit) / Math.max(0.05, tE - tExit));
