@@ -500,6 +500,16 @@ function buildPlanForKind(kind, bpm) {
   let best = null;
   for (let a = 0; a < B.length; a++) for (let b = a + 1; b < B.length; b++) {
     if (B[b] - B[a] < (N === 2 ? 4 : 8)) continue;
+    // おそい子(slow)・早い子(fast)では、見せ場の回転がループの切れ目（最初・最後）にかからない区間を選ぶ
+    if (isMix) {
+      const margin = PR * 2.0;
+      const hasMid = segs.some((s) => (s.wide || s.fast) && s.t0 >= B[a] + margin && s.t1 <= B[b] - margin);
+      const hasEdge = segs.some((s) => (s.wide || s.fast) && (
+        (s.t1 > B[a] - PR && s.t0 < B[a] + margin * 0.7) ||
+        (s.t1 > B[b] - margin * 0.7 && s.t0 < B[b] + PR)
+      ));
+      if (!hasMid || hasEdge) continue;
+    }
     const c = cost(B[a], B[b]);
     if (!best || c < best.c - 1e-3) best = { c, a: B[a], b: B[b] };
     if (c < 1e-3) break;
@@ -1053,10 +1063,10 @@ function enterStep(idx) {
   POV = null; pYaw = 0; pPitch = 0; zoom = 1; JC = null; userOrbited = false;
   az = stObj.def.kind === 'basic' ? 0.28 : 0.45;
   el = stObj.def.kind === 'basic' ? 0.24 : 0.34;
-  // おそい子・早い子ステップは、その子（赤・青）の出番の少し前から開始してすぐ見せ場が見られるようにする
+  // おそい子・早い子ステップは、ループ内の切れ目から十分離れた見せ場の少し前から開始する
   if (stObj.def.kind === 'slow' || stObj.def.kind === 'fast') {
-    const seg = stObj.plan.segs.find((s) => (s.wide || s.fast) && s.t0 >= stObj.plan.T0);
-    if (seg) t = Math.max(stObj.plan.T0, seg.t0 - stObj.plan.PR * 0.9);
+    const seg = stObj.plan.segs.find((s) => (s.wide || s.fast) && s.t0 >= stObj.plan.T0 + stObj.plan.PR && s.t1 <= stObj.plan.T0 + stObj.plan.DUR - stObj.plan.PR);
+    if (seg) t = Math.max(stObj.plan.T0 + 0.1, seg.t0 - stObj.plan.PR * 1.1);
   }
   updateStageFrame(stObj, t, true, false);
   updatePOVButtons();
