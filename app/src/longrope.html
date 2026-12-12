@@ -32,6 +32,7 @@ h1{font-size:1.2rem;margin:0;letter-spacing:.02em}
 .stageBtn{min-height:38px;padding:0 12px;font-size:.86rem;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.08)}
 .stageBtn:hover{background:#fff}
 .stageBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.slowPill{position:absolute;left:12px;top:56px;background:rgba(224,118,28,.94);color:#fff;padding:5px 12px;border-radius:999px;font-weight:700;font-size:.84rem;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.16)}
 .telop{background:var(--panel);color:var(--fg);border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-weight:700;font-size:.95rem;line-height:1.5;text-align:center}
 .fadeBtn{position:absolute;left:12px;bottom:12px;width:52px;height:52px;min-height:52px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.10)}
 .fadeBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -87,7 +88,9 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
   <div class="stage" id="stage">
     <div class="stepBadge" id="stepBadge"><span class="dotNum" id="badgeDot">全</span><span id="badgeText">全体マップ</span></div>
+    <div class="slowPill" id="slowPill" hidden>🐢 注目スロー：手元と足下</div>
     <div class="topRight">
+      <button class="stageBtn" id="focusToggle" hidden aria-pressed="true" aria-label="見せ場スロー注目を切り替え">注目スロー ON</button>
       <button class="stageBtn" id="telopToggle" aria-pressed="true" aria-label="説明文の表示を切り替え">説明 ON</button>
       <button class="stageBtn" id="backMapBtn" hidden>全体を見る</button>
     </div>
@@ -171,14 +174,14 @@ const EDITIONS = {
     name: '回し手編',
     overviewTelop: '回し手編（4ステップ）：見たいコートをタップするか、「通しで見る」を押してね',
     steps: [
-      { id: 'basic',  title: '基本の 回し方',        color: COLORS[0], kind: 'basic',  count: 0,
-        telop: 'かたから うで全体で 大きく 回して、真ん中の 床に『バシッ』と 当てよう。', tourSec: 5.0 },
-      { id: 'steady', title: '一定の リズムで回す',   color: COLORS[1], kind: 'all',    count: 8,
+      { id: 'basic',  title: '手元と 基本の回し方',   color: COLORS[0], kind: 'basic',  count: 0,
+        telop: '手元で 大きく 輪を えがき、真ん中の 床を『バシッ』と 刈り取るように 回すよ。', tourSec: 5.5 },
+      { id: 'steady', title: '一定の リズムで回す',     color: COLORS[1], kind: 'all',    count: 8,
         telop: '跳ぶ子が 入りやすいように、同じ 速さ・同じ 大きさで 回し続けよう。', tourSec: 6.0 },
-      { id: 'slow',   title: 'おそい子に 合わせる',   color: COLORS[2], kind: 'slow',   count: 8,
-        telop: '入るのが おそい子（赤）のときは、列の 側へ 大きく ゆったり 回して 待つよ。', tourSec: 6.8 },
-      { id: 'fast',   title: '早い子に 合わせる',     color: COLORS[3], kind: 'fast',   count: 8,
-        telop: '入るのが 早い子（青）のときは、縄を 速く 回して 先に 通して あげよう。', tourSec: 6.8 },
+      { id: 'slow',   title: 'おそい子（赤）を跳ばせる', color: COLORS[2], kind: 'slow',   count: 8,
+        telop: 'おそい子（赤）は 大きく 回して 待ち、跳んだ 足下を すばやく 刈り取るように 通すよ！', tourSec: 8.5 },
+      { id: 'fast',   title: '早い子（青）を跳ばせる',   color: COLORS[3], kind: 'fast',   count: 8,
+        telop: '早い子（青）は 手元を キュッと 引いて 速く 回し、跳んだ 足下を すばやく 刈り取るよ！', tourSec: 8.5 },
     ],
   },
 };
@@ -327,36 +330,39 @@ function ropePts(psi, slack, out, wide) {
   return out;
 }
 
-// ---- 人形のポーズ計算
+// ---- 人形のポーズ計算（回し手の「タメ→足下をすばやく刈り取る」表現を強調）
 function poseTurner(f, side, rs, lookAt) {
   const J_ = f.J_;
   const a = rs.wide || 0, ph = ((rs.psi % TAU) + TAU) % TAU;
   const up = a * (1 - Math.cos(ph)) / 2, dn = a * Math.pow(Math.max(0, -Math.sin(ph)), 1.5);
-  const fa = rs.fast || 0, WS = 1.5 * Math.PI - LEAD, fw = ph > WS ? (ph - WS) / (TAU - WS) : 0;
-  const fe = fa * Math.pow(Math.sin(Math.PI * fw), 2);
+  const fa = rs.fast || 0;
+  // 足下を刈り取るフェーズ（手が前から下へスッと引き込まれる瞬間：1.45π〜2π）
+  const WS = 1.45 * Math.PI - LEAD, fw = ph > WS ? (ph - WS) / (TAU - WS) : 0;
+  const sweepCurve = Math.pow(Math.sin(Math.PI * fw), 1.6);
+  const fe = (fa * 1.15 + a * 0.65) * sweepCurve; // おそい子も後半はキュッと刈り取る！
   const bob = rs.stop ? 0 : 0.015 * (1 + Math.cos(rs.psi));
 
-  f.body.position.set(side * 0.11 * dn - side * 0.04 * fe, -0.02 - bob + 0.045 * up - 0.10 * dn - 0.02 * fe, 0);
-  J_.pelvis.rotation.set(0, 0, side * -5 * D * dn + side * 3 * D * fe);
-  J_.spine.rotation.set((6 + 9 * dn + 3 * fe) * D, side * 16 * D * dn - side * 8 * D * fe, side * 6 * D * dn);
-  J_.chest.rotation.set((2 - 8 * up + 5 * dn + 4 * fe) * D, side * 10 * D * dn - side * 6 * D * fe, 0);
+  f.body.position.set(side * 0.12 * dn - side * 0.06 * fe, -0.02 - bob + 0.05 * up - 0.11 * dn - 0.045 * fe, 0);
+  J_.pelvis.rotation.set(0, 0, side * -6 * D * dn + side * 4 * D * fe);
+  J_.spine.rotation.set((6 + 10 * dn + 6 * fe) * D, side * 18 * D * dn - side * 12 * D * fe, side * 6 * D * dn);
+  J_.chest.rotation.set((2 - 8 * up + 5 * dn + 7 * fe) * D, side * 12 * D * dn - side * 10 * D * fe, 0);
   J_.neck.rotation.set(0, 0, 0);
   J_.head.rotation.set(0, 0, 0);
   f.root.updateMatrixWorld(true);
 
   [['L', 1], ['R', -1]].forEach(([sd, sx]) => {
     const fz = (side < 0 ? -sx : sx) * 0.12;
-    const worldFoot = f.root.parent.localToWorld(v3(f.root.position.x, f.dims.ankleH + 0.04 * up, fz));
+    const worldFoot = f.root.parent.localToWorld(v3(f.root.position.x, f.dims.ankleH + 0.045 * up, fz));
     f.legIK(sd, worldFoot, sx);
   });
 
   const hpWorld = f.root.parent.localToWorld(handPos(side, rs.psi, rs.slack, rs.wide, rs.fast));
-  f.armIK('R', hpWorld, v3(-0.5, -1, -0.15).lerp(v3(0.8, -0.5, 0.2), fe).normalize());
+  f.armIK('R', hpWorld, v3(-0.5, -1, -0.15).lerp(v3(0.95, -0.4, 0.25), Math.min(1, fe)).normalize());
 
-  J_.shL.rotation.set(-0.08 - 0.45 * dn + 0.15 * fe, 0, 0.16 + 0.5 * up + 0.14 * fe);
-  J_.elL.rotation.set(-0.22 - 0.35 * up - 0.25 * fe, 0, 0);
+  J_.shL.rotation.set(-0.08 - 0.45 * dn + 0.22 * fe, 0, 0.16 + 0.55 * up + 0.22 * fe);
+  J_.elL.rotation.set(-0.22 - 0.35 * up - 0.32 * fe, 0, 0);
   f.root.updateMatrixWorld(true);
-  if (lookAt) f.aimHead(f.root.parent.localToWorld(lookAt.clone()), 0.65);
+  if (lookAt) f.aimHead(f.root.parent.localToWorld(lookAt.clone()), 0.72);
 }
 
 function poseRunner(f, p, bpm) {
@@ -506,11 +512,17 @@ function ropeStatePlan(plan, t) {
   for (const s of plan.segs) {
     if (t >= s.t0 && t < s.t1) {
       let u = (t - s.t0) / (s.t1 - s.t0);
-      if (s.fast) u = u - (plan.FA || 0.5) * Math.sin(TAU * u) / TAU;
-      return { psi: lerp(s.psi0, s.psi1, u), slack: 0, wide: s.wide ? 1 : 0, fast: s.fast ? 1 : 0 };
+      // 早い子(fast)：後半に鋭く加速して足下を刈り取る
+      // おそい子(wide)：前半ゆったり待って、後半キュッと加速して足下を通す
+      if (s.fast) u = u - 0.68 * Math.sin(TAU * u) / TAU;
+      else if (s.wide) u = u - 0.36 * Math.sin(TAU * u) / TAU;
+      const psi = lerp(s.psi0, s.psi1, u);
+      const ph = ((psi % TAU) + TAU) % TAU;
+      const sweeping = (s.fast || s.wide) && (ph > 1.35 * Math.PI || ph < 0.18 * Math.PI);
+      return { psi, slack: 0, wide: s.wide ? 1 : 0, fast: s.fast ? 1 : 0, sweeping, u };
     }
   }
-  return { psi: 0, slack: 0, wide: 0, fast: 0 };
+  return { psi: 0, slack: 0, wide: 0, fast: 0, sweeping: false, u: 0 };
 }
 
 function along(pts, d) {
@@ -781,10 +793,28 @@ function buildEditionWorld(edKey) {
     selMark.visible = false;
     g.add(selMark);
 
+    // 回し手編向け：手元の軌跡ライン（左回し手の右手）＋足下刈り取りハイライト
+    let handTrail = null, sweepArc = null;
+    if (st.kind === 'basic' || st.kind === 'slow' || st.kind === 'fast') {
+      const trGeo = new THREE.BufferGeometry();
+      trGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(26 * 3), 3));
+      handTrail = new THREE.Line(trGeo, new THREE.LineBasicMaterial({ color: '#ff6d00', transparent: true, opacity: 0.9 }));
+      handTrail.frustumCulled = false;
+      g.add(handTrail);
+      sweepArc = new THREE.Mesh(
+        new THREE.RingGeometry(0.18, 0.42, 24),
+        new THREE.MeshBasicMaterial({ color: '#ff5722', transparent: true, opacity: 0.0, depthWrite: false })
+      );
+      sweepArc.rotation.x = -Math.PI / 2;
+      sweepArc.position.set(0, 0.012, 0);
+      g.add(sweepArc);
+    }
+
     const plan = buildPlanForKind(st.kind, BPM);
     const obj = {
       idx, def: st, group: g, plat, ox, oy, oz,
       TL, TRn, kids, shadows, rope, rb, selMark, guides, plan,
+      handTrail, sweepArc,
       focusKid: st.count >= 3 ? FOCUS : 0,
     };
     stageObjs.push(obj);
@@ -798,8 +828,28 @@ function buildEditionWorld(edKey) {
 function updateStageFrame(stObj, tVal, showSelMark, overviewThin) {
   const rs = ropeStatePlan(stObj.plan, tVal);
   updateTube(stObj.rope, ropePts(rs.psi, rs.slack, stObj.rb, rs.wide), RRAD);
+  // 刈り取りの瞬間だけ縄の色を鮮やかに強調（回し手の技量を視覚化）
+  stObj.rope.material.color.set(rs.sweeping ? '#ff5722' : '#f5b82e');
   poseTurner(stObj.TL, -1, rs, v3(0, 0.75, 0));
   poseTurner(stObj.TRn, 1, rs, v3(0, 0.75, 0));
+
+  // 手元の軌跡ライン＆足下刈り取りリング更新
+  if (stObj.handTrail) {
+    const arr = stObj.handTrail.geometry.attributes.position.array;
+    const span = stObj.plan.PR * 0.75;
+    for (let i = 0; i < 26; i++) {
+      const ti = Math.max(stObj.plan.T0, tVal - (i / 25) * span);
+      const ri = ropeStatePlan(stObj.plan, ti);
+      const p = handPos(-1, ri.psi, ri.slack, ri.wide, ri.fast);
+      arr[i * 3] = p.x; arr[i * 3 + 1] = p.y; arr[i * 3 + 2] = p.z;
+    }
+    stObj.handTrail.geometry.attributes.position.needsUpdate = true;
+    stObj.handTrail.material.color.set(rs.sweeping ? '#ff3d00' : (rs.wide ? '#ffd600' : '#ff8f00'));
+  }
+  if (stObj.sweepArc) {
+    stObj.sweepArc.material.opacity = rs.sweeping ? 0.55 : 0.0;
+    if (rs.sweeping) stObj.sweepArc.scale.setScalar(1.0 + 0.35 * Math.sin(rs.psi * 2));
+  }
 
   if (stObj.guides.waitRing && stObj.def.kind === 'enter') {
     const ph = ((rs.psi % TAU) + TAU) % TAU;
@@ -875,7 +925,9 @@ const badgeText = document.getElementById('badgeText');
 const backMapBtn = document.getElementById('backMapBtn');
 const telopEl = document.getElementById('telop');
 const telopToggle = document.getElementById('telopToggle');
-let showTelop = true;
+const focusToggle = document.getElementById('focusToggle');
+const slowPill = document.getElementById('slowPill');
+let showTelop = true, autoFocusSlow = true, userOrbited = false;
 telopToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
 telopToggle.addEventListener('pointerup', (e) => e.stopPropagation());
 telopToggle.onclick = () => {
@@ -883,6 +935,16 @@ telopToggle.onclick = () => {
   telopEl.hidden = !showTelop;
   telopToggle.setAttribute('aria-pressed', String(showTelop));
   telopToggle.textContent = showTelop ? '説明 ON' : '説明 OFF';
+};
+focusToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+focusToggle.addEventListener('pointerup', (e) => e.stopPropagation());
+focusToggle.onclick = () => {
+  autoFocusSlow = !autoFocusSlow;
+  userOrbited = false;
+  focusToggle.setAttribute('aria-pressed', String(autoFocusSlow));
+  focusToggle.textContent = autoFocusSlow ? '注目スロー ON' : '注目スロー OFF';
+  if (!autoFocusSlow) slowPill.hidden = true;
+  dirty = true;
 };
 const fadeBtn = document.getElementById('fadeBtn');
 const legendPill = document.getElementById('legendPill');
@@ -939,6 +1001,8 @@ function updateUI() {
     badgeText.textContent = ed.name + '｜全体マップ';
     telopEl.textContent = ed.overviewTelop;
     backMapBtn.hidden = true;
+    focusToggle.hidden = true;
+    slowPill.hidden = true;
     fadeBtn.hidden = true;
     legendPill.hidden = true;
     detailPanel.hidden = true;
@@ -949,6 +1013,7 @@ function updateUI() {
     badgeText.textContent = st.title;
     telopEl.textContent = st.telop;
     backMapBtn.hidden = false;
+    focusToggle.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'basic');
     fadeBtn.hidden = st.count < 2;
     legendPill.hidden = !(st.kind === 'slow' || st.kind === 'fast');
     detailPanel.hidden = false;
@@ -985,9 +1050,14 @@ function enterStep(idx) {
   SEL = stObj.focusKid;
   t = stObj.plan.T0;
   playing = true;
-  POV = null; pYaw = 0; pPitch = 0; zoom = 1; JC = null;
-  az = stObj.def.kind === 'basic' ? 0.25 : 0.45;
-  el = 0.34;
+  POV = null; pYaw = 0; pPitch = 0; zoom = 1; JC = null; userOrbited = false;
+  az = stObj.def.kind === 'basic' ? 0.28 : 0.45;
+  el = stObj.def.kind === 'basic' ? 0.24 : 0.34;
+  // おそい子・早い子ステップは、その子（赤・青）の出番の少し前から開始してすぐ見せ場が見られるようにする
+  if (stObj.def.kind === 'slow' || stObj.def.kind === 'fast') {
+    const seg = stObj.plan.segs.find((s) => (s.wide || s.fast) && s.t0 >= stObj.plan.T0);
+    if (seg) t = Math.max(stObj.plan.T0, seg.t0 - stObj.plan.PR * 0.9);
+  }
   updateStageFrame(stObj, t, true, false);
   updatePOVButtons();
   updateUI();
@@ -1125,6 +1195,7 @@ stageEl.addEventListener('pointermove', (e) => {
   } else if (drag && viewMode === 'step') {
     az -= (e.clientX - drag.x) * 0.009;
     el = Math.max(0.08, Math.min(1.42, el + (e.clientY - drag.y) * 0.006));
+    userOrbited = true;
     drag = { x: e.clientX, y: e.clientY }; dirty = true;
   }
 });
@@ -1180,11 +1251,46 @@ function animate(now) {
     }
   }
 
+  // 回し手編の見せ場判定（赤・青の子の番、または基本の刈り取り瞬間）
+  let focusInfo = null;
+  if (viewMode === 'step' && stageObjs[activeStep] && autoFocusSlow) {
+    const st = stageObjs[activeStep], k = st.def.kind;
+    if (k === 'slow' || k === 'fast') {
+      const seg = st.plan.segs.find((s) => (s.wide || s.fast) && t >= s.t0 - st.plan.PR * 0.35 && t <= s.t1 + st.plan.PR * 0.25);
+      if (seg) {
+        const rsNow = ropeStatePlan(st.plan, t);
+        const kp = personAtPlan(st.plan, 2, t);
+        focusInfo = {
+          slowMul: rsNow.sweeping ? 0.32 : 0.48,
+          label: rsNow.sweeping
+            ? '⚡ 刈り取りスロー：足下をすばやく通す！'
+            : (k === 'slow' ? '🐢 注目スロー：赤の子を待って大きく回す' : '🐢 注目スロー：青の子に合わせて手元を引く'),
+          lookX: kp ? lerp(-1.15, kp.x, 0.45) : -0.6,
+          lookY: 0.65,
+          lookZ: kp ? lerp(0.1, kp.z, 0.45) : 0.1,
+          dist: 4.9,
+        };
+      }
+    } else if (k === 'basic') {
+      const rsNow = ropeStatePlan(st.plan, t);
+      const ph = ((rsNow.psi % TAU) + TAU) % TAU;
+      const hitZone = ph > 1.45 * Math.PI || ph < 0.2 * Math.PI;
+      focusInfo = {
+        slowMul: hitZone ? 0.45 : 0.85,
+        label: hitZone ? '⚡ 注目スロー：手元から床を『バシッ』と刈り取る' : '👀 手元フォーカス：肩から大きく輪をえがく',
+        lookX: -0.95, lookY: 0.72, lookZ: 0.05, dist: 4.6,
+      };
+    }
+  }
+  slowPill.hidden = !focusInfo;
+  if (focusInfo) slowPill.textContent = focusInfo.label;
+
   let moved = false;
   if (viewMode === 'step' && stageObjs[activeStep] && playing) {
     const st = stageObjs[activeStep];
     const r0 = ropeStatePlan(st.plan, t);
-    t += dt * speed;
+    const effSpeed = speed * (focusInfo ? focusInfo.slowMul : 1);
+    t += dt * effSpeed;
     const endT = st.plan.T0 + st.plan.DUR;
     if (t >= endT) t = st.plan.T0 + (t - endT);
     const r1 = ropeStatePlan(st.plan, t);
@@ -1204,13 +1310,25 @@ function animate(now) {
       camTgtLook.set(cx, 0.2, cz);
       camTgtPos.set(cx, dist * 0.56, cz + dist * 0.82);
     } else if (stageObjs[activeStep]) {
-      const st = stageObjs[activeStep], dist = 7.4 * zoom;
-      camTgtLook.set(st.ox, st.oy + 0.68, st.oz);
-      camTgtPos.set(
-        st.ox + Math.sin(az) * Math.cos(el) * dist,
-        st.oy + 0.68 + Math.sin(el) * dist,
-        st.oz + Math.cos(az) * Math.cos(el) * dist
-      );
+      const st = stageObjs[activeStep];
+      if (focusInfo && !userOrbited) {
+        const d = focusInfo.dist * zoom;
+        const fAz = 0.34, fEl = 0.22;
+        camTgtLook.set(st.ox + focusInfo.lookX, st.oy + focusInfo.lookY, st.oz + focusInfo.lookZ);
+        camTgtPos.set(
+          st.ox + focusInfo.lookX + Math.sin(fAz) * Math.cos(fEl) * d,
+          st.oy + focusInfo.lookY + Math.sin(fEl) * d,
+          st.oz + focusInfo.lookZ + Math.cos(fAz) * Math.cos(fEl) * d
+        );
+      } else {
+        const dist = 7.4 * zoom;
+        camTgtLook.set(st.ox, st.oy + 0.68, st.oz);
+        camTgtPos.set(
+          st.ox + Math.sin(az) * Math.cos(el) * dist,
+          st.oy + 0.68 + Math.sin(el) * dist,
+          st.oz + Math.cos(az) * Math.cos(el) * dist
+        );
+      }
     }
     if (camSnap) {
       camCurPos.copy(camTgtPos); camCurLook.copy(camTgtLook); camSnap = false; dirty = true;
