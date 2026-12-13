@@ -6,6 +6,8 @@
 // 使い方: node tools/verify/longrope-clearance.js <three.min.jsのパス>   （three.js r128 は npm pack three@0.128.0 で取得）
 // 由来：2026-12-13 利用者の指摘「ズレの量を減らして衝突に対応」「速さ80以上でも不備が出ないように」
 // ④ ジャンプ練習：ふつうは踏み切り足と同じ足で着地、「反対の足で着地」では反対の足で着地し、空中で反対の足のひざ→着地後に踏み切り足のひざが上がる。
+// ⑤ 反対の足で着地：踏み切り足のひざも、ワンテンポ（0.15〜0.45秒）遅れて、反対の足と同じ高さ（股関節からひざまでの高さの差 1.5cm 以内）まで上がる。
+//    由来：2026-12-13 利用者の指摘「もう一方の足もワンテンポ遅れて膝を同じ高さまで上げる」
 //    足の加速度の急な振れ（位置の2階差分）が 1000 m/s² 未満（docs/methodology の目安。1000超は引っかかりとして見えた）。由来：2026-12-13 利用者の指摘「踏み切り足と着地足が違うパターンをジャンプ練習の場面でだけ示す」
 const { chromium } = require('playwright'); const path = require('path');
 (async () => {
@@ -64,7 +66,18 @@ const { chromium } = require('playwright'); const path = require('path');
     }
     return res;
   });
+  const knee = await p.evaluate(() => {
+    const L = window.__longrope; L.useEdition('jumper', { step: 2 }); L.setAlt(true); const res = [];
+    for (const [off, H, O] of [[0, 'R', 'L'], [3, 'L', 'R']]) {
+      let pO = [9, 0], pH = [9, 0];
+      for (let t = off + 1.0; t < off + 2.2; t += 0.01) { const k = L.knees(t); if (k['r' + O] < pO[0]) pO = [k['r' + O], t]; if (k['r' + H] < pH[0]) pH = [k['r' + H], t]; }
+      const diff = Math.abs(pO[0] - pH[0]), lag = pH[1] - pO[1];
+      res.push({ H, ok: diff <= 0.015 && lag >= 0.15 && lag <= 0.45, diff: +diff.toFixed(3), lag: +lag.toFixed(2) });
+    }
+    L.setAlt(false); return res;
+  });
   let bad = 0;
+  knee.forEach((h) => { console.log('反対の足で着地・ひざ', '踏み切り' + h.H, h.ok ? 'OK' : 'NG', JSON.stringify(h)); if (!h.ok) bad++; });
   hop.forEach((h) => { console.log('ジャンプ練習', h.alt ? '反対の足で着地' : '同じ足で着地', '踏み切り' + h.H, h.ok ? 'OK' : 'NG', JSON.stringify(h)); if (!h.ok) bad++; });
   r.forEach((x) => { if (x.rope || x.pair || x.warp) { bad++; console.log('NG', x.bpm, x.k, '縄:' + x.rope, '人:' + x.pair, '跳び:' + x.warp, JSON.stringify(x.first)); } });
   const near = {}; r.forEach((x) => { near[x.k] = Math.min(near[x.k] ?? 9, x.worst); });

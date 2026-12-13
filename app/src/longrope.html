@@ -750,8 +750,11 @@ function along(pts, d) {
 // 接点駆動による2歩ジャンプ（「とん(1歩目) → とんっ(2歩目片足ジャンプ) → とん(同じ足で着地) → とん(出る)」）
 // hopLeg: 'R'（右足ジャンプ）または 'L'（左足ジャンプ）で交互に切替。各フェーズ境界の足位置を完全一致させ滑らかに繋ぐ。
 // landOther: true なら「反対の足で着地」（ジャンプ練習の場面だけで使う）。
-//   踏み切り足(H)で跳び、空中で反対の足(O)のひざを上げて O で着地 → H のひざを上げて前へ（とん）→ O で出る。
-//   右足で踏み切る時は 左ひざ → 右ひざ の順に上がる。
+//   踏み切り足(H)で跳び、空中で反対の足(O)のひざを上げる。H もワンテンポ遅れて（浮いている時間の ALT_HPK の時）O と同じ高さまでひざを上げ、
+//   O で着地 → 上げていた H を前へ下ろす（とん）→ O で出る。右足で踏み切る時は 左ひざ → 右ひざ の順に上がる。
+// しっぱいの例：見た目の出来が足りないため、いまは出さない（2026-12-13 利用者の指摘）。出す時は true に
+const SHOW_FAIL = false;
+const ALT_HPK = 0.62, ALT_HFWD = 0.12, ALT_HLIFT = 0.19;
 function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg, landOther) {
   const H = hopLeg === 'L' ? 'L' : 'R'; // ジャンプ＆着地足
   const O = H === 'R' ? 'L' : 'R';      // 1歩目＆抜け出し足
@@ -822,8 +825,9 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg, la
   ];
   if (landOther) {
     // 反対の足で着地：前に出た足と反対の腕が前（対角の腕振り）。O で着地 → H が前へ → O が前へ
-    armKeys[4] = [tLand, 0.40, -0.30, -0.48, -1.00]; // O で着地（O足前）：O腕後ろ・H腕前
-    armKeys[5] = [tExit, -0.36, -0.75, 0.34, -0.38]; // H のひざを上げて前へ（H足前）：O腕前・H腕後ろ
+    armKeys[4] = [tTake + jTot * ALT_HPK, -0.30, -0.70, 0.30, -0.40]; // H のひざが上がる：O腕前・H腕後ろ
+    armKeys.splice(5, 0, [tLand, -0.32, -0.72, 0.32, -0.40]);       // O で着地（H のひざは上のまま）
+    armKeys[6] = [tExit, -0.36, -0.75, 0.34, -0.38]; // H を前へ下ろす（H足前）：O腕前・H腕後ろ
     armKeys.push([tE, 0.30, -0.40, -0.30, -0.65]);   // O で出る（O足前）
   }
   let ak = 0;
@@ -868,7 +872,8 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg, la
     feet[H] = { x: pH.x, y: ah, z: pH.z, an: 0.28 * Math.pow(u, 1.8), st: pushSt * 0.85 };
     feet[O] = { x: pO.x, y: ah + 0.175 * Math.pow(eu, 0.9), z: pO.z, an: -0.14 * eu };
   } else if (landOther && t < tLand) {
-    // [空中・反対の足で着地] O のひざを上げて前へ運び、下ろして着地。H は後ろに残して伸ばす→かかとを上げてたたむ
+    // [空中・反対の足で着地] O のひざを上げて前へ運び、下ろして着地。
+    // H は踏み切った後、かかとを上げながら前へ振り出し、ワンテンポ遅れて O と同じ高さまでひざを上げる（着地まで保つ）
     air = true;
     const ua = (t - tTake) / jTot;
     const eua = ease(ua);
@@ -877,22 +882,24 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg, la
     y = yTake + arcY;
     lean = lerp(12, 10, eua);
     const oS = lerp(sTake + 0.16, sLand, eua);
-    const oLift = 0.175 * (1 - smooth((ua - 0.30) / 0.70)) + 0.03 * Math.sin(Math.PI * ua);
-    const hS = lerp(sTake, sLand - 0.30, eua);
+    const oLift = 0.175 * (1 - smooth((ua - 0.12) / 0.88)) + 0.03 * Math.sin(Math.PI * ua);
+    const k = Math.min(1, ua / ALT_HPK), ek = ease(k);
+    const hS = ua < ALT_HPK ? lerp(sTake, lerp(sTake, sLand, ALT_HPK) + ALT_HFWD, ek) : sNow + ALT_HFWD;
+    const hLift = ALT_HLIFT * ek;
     const pO = ptAt(oS, oSign), pH = ptAt(hS, hSign);
     feet[O] = { x: pO.x, y: ah + arcY + oLift, z: pO.z, an: lerp(-0.14, -0.06, eua) };
-    feet[H] = { x: pH.x, y: ah + arcY + 0.18 * eua, z: pH.z, an: lerp(0.28, 0.45, eua), st: 0.85 * (1 - smooth(ua / 0.35)) };
+    feet[H] = { x: pH.x, y: ah + arcY + hLift, z: pH.z, an: lerp(0.28, -0.10, ek), st: 0.85 * (1 - smooth(ua / 0.30)) };
   } else if (landOther && t < tExit) {
-    // [とん：反対の足(O)で着地] H は後ろから、ひざを上げて前（sExit）へ
+    // [とん：反対の足(O)で着地] 上げていた H を前（sExit）へ下ろす
     const u = (t - tLand) / Math.max(0.05, tExit - tLand);
     const eu = ease(u);
     sNow = lerp(baseS(t), lerp(sLand, sLand + 0.28, u * 0.45 + eu * 0.55), 0.40);
     dip = 0.018 * (1 - u) - 0.038 * Math.sin(Math.PI * Math.pow(u, 0.75));
     lean = lerp(10, 11, eu);
     const pO = ptAt(sLand, oSign);
-    const pH = ptAt(lerp(sLand - 0.30, sExit, eu), hSign);
+    const pH = ptAt(lerp(sLand + ALT_HFWD, sExit, eu), hSign);
     feet[O] = { x: pO.x, y: ah, z: pO.z, an: lerp(-0.06, 0.16, eu) };
-    feet[H] = { x: pH.x, y: ah + 0.18 * (1 - eu) + 0.10 * Math.sin(Math.PI * u), z: pH.z, an: lerp(0.45, 0, eu) };
+    feet[H] = { x: pH.x, y: ah + ALT_HLIFT * (1 - eu), z: pH.z, an: lerp(-0.10, 0, eu) };
   } else if (landOther) {
     // [とん：出る] H で受けて、O が前へ
     const u = Math.min(1, (t - tExit) / Math.max(0.05, tE - tExit));
@@ -1637,7 +1644,7 @@ function updateUI() {
     telopEl.textContent = (isFail && st.failTelop) ? st.failTelop : (isAlt && st.altTelop) ? st.altTelop : st.telop;
     telopEl.classList.toggle('failMode', isFail);
     backMapBtn.hidden = false;
-    failToggle.hidden = editionKey !== 'jumper';
+    failToggle.hidden = !SHOW_FAIL || editionKey !== 'jumper';
     failToggle.setAttribute('aria-pressed', String(isFail));
     failToggle.textContent = isFail ? '◎ お手本に もどす' : '✕ しっぱいを 見る';
     altToggle.hidden = st.kind !== 'hop';
@@ -2060,6 +2067,8 @@ window.__longrope = {
   // 検証用（tools/verify/longrope-clearance.js）：筋書き・人の位置・縄の点列
   plan: (kind, bpm, fail, alt) => Object.assign(buildPlanForKind(kind, bpm, !!fail), alt ? { alt: true } : {}),
   person: (pl, j, t) => personAtPlan(pl, j, t),
+  knees: (t) => { const st = stageObjs[activeStep]; updateStageFrame(st, t, false, false); const k = st.kids[0], a = v3(0, 0, 0), b = v3(0, 0, 0); k.J_.knL.getWorldPosition(a); k.J_.knR.getWorldPosition(b); const h = v3(0, 0, 0), g = v3(0, 0, 0); k.J_.hpL.getWorldPosition(h); k.J_.hpR.getWorldPosition(g); return { L: a.y - st.oy, R: b.y - st.oy, rL: h.y - a.y, rR: g.y - b.y }; },
+  setAlt: (v) => { altMode = !!v; updateUI(); },
   rope: (pl, t) => { const rs = ropeStatePlan(pl, t); return { stop: !!rs.stop, pts: Array.from(ropePts(rs.psi, rs.slack, new Float32Array(RN * 3), rs.wide, rs.fast, rs.shift)) }; },
 };
 })();
