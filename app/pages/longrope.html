@@ -1011,7 +1011,7 @@ function along(pts, d) {
 //   O で着地 → 上げていた H を前へ下ろす（とん）→ O で出る。右足で踏み切る時は 左ひざ → 右ひざ の順に上がる。
 // しっぱいの例：見た目の出来が足りないため、いまは出さない（2026-12-13 利用者の指摘）。出す時は true に
 const SHOW_FAIL = false;
-const ALT_HPK = 0.62, ALT_HFWD = 0.12, ALT_HLIFT = 0.19;
+const ALT_HPK = 0.62, ALT_HFWD = 0.12, ALT_HLIFT = 0.19, ALT_HDOWN = 0.25;
 function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg, landOther) {
   const H = hopLeg === 'L' ? 'L' : 'R'; // ジャンプ＆着地足
   const O = H === 'R' ? 'L' : 'R';      // 1歩目＆抜け出し足
@@ -1156,7 +1156,11 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg, la
     const pO = ptAt(sLand, oSign);
     const pH = ptAt(lerp(sLand + ALT_HFWD, sExit, eu), hSign);
     feet[O] = { x: pO.x, y: ah, z: pO.z, an: lerp(-0.06, 0.16, eu) };
-    feet[H] = { x: pH.x, y: ah + ALT_HLIFT * (1 - eu), z: pH.z, an: lerp(-0.10, 0, eu) };
+    // 上げていたひざを下ろし始めるのを、着地からほんの少し（この区間の ALT_HDOWN 分）遅らせる
+    const ed = ease(Math.max(0, (u - ALT_HDOWN) / (1 - ALT_HDOWN)));
+    // 着地で体が沈むぶん足も一緒に下げ、ひざの高さ（股関節から見た高さ）を保つ
+    const drop = (dip - 0.044) - yTake;
+    feet[H] = { x: pH.x, y: ah + (ALT_HLIFT + drop) * (1 - ed), z: pH.z, an: lerp(-0.10, 0, ed) };
   } else if (landOther) {
     // [とん：出る] H で受けて、O が前へ
     const u = Math.min(1, (t - tExit) / Math.max(0.05, tE - tExit));
@@ -1609,9 +1613,11 @@ function buildEditionWorld(edKey) {
       const bCol = st.kind === 'slow' ? '#d93829' : st.kind === 'fast' ? '#2563ab' : '#1b8a5a';
       bubbleL = makeThoughtBubble(bTxt, bCol);
       bubbleL.position.set(-TX + 0.12, 1.72, 0.15);
+      bubbleL.userData.base = bubbleL.position.clone();
       g.add(bubbleL);
       bubbleR = makeThoughtBubble(bTxt, bCol);
       bubbleR.position.set(TX - 0.12, 1.72, 0.15);
+      bubbleR.userData.base = bubbleR.position.clone();
       g.add(bubbleR);
     }
 
@@ -1635,6 +1641,31 @@ function buildEditionWorld(edKey) {
 
     const previewT = plan.T0 + plan.DUR * (st.kind === 'hop' ? 0.27 : st.kind === 'cross' ? 0.34 : st.kind === 'enter' ? 0.45 : 0.25);
     updateStageFrame(obj, previewT, false, true);
+  });
+}
+
+// 回し手の思考の雲（おそめ！／はやい！／はしだ！）が画面の端で切れないよう、描く前に画面の内側へ寄せる。
+// 上は場面名とボタンの帯（高さの約1割）を避ける
+function keepBubblesInView(st) {
+  if (!st) return;
+  cam.updateMatrixWorld(true);
+  const tanH = Math.tan(cam.fov * D / 2);
+  [st.bubbleL, st.bubbleR].forEach((b) => {
+    if (!b || !b.visible || !b.userData.base) return;
+    b.position.copy(b.userData.base);
+    const w = b.getWorldPosition(v3(0, 0, 0)), ndc = w.clone().project(cam);
+    if (ndc.z > 1 || ndc.z < -1) return;
+    const depth = w.clone().applyMatrix4(cam.matrixWorldInverse).z * -1;
+    if (depth <= 0.05) return;
+    // 近くの回し手の雲は大きく写って手元を隠すので、画面の高さの約15%までに縮める
+    if (!b.userData.baseScale) b.userData.baseScale = b.scale.clone();
+    const h0 = (b.userData.baseScale.y / 2) / (depth * tanH);
+    b.scale.copy(b.userData.baseScale).multiplyScalar(Math.min(1, 0.15 / h0));
+    const hH = (b.scale.y / 2) / (depth * tanH), hW = (b.scale.x / 2) / (depth * tanH * cam.aspect);
+    const xL = -1 + hW + 0.03, xR = 1 - hW - 0.03, yB = -1 + hH + 0.03, yT = 1 - hH - 0.22;
+    const nx = xL < xR ? Math.max(xL, Math.min(xR, ndc.x)) : 0, ny = yB < yT ? Math.max(yB, Math.min(yT, ndc.y)) : 0;
+    if (nx === ndc.x && ny === ndc.y) return;
+    b.position.copy(b.parent.worldToLocal(v3(nx, ny, ndc.z).unproject(cam)));
   });
 }
 
@@ -2298,6 +2329,7 @@ function animate(now) {
           if (Math.hypot(wx - cam.position.x, wz - cam.position.z) < 0.30) { k.root.visible = false; hid.push(k.root); }
         });
       }
+      keepBubblesInView(st);
       renderer.render(scene, cam);
       hid.forEach((r) => { r.visible = true; });
       return;
@@ -2307,6 +2339,7 @@ function animate(now) {
   cam.position.copy(camCurPos);
   cam.lookAt(camCurLook);
   cam.updateProjectionMatrix();
+  if (viewMode === 'step') keepBubblesInView(stageObjs[activeStep]);
   renderer.render(scene, cam);
 }
 
@@ -2332,6 +2365,10 @@ window.__longrope = {
   person: (pl, j, t) => personAtPlan(pl, j, t),
   knees: (t) => { const st = stageObjs[activeStep]; updateStageFrame(st, t, false, false); const k = st.kids[0], a = v3(0, 0, 0), b = v3(0, 0, 0); k.J_.knL.getWorldPosition(a); k.J_.knR.getWorldPosition(b); const h = v3(0, 0, 0), g = v3(0, 0, 0); k.J_.hpL.getWorldPosition(h); k.J_.hpR.getWorldPosition(g); return { L: a.y - st.oy, R: b.y - st.oy, rL: h.y - a.y, rR: g.y - b.y }; },
   setAlt: (v) => { altMode = !!v; updateUI(); },
+  // 思考の雲の画面上の範囲（-1〜1。直前に描いた時の位置）
+  bubbleRects: () => { const st = stageObjs[activeStep], out = []; if (!st) return out; const tanH = Math.tan(cam.fov * D / 2);
+    [st.bubbleL, st.bubbleR].forEach((b) => { if (!b || !b.visible) return; const w = b.getWorldPosition(v3(0, 0, 0)), n = w.clone().project(cam), d = -w.clone().applyMatrix4(cam.matrixWorldInverse).z;
+      const hH = (b.scale.y / 2) / (d * tanH), hW = (b.scale.x / 2) / (d * tanH * cam.aspect); out.push([n.x - hW, n.x + hW, n.y - hH, n.y + hH]); }); return out; },
   rope: (pl, t) => { const rs = ropeStatePlan(pl, t); return { stop: !!rs.stop, pts: Array.from(ropePts(rs.psi, rs.slack, new Float32Array(RN * 3), rs.wide, rs.fast, rs.shift)) }; },
 };
 })();

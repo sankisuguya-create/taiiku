@@ -7,6 +7,7 @@
 // 由来：2026-12-13 利用者の指摘「ズレの量を減らして衝突に対応」「速さ80以上でも不備が出ないように」
 // ④ ジャンプ練習：ふつうは踏み切り足と同じ足で着地、「反対の足で着地」では反対の足で着地し、空中で反対の足のひざ→着地後に踏み切り足のひざが上がる。
 // ⑤ 反対の足で着地：踏み切り足のひざも、ワンテンポ（0.15〜0.45秒）遅れて、反対の足と同じ高さ（股関節からひざまでの高さの差 1.5cm 以内）まで上がる。
+//    下ろし始めは着地のほんの少し後（2026-12-13 利用者の指摘「後で上げた方の膝を下ろすタイミングだけをほんの少しだけおくらせて」）。
 //    由来：2026-12-13 利用者の指摘「もう一方の足もワンテンポ遅れて膝を同じ高さまで上げる」
 //    足の加速度の急な振れ（位置の2階差分）が 1000 m/s² 未満（docs/methodology の目安。1000超は引っかかりとして見えた）。由来：2026-12-13 利用者の指摘「踏み切り足と着地足が違うパターンをジャンプ練習の場面でだけ示す」
 const { chromium } = require('playwright'); const path = require('path');
@@ -71,7 +72,10 @@ const { chromium } = require('playwright'); const path = require('path');
     for (const [off, H, O] of [[0, 'R', 'L'], [3, 'L', 'R']]) {
       let pO = [9, 0], pH = [9, 0];
       for (let t = off + 1.0; t < off + 2.2; t += 0.01) { const k = L.knees(t); if (k['r' + O] < pO[0]) pO = [k['r' + O], t]; if (k['r' + H] < pH[0]) pH = [k['r' + H], t]; }
-      const diff = Math.abs(pO[0] - pH[0]), lag = pH[1] - pO[1];
+      // ひざが最も高くなった時刻＝初めて最高の高さから 0.5cm 以内に来た時刻（着地の後もしばらく保つため）
+      let tO = null, tH = null;
+      for (let t = off + 1.0; t < off + 2.2; t += 0.01) { const k = L.knees(t); if (tO === null && k['r' + O] <= pO[0] + 0.005) tO = t; if (tH === null && k['r' + H] <= pH[0] + 0.005) tH = t; }
+      const diff = Math.abs(pO[0] - pH[0]), lag = tH - tO;
       res.push({ H, ok: diff <= 0.015 && lag >= 0.15 && lag <= 0.45, diff: +diff.toFixed(3), lag: +lag.toFixed(2) });
     }
     L.setAlt(false); return res;
