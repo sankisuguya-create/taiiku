@@ -510,7 +510,7 @@ const cam = new THREE.PerspectiveCamera(34, 1.6, 0.1, 180);
 })();
 
 // ---- 場の寸法（小学生デフォルメ 1.34m）
-const TX = 1.60, HX = 1.28, HY = 0.86, HR = 0.24, RMAX = 0.92, LEAD = 0.5;
+const TX = 1.60, HX = 1.28, HY = 0.86, HR = 0.24, RMAX = 0.89, LEAD = 0.5;
 const W0 = { x: -1.56, z: 0.62 }, E0 = { x: 1.56, z: -0.62 };
 const SIDE = {
   A: { W: W0, E: E0 },
@@ -642,8 +642,9 @@ function ropePts(psi, slack, out, wide, fast, shift) {
     const s = i / (RN - 1);
     // ずれた子（緑）：shift < 0 なら左寄り(x≈-0.68)、shift > 0 なら右寄り(x≈+0.68)へ縄の最下点を寄せる！
     const sEff = shift < 0 ? Math.pow(s, 0.55) : shift > 0 ? 1 - Math.pow(1 - s, 0.55) : s;
-    const w = Math.pow(Math.sin(Math.PI * sEff), 0.52);
-    const a = psi + 0.35 * (1 - Math.sin(Math.PI * sEff));
+    // ピンと張った遠心力のきれいなアーチ（手元付近のたるみ・位相遅れを抑える）
+    const w = Math.pow(Math.sin(Math.PI * sEff), 0.78);
+    const a = psi + 0.12 * (1 - Math.sin(Math.PI * sEff));
     const ph = ((a % TAU) + TAU) % TAU;
     let oy = -Math.cos(a) * RMAX * w;
     let oz = -Math.sin(a) * RMAX * w;
