@@ -14,7 +14,7 @@ var TAIIKU_PAGES = {
   cartwheel: { file: 'taiiku/cartwheel', title: '側方倒立回転の動き' },
   chestpass: { file: 'taiiku/chestpass', title: 'チェストパスの動き' },
   jumprope:  { file: 'taiiku/jumprope',  title: '縄跳びの動き',   techs: ['mae', 'kake', 'kick', 'kousa', 'aya', 'niju'] },
-  longrope:  { file: 'taiiku/longrope',  title: '大なわ 八の字とび' }
+  longrope:  { file: 'taiiku/longrope',  title: '大なわ 八の字とび', techs: ['jumper', 'turner'] }
 };
 
 function doGet(e) {

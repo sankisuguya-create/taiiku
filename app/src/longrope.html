@@ -145,9 +145,11 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
       <button data-set="45">ゆっくり</button>
       <button data-set="55">ふつう</button>
       <button data-set="75">はやい</button>
-      <button data-d="-5" aria-label="5へらす">−</button>
+      <button data-d="-10" aria-label="10へらす">−10</button>
+      <button data-d="-1" aria-label="1へらす">−</button>
       <input id="bpmIn" type="number" inputmode="numeric" min="40" max="100" value="50" aria-label="1分間に回す回数">
-      <button data-d="5" aria-label="5ふやす">＋</button>
+      <button data-d="1" aria-label="1ふやす">＋</button>
+      <button data-d="10" aria-label="10ふやす">＋10</button>
     </div>
     <p class="hint" id="hintText">指でドラッグすると向きを変えられます。人形をタップすると注目する子を選べます。</p>
   </div>
@@ -1995,11 +1997,12 @@ function animate(now) {
 }
 
 function initFromHash() {
-  const h = String(location.hash || '').replace(/^#/, '');
   const p = {};
+  try { if (window.__SCENE && typeof window.__SCENE === 'object') Object.assign(p, window.__SCENE); } catch (e) {}
+  const h = String(location.hash || '').replace(/^#/, '');
   if (h) h.split('&').forEach((kv) => { const i = kv.indexOf('='); if (i > 0) p[decodeURIComponent(kv.slice(0, i))] = decodeURIComponent(kv.slice(i + 1)); });
   const ed = p.tech === 'turner' ? 'turner' : 'jumper';
-  const step = p.step !== undefined ? parseInt(p.step, 10) - 1 : undefined;
+  const step = p.step !== undefined ? parseInt(p.step, 10) - 1 : (p.phase !== undefined ? parseInt(p.phase, 10) : undefined);
   useEdition(ed, { step });
 }
 
