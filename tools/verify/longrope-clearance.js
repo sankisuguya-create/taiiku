@@ -5,6 +5,8 @@
 // を、場面すべて × 回す速さ 40〜100（5ごと）で測る。止まった縄（引っかかった後）は除く。
 // 使い方: node tools/verify/longrope-clearance.js <three.min.jsのパス>   （three.js r128 は npm pack three@0.128.0 で取得）
 // 由来：2026-12-13 利用者の指摘「ズレの量を減らして衝突に対応」「速さ80以上でも不備が出ないように」
+// ④ ジャンプ練習：ふつうは踏み切り足と同じ足で着地、「反対の足で着地」では反対の足で着地し、空中で反対の足のひざ→着地後に踏み切り足のひざが上がる。
+//    足の加速度の急な振れ（位置の2階差分）が 1000 m/s² 未満（docs/methodology の目安。1000超は引っかかりとして見えた）。由来：2026-12-13 利用者の指摘「踏み切り足と着地足が違うパターンをジャンプ練習の場面でだけ示す」
 const { chromium } = require('playwright'); const path = require('path');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -37,7 +39,33 @@ const { chromium } = require('playwright'); const path = require('path');
     }
     return out;
   });
+  const hop = await p.evaluate(() => {
+    const L = window.__longrope, res = [], ah = 0.056;
+    for (const alt of [false, true]) {
+      const P = L.plan('hop', 50, false, alt);
+      // 0〜3秒＝右足で踏み切る、3〜6秒＝左足で踏み切る。着地は tb+0.24＝1.89秒
+      for (const [off, H] of [[0, 'R'], [3, 'L']]) {
+        const O = H === 'R' ? 'L' : 'R', want = alt ? O : H, other = want === 'R' ? 'L' : 'R';
+        const q = L.person(P, 0, off + 1.95);
+        const onGround = q.feet[want].y < ah + 0.01, otherUp = q.feet[other].y > ah + 0.03;
+        // 空中（踏み切り0.1秒後）は O が高い。反対の足の時は、着地0.1秒後に H が上がっている
+        const qa = L.person(P, 0, off + 1.40), lead = qa.feet[O].y > qa.feet[H].y + 0.05;
+        const qb = L.person(P, 0, off + 2.00), kneeH = !alt || qb.feet[H].y > ah + 0.08;
+        let maxAcc = 0, at = 0; const dt = 1 / 120;
+        for (let t = off + 0.3; t < off + 2.6; t += dt) {
+          const a = L.person(P, 0, t - dt), b = L.person(P, 0, t), c = L.person(P, 0, t + dt);
+          for (const f of ['L', 'R']) {
+            const g = (k) => (a.feet[f][k] - 2 * b.feet[f][k] + c.feet[f][k]) / (dt * dt);
+            const m = Math.hypot(g('x'), g('y'), g('z')); if (m > maxAcc) { maxAcc = m; at = +(t - off).toFixed(2); }
+          }
+        }
+        res.push({ alt, H, ok: onGround && otherUp && lead && kneeH && maxAcc < 1000, onGround, otherUp, lead, kneeH, maxAcc: Math.round(maxAcc), at });
+      }
+    }
+    return res;
+  });
   let bad = 0;
+  hop.forEach((h) => { console.log('ジャンプ練習', h.alt ? '反対の足で着地' : '同じ足で着地', '踏み切り' + h.H, h.ok ? 'OK' : 'NG', JSON.stringify(h)); if (!h.ok) bad++; });
   r.forEach((x) => { if (x.rope || x.pair || x.warp) { bad++; console.log('NG', x.bpm, x.k, '縄:' + x.rope, '人:' + x.pair, '跳び:' + x.warp, JSON.stringify(x.first)); } });
   const near = {}; r.forEach((x) => { near[x.k] = Math.min(near[x.k] ?? 9, x.worst); });
   console.log('縄と体の最小距離（場面ごと・全速度）', JSON.stringify(near));

@@ -90,6 +90,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <div class="stepBadge" id="stepBadge"><span class="dotNum" id="badgeDot">全</span><span id="badgeText">全体</span></div>
     <div class="topRight">
       <button class="stageBtn failBtn" id="failToggle" hidden aria-pressed="false" aria-label="しっぱいの 例に 切りかえ">✕ しっぱいを 見る</button>
+      <button class="stageBtn" id="altToggle" hidden aria-pressed="false" aria-label="反対の 足で 着地する とび方に 切りかえ">↔ 反対の足で 着地</button>
       <button class="stageBtn" id="focusToggle" hidden aria-pressed="true" aria-label="近くで 見るを 切りかえ">近くで見る ON</button>
       <button class="stageBtn" id="telopToggle" aria-pressed="true" aria-label="せつめいの 文を 出す・消す">せつめい ON</button>
       <button class="stageBtn" id="backMapBtn" hidden>全体を見る</button>
@@ -420,7 +421,8 @@ const EDITIONS = {
         failTelop: 'しっぱい：なわが 下りてくる 前に 走り出すと、入り口で なわに ぶつかります。', tourSec: 5.5 },
       { id: 'hop',   title: 'ジャンプの 練習',   color: COLORS[2], kind: 'hop',   count: 1,
         telop: '「とん（1歩）→ とんっ（かた足で とぶ）→ とん（同じ 足で 着地）→ とん（出る）」の リズムを 練習しよう。',
-        failTelop: 'しっぱい：真ん中で 止まって 両足で とぶと、ぬけるのが おくれて なわに 当たりやすく なります。', tourSec: 6.5 },
+        failTelop: 'しっぱい：真ん中で 止まって 両足で とぶと、ぬけるのが おくれて なわに 当たりやすく なります。',
+        altTelop: '反対の 足で 着地する とび方も あります。「とん（1歩）→ とんっ（かた足で とぶ）→ とん（反対の 足で 着地）→ とん（出る）」。右足で とぶ 時は、左ひざ → 右ひざの じゅんに 上がります。', tourSec: 6.5 },
       { id: 'cross', title: 'とんで ななめに ぬける', color: COLORS[3], kind: 'cross', count: 1,
         telop: '真ん中で 小さく 1回 とんで、反対がわの 回し手の 横へ ななめに ぬけよう。',
         failTelop: 'しっぱい：とんだ あと 真ん中に 残ると、次の なわに ひっかかります。', tourSec: 5.8 },
@@ -1004,7 +1006,10 @@ function along(pts, d) {
 
 // 接点駆動による2歩ジャンプ（「とん(1歩目) → とんっ(2歩目片足ジャンプ) → とん(同じ足で着地) → とん(出る)」）
 // hopLeg: 'R'（右足ジャンプ）または 'L'（左足ジャンプ）で交互に切替。各フェーズ境界の足位置を完全一致させ滑らかに繋ぐ。
-function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
+// landOther: true なら「反対の足で着地」（ジャンプ練習の場面だけで使う）。
+//   踏み切り足(H)で跳び、空中で反対の足(O)のひざを上げて O で着地 → H のひざを上げて前へ（とん）→ O で出る。
+//   右足で踏み切る時は 左ひざ → 右ひざ の順に上がる。
+function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg, landOther) {
   const H = hopLeg === 'L' ? 'L' : 'R'; // ジャンプ＆着地足
   const O = H === 'R' ? 'L' : 'R';      // 1歩目＆抜け出し足
   const hSign = H === 'L' ? 1 : -1;
@@ -1072,6 +1077,12 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
     [tExit,  0.34, -0.38, -0.36, -0.75], // 着地→抜け出し(O足前)：そのまま自然に1歩目の形へ戻る
     [tE,    -0.30, -0.65,  0.30, -0.40], // 抜け出し
   ];
+  if (landOther) {
+    // 反対の足で着地：前に出た足と反対の腕が前（対角の腕振り）。O で着地 → H が前へ → O が前へ
+    armKeys[4] = [tLand, 0.40, -0.30, -0.48, -1.00]; // O で着地（O足前）：O腕後ろ・H腕前
+    armKeys[5] = [tExit, -0.36, -0.75, 0.34, -0.38]; // H のひざを上げて前へ（H足前）：O腕前・H腕後ろ
+    armKeys.push([tE, 0.30, -0.40, -0.30, -0.65]);   // O で出る（O足前）
+  }
   let ak = 0;
   while (ak < armKeys.length - 2 && t >= armKeys[ak + 1][0]) ak++;
   const k0 = armKeys[ak], k1 = armKeys[ak + 1];
@@ -1113,6 +1124,43 @@ function solveRopeCrossing(t, dep, tb, tc, tE, S, V1, shiftX, shiftZ, hopLeg) {
     const pushSt = smooth(Math.max(0, (u - 0.55) / 0.45));
     feet[H] = { x: pH.x, y: ah, z: pH.z, an: 0.28 * Math.pow(u, 1.8), st: pushSt * 0.85 };
     feet[O] = { x: pO.x, y: ah + 0.175 * Math.pow(eu, 0.9), z: pO.z, an: -0.14 * eu };
+  } else if (landOther && t < tLand) {
+    // [空中・反対の足で着地] O のひざを上げて前へ運び、下ろして着地。H は後ろに残して伸ばす→かかとを上げてたたむ
+    air = true;
+    const ua = (t - tTake) / jTot;
+    const eua = ease(ua);
+    sNow = lerp(sTake, sLand, ua);
+    const arcY = 0.20 * jk * 4 * ua * (1 - ua);
+    y = yTake + arcY;
+    lean = lerp(12, 10, eua);
+    const oS = lerp(sTake + 0.16, sLand, eua);
+    const oLift = 0.175 * (1 - smooth((ua - 0.30) / 0.70)) + 0.03 * Math.sin(Math.PI * ua);
+    const hS = lerp(sTake, sLand - 0.30, eua);
+    const pO = ptAt(oS, oSign), pH = ptAt(hS, hSign);
+    feet[O] = { x: pO.x, y: ah + arcY + oLift, z: pO.z, an: lerp(-0.14, -0.06, eua) };
+    feet[H] = { x: pH.x, y: ah + arcY + 0.18 * eua, z: pH.z, an: lerp(0.28, 0.45, eua), st: 0.85 * (1 - smooth(ua / 0.35)) };
+  } else if (landOther && t < tExit) {
+    // [とん：反対の足(O)で着地] H は後ろから、ひざを上げて前（sExit）へ
+    const u = (t - tLand) / Math.max(0.05, tExit - tLand);
+    const eu = ease(u);
+    sNow = lerp(baseS(t), lerp(sLand, sLand + 0.28, u * 0.45 + eu * 0.55), 0.40);
+    dip = 0.018 * (1 - u) - 0.038 * Math.sin(Math.PI * Math.pow(u, 0.75));
+    lean = lerp(10, 11, eu);
+    const pO = ptAt(sLand, oSign);
+    const pH = ptAt(lerp(sLand - 0.30, sExit, eu), hSign);
+    feet[O] = { x: pO.x, y: ah, z: pO.z, an: lerp(-0.06, 0.16, eu) };
+    feet[H] = { x: pH.x, y: ah + 0.18 * (1 - eu) + 0.10 * Math.sin(Math.PI * u), z: pH.z, an: lerp(0.45, 0, eu) };
+  } else if (landOther) {
+    // [とん：出る] H で受けて、O が前へ
+    const u = Math.min(1, (t - tExit) / Math.max(0.05, tE - tExit));
+    const eu = ease(u);
+    sNow = lerp(baseS(t), lerp(sLand + 0.28, sEnd, eu), 0.40);
+    dip = -0.015 * Math.sin(Math.PI * u);
+    lean = lerp(11, 8, eu);
+    const pH = ptAt(sExit, hSign);
+    const pO = ptAt(lerp(sLand, sEnd, eu), oSign);
+    feet[H] = { x: pH.x, y: ah, z: pH.z, an: 0.16 * eu };
+    feet[O] = { x: pO.x, y: ah + 0.10 * Math.pow(Math.sin(Math.PI * u), 1.1), z: pO.z, an: 0.08 * Math.sin(Math.PI * u) };
   } else if (t < tLand) {
     // [空中] 踏み切り足(H)は「伸ばす→曲げる」、遊脚(O)は膝を上に引き上げる
     air = true;
@@ -1210,7 +1258,7 @@ function personAtPlan(plan, j, t) {
     const dep = 0.25, tb = 1.65, tE = 2.65;
     if (lt < dep) return { x: S_HOP.W.x, z: 0, h: Math.PI / 2, y: 0, run: 0, spd: 0, lookAt: v3(0, 0.7, 0) };
     if (lt >= tE) return { x: S_HOP.E.x, z: 0, h: Math.PI / 2, y: 0, run: 0, spd: 0 };
-    return solveRopeCrossing(lt, dep, tb, tb, tE, S_HOP, 1.55, 0, 0, isLeft ? 'L' : 'R');
+    return solveRopeCrossing(lt, dep, tb, tb, tE, S_HOP, 1.55, 0, 0, isLeft ? 'L' : 'R', !!plan.alt);
   }
   if (kind === 'wait') {
     if (j > 0) return null;
@@ -1584,6 +1632,11 @@ function buildEditionWorld(edKey) {
 }
 
 function activePlan(stObj) {
+  // ジャンプ練習の場面だけ：「反対の足で着地」のとび方
+  if (altMode && stObj.def.kind === 'hop') {
+    if (!stObj.altPlan) stObj.altPlan = Object.assign(buildPlanForKind('hop', BPM, false), { alt: true });
+    return stObj.altPlan;
+  }
   if (failMode && editionKey === 'jumper') {
     if (!stObj.failPlan || stObj.failPlan.bpm !== BPM) stObj.failPlan = buildPlanForKind(stObj.def.kind, BPM, true);
     return stObj.failPlan;
@@ -1730,17 +1783,28 @@ const telopEl = document.getElementById('telop');
 const telopToggle = document.getElementById('telopToggle');
 const failToggle = document.getElementById('failToggle');
 const focusToggle = document.getElementById('focusToggle');
-let showTelop = true, autoFocusSlow = true, userOrbited = false, failMode = false;
+let showTelop = true, autoFocusSlow = true, userOrbited = false, failMode = false, altMode = false;
+const altToggle = document.getElementById('altToggle');
 failToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
 failToggle.addEventListener('pointerup', (e) => e.stopPropagation());
 failToggle.onclick = () => {
   failMode = !failMode;
+  if (failMode) altMode = false;
   const st = stageObjs[activeStep];
   if (st) {
     const pl = activePlan(st);
     t = pl.T0;
     updateStageFrame(st, t, !POV, false);
   }
+  updateUI();
+};
+altToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+altToggle.addEventListener('pointerup', (e) => e.stopPropagation());
+altToggle.onclick = () => {
+  altMode = !altMode;
+  if (altMode) failMode = false;
+  const st = stageObjs[activeStep];
+  if (st) { t = activePlan(st).T0; updateStageFrame(st, t, !POV, false); }
   updateUI();
 };
 telopToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -1816,21 +1880,26 @@ function updateUI() {
     telopEl.classList.remove('failMode');
     backMapBtn.hidden = true;
     failToggle.hidden = true;
+    altToggle.hidden = true;
     focusToggle.hidden = true;
     fadeBtn.hidden = true;
     detailPanel.hidden = true;
   } else {
     const st = ed.steps[activeStep];
     const isFail = failMode && editionKey === 'jumper';
+    const isAlt = altMode && st.kind === 'hop';
     badgeDot.style.background = isFail ? '#c9382b' : st.color;
     badgeDot.textContent = isFail ? '✕' : String(activeStep + 1);
-    badgeText.textContent = st.title + (isFail ? '（しっぱい）' : '');
-    telopEl.textContent = (isFail && st.failTelop) ? st.failTelop : st.telop;
+    badgeText.textContent = st.title + (isFail ? '（しっぱい）' : isAlt ? '（反対の足で 着地）' : '');
+    telopEl.textContent = (isFail && st.failTelop) ? st.failTelop : (isAlt && st.altTelop) ? st.altTelop : st.telop;
     telopEl.classList.toggle('failMode', isFail);
     backMapBtn.hidden = false;
     failToggle.hidden = editionKey !== 'jumper';
     failToggle.setAttribute('aria-pressed', String(isFail));
     failToggle.textContent = isFail ? '◎ お手本に もどす' : '✕ しっぱいを 見る';
+    altToggle.hidden = st.kind !== 'hop';
+    altToggle.setAttribute('aria-pressed', String(isAlt));
+    altToggle.textContent = isAlt ? '◎ 同じ足に もどす' : '↔ 反対の足で 着地';
     focusToggle.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'shift' || st.kind === 'basic');
     fadeBtn.hidden = st.count < 2;
     detailPanel.hidden = false;
@@ -1850,7 +1919,7 @@ function updateUI() {
 
 function enterOverview() {
   viewMode = 'overview';
-  failMode = false;
+  failMode = false; altMode = false;
   POV = null; JC = null;
   // 全体俯瞰用：全ステージ表示＆8人ステージは間引きプレビュー
   stageObjs.forEach((st) => {
@@ -1866,7 +1935,7 @@ function enterStep(idx) {
   const ed = EDITIONS[editionKey];
   activeStep = Math.max(0, Math.min(ed.steps.length - 1, idx));
   viewMode = 'step';
-  failMode = false;
+  failMode = false; altMode = false;
   stageObjs.forEach((st) => { st.group.visible = true; });
   const stObj = stageObjs[activeStep];
   SEL = stObj.focusKid;
@@ -2246,7 +2315,7 @@ window.__longrope = {
   useEdition, enterOverview, enterStep, startTour, stopTour, setBPM, setPOV,
   getState: () => ({ editionKey, viewMode, activeStep, BPM, POV }),
   // 検証用（tools/verify/longrope-clearance.js）：筋書き・人の位置・縄の点列
-  plan: (kind, bpm, fail) => buildPlanForKind(kind, bpm, !!fail),
+  plan: (kind, bpm, fail, alt) => Object.assign(buildPlanForKind(kind, bpm, !!fail), alt ? { alt: true } : {}),
   person: (pl, j, t) => personAtPlan(pl, j, t),
   rope: (pl, t) => { const rs = ropeStatePlan(pl, t); return { stop: !!rs.stop, pts: Array.from(ropePts(rs.psi, rs.slack, new Float32Array(RN * 3), rs.wide, rs.fast, rs.shift)) }; },
 };
