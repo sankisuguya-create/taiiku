@@ -1971,13 +1971,14 @@ function animate(now) {
             JC.x += (pp.x - JC.x) * a; JC.z += (pp.z - JC.z) * a; JC.y += ((pp.y || 0) - JC.y) * a; JC.h += dh * ah; JC.t = t;
           }
           fw.set(Math.sin(JC.h), 0, Math.cos(JC.h));
-          hp.set(st.ox + JC.x, st.oy + 1.44 + 0.7 * JC.y, st.oz + JC.z);
+          // 小学生人形（身長1.34m）の実際の目の高さ（約1.14m）に合わせる（縄の頂点1.75mより十分下に収まる）
+          hp.set(st.ox + JC.x, st.oy + 1.14 + 0.85 * JC.y, st.oz + JC.z);
         }
       }
       fw.applyAxisAngle(v3(0, 1, 0), pYaw);
-      const look = Math.max(-1.2, Math.min(1.2, (POV === 'J' ? 0.30 : 0.05) + pPitch));
+      const look = Math.max(-1.2, Math.min(1.2, (POV === 'J' ? 0.16 : 0.05) + pPitch));
       cam.fov = Math.max(24, Math.min(95, 70 * zoom));
-      cam.position.copy(hp).add(fw.clone().multiplyScalar(POV === 'J' ? -0.10 : 0.14)).add(v3(0, POV === 'J' ? 0.08 : 0.06, 0));
+      cam.position.copy(hp).add(fw.clone().multiplyScalar(POV === 'J' ? 0.04 : 0.14)).add(v3(0, POV === 'J' ? 0.0 : 0.04, 0));
       cam.lookAt(cam.position.clone().add(fw.clone().multiplyScalar(Math.cos(look))).add(v3(0, -Math.sin(look), 0)));
       cam.updateProjectionMatrix();
 
