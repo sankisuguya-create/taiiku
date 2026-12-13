@@ -814,8 +814,8 @@ function buildPlanForKind(kind, bpm) {
 
   let tPrev = 0.48, psiPrev = 0;
   segs.push({ t0: 0, t1: tPrev, psi0: -0.8 * Math.PI, psi1: 0 });
-  const addRot = (d, wide, fast, shiftDir) => {
-    segs.push({ t0: tPrev, t1: tPrev + d, psi0: psiPrev, psi1: psiPrev + TAU, wide: !!wide, fast: !!fast, shift: shiftDir || 0 });
+  const addRot = (d, wide, fast, shiftDir, shiftMode) => {
+    segs.push({ t0: tPrev, t1: tPrev + d, psi0: psiPrev, psi1: psiPrev + TAU, wide: !!wide, fast: !!fast, shift: shiftDir || 0, shiftMode: shiftMode || null });
     tPrev += d; psiPrev += TAU;
   };
   const mkX = (kid, sd, dep, tb, shiftX, shiftZ, normalCenterT) => {
@@ -843,7 +843,12 @@ function buildPlanForKind(kind, bpm) {
       const dep = tPrev - DEP + (weak === 'red' ? offT : 0);
       cand.leave = dep;
       const shDir = weak === 'greenL' ? -1 : weak === 'greenR' ? 1 : 0;
-      addRot(PR + offT, weak === 'red', weak === 'blue', shDir);
+      // 入口側（手前側）ズレか、出口側（奥側）ズレかを進行方向 sd から判定
+      const isNearShift = shDir !== 0 && ((sd === 'A' && shDir < 0) || (sd === 'B' && shDir > 0));
+      const shMode = shDir === 0 ? null : (isNearShift ? 'near' : 'far');
+      // 奥側ズレ（まだ跳ばない…）は少し長め(+0.18回転)に広く回して待つ
+      const rotDur = PR + (shMode === 'far' ? 0.18 * PR : offT);
+      addRot(rotDur, weak === 'red', weak === 'blue', shDir, shMode);
       // ずれた子（緑）：縄と平行方向（左右 ±0.68m, z=0）にずらして下りてくる縄との接触を防ぐ
       mkX(kid, sd, dep, tPrev, shDir * 0.68, 0, weak === 'blue' ? tNormCenter : tPrev);
     } else {
@@ -897,13 +902,13 @@ function ropeStatePlan(plan, t) {
   for (const s of plan.segs) {
     if (t >= s.t0 && t < s.t1) {
       let u = (t - s.t0) / (s.t1 - s.t0);
-      // 早い子(fast)：前半（u <= 0.46）は普通の速さで真円を回し、早い子のジャンプに一瞬遅れて（u > 0.46）急加速＋直線ショートカットで刈り込む！
-      // おそい子(wide)：前半ゆったり右にふくらませて待ち、後半キュッと加速して刈り取る
-      let reactingFast = 0;
+      const uRaw = u;
+      let reactingFast = 0, effWide = s.wide ? 1 : 0, effShift = 0;
       if (s.fast) {
-        const uReact = 0.46; // 真上を過ぎて右側へ入る直前＝早い子のジャンプを見て反応開始
+        // 早い子(fast)：前半は普通に回し、早い子のジャンプに一瞬遅れて急加速＋直線ショートカット
+        const uReact = 0.46;
         if (u <= uReact) {
-          u = u * 0.72; // 反応前は通常のゆったりしたテンポ
+          u = u * 0.72;
         } else {
           const k = (u - uReact) / (1 - uReact);
           u = uReact * 0.72 + (1 - uReact * 0.72) * (k * k * (2 - k) * 0.35 + k * 0.65);
@@ -911,14 +916,26 @@ function ropeStatePlan(plan, t) {
         }
       } else if (s.wide) {
         u = u - 0.52 * Math.sin(TAU * u) / TAU;
+      } else if (s.shift) {
+        if (s.shiftMode === 'near') {
+          // 手前側ズレ：前半(u <= 0.44)は普通に回し、手前での早めジャンプを見て一瞬遅れて急対応！
+          const react = smooth((uRaw - 0.44) / 0.16);
+          effShift = s.shift * react;
+        } else {
+          // 奥側ズレ：「まだ跳ばない…おかしいぞ」と真ん中通過あたり(u >= 0.18)から予測的に広く回しながら奥へ合わせる！
+          const react = smooth((uRaw - 0.18) / 0.22);
+          effShift = s.shift * react;
+          effWide = 0.55 * react;
+          u = u - 0.24 * react * Math.sin(TAU * u) / TAU;
+        }
       }
       const psi = lerp(s.psi0, s.psi1, u);
       const ph = ((psi % TAU) + TAU) % TAU;
-      const sweeping = (reactingFast && ph > 1.25 * Math.PI) || ((s.wide || s.shift) && (ph > 1.32 * Math.PI || ph < 0.18 * Math.PI));
-      return { psi, slack: 0, wide: s.wide ? 1 : 0, fast: reactingFast, shift: s.shift || 0, sweeping, u };
+      const sweeping = (reactingFast && ph > 1.25 * Math.PI) || ((s.wide || Math.abs(effShift) > 0.3) && (ph > 1.32 * Math.PI || ph < 0.18 * Math.PI));
+      return { psi, slack: 0, wide: effWide, fast: reactingFast, shift: effShift, shiftMode: s.shiftMode, sweeping, u };
     }
   }
-  return { psi: 0, slack: 0, wide: 0, fast: 0, shift: 0, sweeping: false, u: 0 };
+  return { psi: 0, slack: 0, wide: 0, fast: 0, shift: 0, shiftMode: null, sweeping: false, u: 0 };
 }
 
 function along(pts, d) {
@@ -1465,12 +1482,13 @@ function updateStageFrame(stObj, tVal, showSelMark, overviewThin) {
     poseTurner(stObj.TRn, 1, rs, lookTgt);
   }
 
-  // 回し手の頭部近くの吹き出し（思考の雲）の表示切替
+  // 回し手の頭部近くの吹き出し（思考の雲）の表示切替（反応開始に連動！）
   if (stObj.bubbleL && stObj.bubbleR) {
-    const showL = !overviewThin && (rs.wide > 0 || rs.fast > 0 || rs.shift < 0);
-    const showR = !overviewThin && (rs.wide > 0 || rs.fast > 0 || rs.shift > 0);
-    stObj.bubbleL.visible = showL;
-    stObj.bubbleR.visible = showR;
+    const isShift = stObj.def.kind === 'shift';
+    const shL = isShift ? (rs.shift < -0.15) : (rs.wide > 0 || rs.fast > 0);
+    const shR = isShift ? (rs.shift > 0.15) : (rs.wide > 0 || rs.fast > 0);
+    stObj.bubbleL.visible = !overviewThin && shL;
+    stObj.bubbleR.visible = !overviewThin && shR;
   }
 
   // 手元の軌跡ライン＆足下刈り取りリング更新
@@ -1931,9 +1949,9 @@ function animate(now) {
         let label = '';
         if (k === 'slow') label = rsNow.sweeping ? '⚡ 3拍目で刈り取り！（2拍おくれの赤に合わせる）' : '赤＝3拍目で跳ぶ！右の弧をふくらませて1・2拍目を待つ';
         else if (k === 'fast') label = rsNow.sweeping ? '⚡ 直線ショートカット！手前で早く跳んだ青の足下を刈り取る' : '青＝他の子と同じ速さで、手前・早いタイミングで跳び始める！';
-        else label = seg.shift > 0
-          ? (rsNow.sweeping ? '⚡ 右側で低く合わせる！右へずれた足下（緑）に縄の底を寄せる' : '緑＝右にずれて跳ぶ！右の回し手が手元を低く下げて合わせる')
-          : (rsNow.sweeping ? '⚡ 左側で低く合わせる！左へずれた足下（緑）に縄の底を寄せる' : '緑＝左にずれて跳ぶ！左の回し手が手元を低く下げて合わせる');
+        else label = seg.shiftMode === 'near'
+          ? (rsNow.sweeping ? '⚡ 手前ズレに一瞬遅れて急対応！手元を低く落として合わせる' : '緑＝手前側で跳んだ！見てから一瞬遅れて手元を下げる')
+          : (rsNow.sweeping ? '⚡ 奥側ズレに広く回して合わせる！奥の回し手が低く通す' : '緑＝まだ跳ばない…奥側へ！予測的に広く回して合わせる');
         const shX = seg.shift ? seg.shift * 0.68 : -1.25;
         focusInfo = {
           slowMul: 1.0,
