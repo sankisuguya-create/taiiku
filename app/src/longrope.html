@@ -32,6 +32,8 @@ h1{font-size:1.2rem;margin:0;letter-spacing:.02em}
 .stageBtn{min-height:38px;padding:0 12px;font-size:.86rem;background:rgba(255,255,255,.94);color:#1d2a33;border:2px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.08)}
 .stageBtn:hover{background:#fff}
 .stageBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.stageBtn.failBtn[aria-pressed="true"]{background:#c9382b;border-color:#c9382b;color:#fff}
+.telop.failMode{border-color:#c9382b;background:#fff5f5;color:#8f1d14}
 .slowPill{position:absolute;left:12px;top:56px;background:rgba(224,118,28,.94);color:#fff;padding:5px 12px;border-radius:999px;font-weight:700;font-size:.84rem;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.16)}
 .beatBar{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.94);border:2px solid var(--line);border-radius:10px;padding:5px 10px;display:flex;align-items:center;gap:5px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.10)}
 .beatBar .blbl{font-size:.76rem;font-weight:700;color:var(--muted);margin-right:2px}
@@ -97,6 +99,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
     <div class="stepBadge" id="stepBadge"><span class="dotNum" id="badgeDot">全</span><span id="badgeText">全体マップ</span></div>
     <div class="slowPill" id="slowPill" hidden>🐢 注目スロー：手元と足下</div>
     <div class="topRight">
+      <button class="stageBtn failBtn" id="failToggle" hidden aria-pressed="false" aria-label="失敗例に切り替え">✕ 失敗例を見る</button>
       <button class="stageBtn" id="focusToggle" hidden aria-pressed="true" aria-label="見せ場カメラ注目を切り替え">注目カメラ ON</button>
       <button class="stageBtn" id="telopToggle" aria-pressed="true" aria-label="説明文の表示を切り替え">説明 ON</button>
       <button class="stageBtn" id="backMapBtn" hidden>全体を見る</button>
@@ -171,17 +174,23 @@ const EDITIONS = {
     overviewTelop: '跳び手編（6ステップ）：見たいコートをタップするか、「通しで見る」を押してね',
     steps: [
       { id: 'wait',  title: '待つ場所と 見る所', color: COLORS[0], kind: 'wait',  count: 1,
-        telop: '回し手の すぐ横で 待つ。回し手の うでと 縄を しっかり 見るよ。', tourSec: 4.8 },
+        telop: '回し手の すぐ横で 待つ。回し手の うでと 縄を しっかり 見るよ。',
+        failTelop: '✕ 失敗例：回し手から 離れすぎて 待っていると、入る距離が 遠くて 間に合わないよ！', tourSec: 4.8 },
       { id: 'enter', title: '入るタイミング',    color: COLORS[1], kind: 'enter', count: 1,
-        telop: '回し手の うでが 前で 下がったら、縄の うしろを 追って スッと入る！', tourSec: 5.5 },
+        telop: '回し手の うでが 前で 下がったら、縄の うしろを 追って スッと入る！',
+        failTelop: '✕ 失敗例：縄が 下りてくる 前に 飛び出すと、入り口で 縄に ぶつかって 止まるよ！', tourSec: 5.5 },
       { id: 'hop',   title: 'ジャンプの 練習',   color: COLORS[2], kind: 'hop',   count: 1,
-        telop: '『とん(1歩目)→とんっ(片足ジャンプ)→とん(同じ足で着地)→とん(出る)』を 練習しよう！', tourSec: 6.5 },
+        telop: '『とん(1歩目)→とんっ(片足ジャンプ)→とん(同じ足で着地)→とん(出る)』を 練習しよう！',
+        failTelop: '✕ 失敗例：真ん中で ピタッと 止まって 両足ジャンプすると、抜けるのが 遅れて 縄に 当たりやすいよ！', tourSec: 6.5 },
       { id: 'cross', title: '跳んで 斜めに抜ける', color: COLORS[3], kind: 'cross', count: 1,
-        telop: '真ん中で 小さく 1回 跳んで、反対の 回し手の 横へ 斜めに 抜けるよ。', tourSec: 5.8 },
+        telop: '真ん中で 小さく 1回 跳んで、反対の 回し手の 横へ 斜めに 抜けるよ。',
+        failTelop: '✕ 失敗例：跳んだあと 抜けるのが 遅れて 真ん中に 残ると、次の 縄に ひっかかるよ！', tourSec: 5.8 },
       { id: 'loop',  title: '外を回って 並ぶ',    color: COLORS[4], kind: 'loop',  count: 2,
-        telop: '抜けたら 回し手の 外を 回って 反対の 列へ。動線が『八の字』になるよ。', tourSec: 6.5 },
+        telop: '抜けたら 回し手の 外を 回って 反対の 列へ。動線が『八の字』になるよ。',
+        failTelop: '✕ 失敗例：回し手の 外を 回らず 内側を 横切ると、縄や 友だちと ぶつかって 危ないよ！', tourSec: 6.5 },
       { id: 'all',   title: 'みんなで 続けて跳ぶ', color: COLORS[5], kind: 'all',   count: 8,
-        telop: '前の人の すぐ あとに 続いて、みんなで リズムよく 跳び続けよう！', tourSec: 7.0 },
+        telop: '前の人の すぐ あとに 続いて、みんなで リズムよく 跳び続けよう！',
+        failTelop: '✕ 失敗例：入るのを ためらって 間が あくと、だれも 跳ばない『空回し』で 回数が 減るよ！', tourSec: 7.0 },
     ],
   },
   turner: {
@@ -510,26 +519,44 @@ function poseRunner(f, p, bpm) {
 
 // ---- 筋書きプラン生成
 let BPM = 50;
-function buildPlanForKind(kind, bpm) {
+function buildPlanForKind(kind, bpm, fail) {
   const PR = 60 / bpm, OMEGA = TAU / PR, DEP = (Math.PI / 2 + LEAD) / OMEGA;
   const FA = 0.5, segs = [];
 
   if (kind === 'hop') {
-    // ジャンプ練習（縄なし）：前半＝右足ジャンプ、後半＝左足ジャンプを1回ずつじっくり見せる（計 6.0秒）
-    return { kind, segs: [{ t0: 0, t1: 6.0, psi0: 0, psi1: 0 }], T0: 0, DUR: 6.0, PR, DEP, bpm };
+    // ジャンプ練習（縄なし）：失敗版は真ん中で止まって両足ジャンプ（3.2秒ループ）
+    const dur = fail ? 3.2 : 6.0;
+    return { kind, fail: !!fail, segs: [{ t0: 0, t1: dur, psi0: 0, psi1: 0 }], T0: 0, DUR: dur, PR, DEP, bpm };
   }
   if (kind === 'basic' || kind === 'wait') {
     const dur = PR * 2;
     segs.push({ t0: 0, t1: PR, psi0: 0, psi1: TAU });
     segs.push({ t0: PR, t1: dur, psi0: TAU, psi1: TAU * 2 });
-    return { kind, segs, T0: 0, DUR: dur, PR, DEP, bpm };
+    return { kind, fail: !!fail, segs, T0: 0, DUR: dur, PR, DEP, bpm };
   }
   if (kind === 'enter' || kind === 'cross') {
-    // 1回転目の腕が下がる瞬間（PR - DEP）に入り始め、2回転目の底（2*PR）で跳び、3回転目で抜ける自然なリズム
+    if (fail && kind === 'enter') {
+      // 失敗例：1回転目の下りてくる縄（t = PR * 0.78）に入り口でぶつかって縄が止まる！
+      const tc = PR * 0.80, pause = 1.4;
+      segs.push({ t0: 0, t1: tc, psi0: 0, psi1: TAU * 0.80 });
+      segs.push({ t0: tc, t1: tc + pause, psiS: TAU * 0.80, stop: true });
+      segs.push({ t0: tc + pause, t1: tc + pause + PR, psi0: Math.PI, psi1: Math.PI + TAU });
+      return { kind, fail: true, segs, T0: 0, DUR: tc + pause + PR, PR, DEP, bpm, caughtT: tc, pause };
+    }
+    if (fail && kind === 'cross') {
+      // 失敗例：2回転目で跳んだあと真ん中でもたつき、3回転目の縄（t = PR * 2.88）に引っかかって止まる！
+      const tc = PR * 2.88, pause = 1.4;
+      segs.push({ t0: 0, t1: PR, psi0: 0, psi1: TAU });
+      segs.push({ t0: PR, t1: PR * 2, psi0: TAU, psi1: TAU * 2 });
+      segs.push({ t0: PR * 2, t1: tc, psi0: TAU * 2, psi1: TAU * 2.88 });
+      segs.push({ t0: tc, t1: tc + pause, psiS: TAU * 2.88, stop: true });
+      segs.push({ t0: tc + pause, t1: tc + pause + PR, psi0: Math.PI, psi1: Math.PI + TAU });
+      return { kind, fail: true, segs, T0: 0, DUR: tc + pause + PR, PR, DEP, bpm, caughtT: tc, pause };
+    }
     const nRot = kind === 'enter' ? 3 : 4;
     const dur = PR * nRot;
     for (let i = 0; i < nRot; i++) segs.push({ t0: i * PR, t1: (i + 1) * PR, psi0: i * TAU, psi1: (i + 1) * TAU });
-    return { kind, segs, T0: 0, DUR: dur, PR, DEP, bpm };
+    return { kind, fail: false, segs, T0: 0, DUR: dur, PR, DEP, bpm };
   }
 
   const N = kind === 'loop' ? 2 : 8;
@@ -539,7 +566,7 @@ function buildPlanForKind(kind, bpm) {
   // 4拍基準：ふつう＝4拍（1拍目で跳ぶ）、赤（おそい）＝+2拍遅れて3拍目で跳ぶ（6拍＝1.50倍）、青（早い）＝走る速さ・ジャンプの長さは同じで、手前・早いタイミングで跳び始める（-1.3拍＝0.68倍）
   const WOFF = { red: 0.50, blue: -0.32, greenL: 0.05, greenR: 0.05 };
   const V1 = isMix ? 1.6 * bpm / 50 : 1.6 * Math.max(1, bpm / 70);
-  const out = { kind, segs, legs: [], qrec: { A: [], B: [] }, PR, DEP, bpm, N, FA };
+  const out = { kind, fail: !!fail, segs, legs: [], qrec: { A: [], B: [] }, emptyTs: [], PR, DEP, bpm, N, FA };
   for (let j = 0; j < N; j++) out.legs.push([]);
   for (let j = 0; j < N; j++) out.qrec.A.push({ kid: j, join: -10 + j * 0.001, leave: Infinity, ready: -10 });
 
@@ -548,7 +575,14 @@ function buildPlanForKind(kind, bpm) {
     spd *= Math.max(1, bpm / 75);
     const q = out.qrec[sd], waiting = q.filter((r) => r.leave === Infinity).length;
     const end = slotAt(sd, waiting), dEnd = LOOP[sd].len - waiting * SP;
-    const pts = (fromPts.length > 1 ? fromPts.slice(0, -1) : []).concat(loopTo(sd, dEnd));
+    let pts;
+    if (fail && kind === 'loop' && kid === 0) {
+      // 失敗例（loop）：回し手の外を回らず、内側（縄の手前）をショートカットして戻ってしまう！
+      const sx = Math.sign(SIDE[sd].W.x);
+      pts = smoothPath([fromPts[0], { x: sx * 0.95, z: -0.15 }, { x: sx * 0.72, z: 0.45 }, end]);
+    } else {
+      pts = (fromPts.length > 1 ? fromPts.slice(0, -1) : []).concat(loopTo(sd, dEnd));
+    }
     const ready = t0 + plen(pts) / spd;
     const rec = { kid, join: ready, leave: Infinity, ready, ret: pts, t0, spd, end };
     q.push(rec);
@@ -562,22 +596,29 @@ function buildPlanForKind(kind, bpm) {
     tPrev += d; psiPrev += TAU;
   };
   const mkX = (kid, sd, dep, tb, shiftX, shiftZ, normalCenterT) => {
-    // normalCenterT：ふつうの速さで真ん中に着く時刻（早い子＝青は走る速さ・ジャンプの長さは普通と同じで、手前・早い時刻 tb で跳び始める！）
     const tc = normalCenterT || tb;
     const tE = tc + LH / V1;
     out.legs[kid].push({ type: 'x', sd, dep, jump: tb, centerT: tc, tE, shiftX: shiftX || 0, shiftZ: shiftZ || 0 });
     out.legs[kid][out.legs[kid].length - 1].rec = enqueue(kid, OTHER[sd], [SIDE[sd].E], tE, 2.2);
   };
 
-  let rot = 0, cur = 'A';
+  let rot = 0, cur = 'A', skipCount = 0;
   const maxRot = N === 2 ? 32 : 56;
   while (rot < maxRot) {
     if (!out.qrec[cur].some((r) => r.leave === Infinity)) cur = OTHER[cur];
     const sd = cur, q = out.qrec[sd];
     const cand = q.filter((r) => r.leave === Infinity && r.ready <= tPrev - DEP - 0.25).sort((x, y) => x.join - y.join)[0];
     rot++;
-    if (!cand) { addRot(PR); continue; }
+    if (!cand) { addRot(PR); out.emptyTs.push(tPrev); continue; }
     const kid = cand.kid, weak = WEAK[kid];
+    // 失敗例（all）：3番目の子（★）が毎回1回転ためらって見送り、空回しが起きる！
+    if (fail && kind === 'all' && kid === FOCUS && skipCount % 2 === 0) {
+      skipCount++;
+      addRot(PR);
+      out.emptyTs.push(tPrev);
+      continue;
+    }
+    if (fail && kind === 'all' && kid === FOCUS) skipCount++;
     if (weak) {
       const offT = WOFF[weak] * PR;
       const tNormCenter = tPrev + PR; // ふつうの速さで真ん中に着く時刻
@@ -644,6 +685,10 @@ function buildPlanForKind(kind, bpm) {
 function ropeStatePlan(plan, t) {
   for (const s of plan.segs) {
     if (t >= s.t0 && t < s.t1) {
+      if (s.stop) {
+        const u = smooth((t - s.t0) / 0.25), ur = smooth((s.t1 - t) / 0.25);
+        return { psi: s.psiS, slack: Math.min(u, ur) * 0.85, stop: true, wide: 0, fast: 0, shift: 0, shiftMode: null, sweeping: false, u: 0 };
+      }
       let u = (t - s.t0) / (s.t1 - s.t0);
       const uRaw = u;
       let reactingFast = 0, effWide = s.wide ? 1 : 0, effShift = 0;
@@ -867,6 +912,31 @@ function personAtPlan(plan, j, t) {
 
   if (kind === 'hop') {
     if (j > 0) return null;
+    if (plan.fail) {
+      // 失敗例（hop）：真ん中でピタッと止まって両足ジャンプ → 着地でも止まる！
+      const S_HOP = { W: { x: -1.65, z: 0 }, E: { x: 1.65, z: 0 } };
+      if (t < 0.25) return { x: -1.65, z: 0, h: Math.PI / 2, y: 0, run: 0, spd: 0, lookAt: v3(0, 0.7, 0) };
+      if (t < 1.15) {
+        const f = smooth((t - 0.25) / 0.90);
+        return { x: lerp(-1.65, 0, f), z: 0, h: Math.PI / 2, y: 0, run: (t - 0.25) * 3.0, spd: f < 0.92 ? 1 : 0 };
+      }
+      if (t < 1.45) {
+        // 真ん中で立ち止まってしゃがむ
+        const u = (t - 1.15) / 0.30;
+        return { x: 0, z: 0, h: Math.PI / 2, y: 0, dip: -0.09 * Math.sin(Math.PI * u), run: 0, spd: 0 };
+      }
+      if (t < 1.95) {
+        // その場で両足ジャンプ（前へ進まない！）
+        const ua = (t - 1.45) / 0.50;
+        return { x: 0, z: 0, h: Math.PI / 2, y: 0.17 * 4 * ua * (1 - ua), air: true, run: 0, spd: 0 };
+      }
+      if (t < 2.30) {
+        // 着地でも止まってしまう
+        return { x: 0, z: 0, h: Math.PI / 2, y: 0, run: 0, spd: 0 };
+      }
+      const f = Math.min(1, (t - 2.30) / 0.75);
+      return { x: lerp(0, 1.65, f), z: 0, h: Math.PI / 2, y: 0, run: (t - 2.30) * 3.0, spd: f < 0.96 ? 1 : 0 };
+    }
     // 縄なしジャンプ練習：0〜3秒＝右足ジャンプ、3〜6秒＝左足ジャンプ（まっすぐ横方向 -1.65 → +1.65 へ跳び越える）
     const half = 3.0, isLeft = t >= half, lt = isLeft ? t - half : t;
     const S_HOP = { W: { x: -1.65, z: 0 }, E: { x: 1.65, z: 0 } };
@@ -877,12 +947,38 @@ function personAtPlan(plan, j, t) {
   }
   if (kind === 'wait') {
     if (j > 0) return null;
+    if (plan.fail) {
+      // 失敗例（wait）：回し手から遠く後ろに離れて立ってしまい、左右によそ見している
+      const yaw = Math.atan2(-W0.x, -W0.z) + 0.35 * Math.sin(t * 2.2);
+      return { x: -2.45, z: 1.38, h: yaw, y: 0, run: 0, spd: 0 };
+    }
     const rs = ropeStatePlan(plan, t);
     return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, readyBounce: 0.015 * Math.max(0, Math.cos(rs.psi)), lookAt: v3(-TX, 0.9, 0.1) };
   }
   if (kind === 'enter' || kind === 'cross') {
     if (j > 0) return null;
-    // 1回転目の縄が列の前を下りる瞬間（dep = PR - DEP）に入り始め、2回転目の底（tb = 2*PR）で跳び、そのまま斜めに抜ける
+    if (plan.fail && kind === 'enter') {
+      // 失敗例（enter）：下りてくる縄の前に早すぎて飛び出し、入り口付近で縄にぶつかって止まる！
+      const tc = plan.caughtT, dep = tc - 0.38, hIn = Math.atan2(E0.x - W0.x, E0.z - W0.z);
+      if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0 };
+      if (t < tc) {
+        const f = smooth((t - dep) / (tc - dep)) * 0.24;
+        return { x: lerp(W0.x, E0.x, f), z: lerp(W0.z, E0.z, f), h: hIn, y: 0, run: (t - dep) * 3.2, spd: 1 };
+      }
+      // ぶつかってうなだれて止まる
+      return { x: lerp(W0.x, E0.x, 0.24), z: lerp(W0.z, E0.z, 0.24), h: hIn, y: 0, dip: -0.05, run: 0, spd: 0 };
+    }
+    if (plan.fail && kind === 'cross') {
+      // 失敗例（cross）：2回転目で跳んだあと真ん中で止まってしまい、次の縄に引っかかる！
+      const PR = plan.PR, DEP = plan.DEP, tb = PR * 2, dep = PR - DEP, tc = plan.caughtT;
+      const hIn = Math.atan2(E0.x - W0.x, E0.z - W0.z);
+      if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0 };
+      if (t < tb + JH_POST) return solveRopeCrossing(t, dep, tb, tb, tb + LH / 1.6, SIDE.A, 1.6, 0, 0, 'R');
+      // 跳んだあと真ん中付近（x≈0.28）で止まってしまい、次の縄に当たる
+      const stopX = lerp(W0.x, E0.x, 0.56), stopZ = lerp(W0.z, E0.z, 0.56);
+      const hit = t >= tc;
+      return { x: stopX, z: stopZ, h: hIn, y: 0, dip: hit ? -0.06 : 0, run: 0, spd: 0 };
+    }
     const PR = plan.PR, DEP = plan.DEP, V1 = 1.6;
     const tb = PR * 2, dep = PR - DEP, tE = tb + LH / V1;
     if (t < dep) return { x: W0.x, z: W0.z, h: hWait, y: 0, run: 0, spd: 0, lookAt: v3(-TX, 0.85, 0.1) };
@@ -1199,11 +1295,20 @@ function buildEditionWorld(edKey) {
       g.add(bubbleR);
     }
 
-    const plan = buildPlanForKind(st.kind, BPM);
+    // 失敗例用の警告吹き出し（跳び手編の各ステップで使用）
+    let failBubble = null;
+    if (edKey === 'jumper') {
+      const fTxt = st.kind === 'wait' ? '遠すぎ！' : st.kind === 'enter' ? 'ぶつかった！' : st.kind === 'hop' ? '止まってる！' : st.kind === 'cross' ? 'ひっかかった！' : st.kind === 'loop' ? '内側ダメ！' : '空回し！';
+      failBubble = makeThoughtBubble(fTxt, '#c9382b');
+      failBubble.position.set(0, 1.75, 0);
+      g.add(failBubble);
+    }
+
+    const plan = buildPlanForKind(st.kind, BPM, false);
     const obj = {
       idx, def: st, group: g, plat, ox, oy, oz,
-      TL, TRn, kids, shadows, rope, rb, selMark, guides, plan,
-      handTrail, sweepArc, bubbleL, bubbleR,
+      TL, TRn, kids, shadows, rope, rb, selMark, guides, plan, failPlan: null,
+      handTrail, sweepArc, bubbleL, bubbleR, failBubble,
       focusKid: st.count >= 3 ? FOCUS : 0,
     };
     stageObjs.push(obj);
@@ -1213,16 +1318,46 @@ function buildEditionWorld(edKey) {
   });
 }
 
+function activePlan(stObj) {
+  if (failMode && editionKey === 'jumper') {
+    if (!stObj.failPlan || stObj.failPlan.bpm !== BPM) stObj.failPlan = buildPlanForKind(stObj.def.kind, BPM, true);
+    return stObj.failPlan;
+  }
+  return stObj.plan;
+}
+
 // overviewThin=true のときは8人ステージを4人に間引いてドローコールを削減（個別ズーム時は全員表示）
 function updateStageFrame(stObj, tVal, showSelMark, overviewThin) {
-  const rs = ropeStatePlan(stObj.plan, tVal);
+  const pl = overviewThin ? stObj.plan : activePlan(stObj);
+  const rs = ropeStatePlan(pl, tVal);
   if (stObj.def.kind !== 'hop') {
     updateTube(stObj.rope, ropePts(rs.psi, rs.slack, stObj.rb, rs.wide, rs.fast, rs.shift), RRAD);
-    // 刈り取りの瞬間だけ縄の色を鮮やかに強調（回し手の技量を視覚化）
-    stObj.rope.material.color.set(rs.sweeping ? '#ff5722' : '#f5b82e');
+    // 刈り取りの瞬間・引っかかり時は縄の色を強調
+    stObj.rope.material.color.set(rs.stop ? '#c9382b' : (rs.sweeping ? '#ff5722' : '#f5b82e'));
     const lookTgt = v3(rs.shift ? rs.shift * 0.68 : 0, 0.68, 0);
     poseTurner(stObj.TL, -1, rs, lookTgt);
     poseTurner(stObj.TRn, 1, rs, lookTgt);
+  }
+
+  // 失敗例の吹き出し表示（跳び手編の失敗モード時）
+  if (stObj.failBubble) {
+    let showF = false, fx = 0, fy = 1.72, fz = 0;
+    if (!overviewThin && pl.fail) {
+      const k = stObj.def.kind;
+      if (k === 'wait') { showF = true; fx = -2.35; fz = 1.35; }
+      else if (k === 'enter' || k === 'cross') {
+        if (rs.stop) { showF = true; const p0 = personAtPlan(pl, 0, tVal); if (p0) { fx = p0.x; fz = p0.z; } }
+      } else if (k === 'hop') {
+        if (tVal >= 1.15 && tVal <= 2.30) { showF = true; fx = 0; fz = 0; }
+      } else if (k === 'loop') {
+        const p0 = personAtPlan(pl, 0, tVal);
+        if (p0 && Math.abs(p0.x) < 1.35 && Math.abs(p0.z) < 0.75 && p0.spd > 0 && !p0.contact) { showF = true; fx = p0.x; fz = p0.z; }
+      } else if (k === 'all') {
+        if ((pl.emptyTs || []).some((et) => tVal >= et - 0.2 && tVal <= et + 0.75)) { showF = true; fx = 0; fz = 0; }
+      }
+    }
+    stObj.failBubble.visible = showF;
+    if (showF) stObj.failBubble.position.set(fx, fy, fz);
   }
 
   // 回し手の頭部近くの吹き出し（思考の雲）の表示切替（反応開始に連動！）
@@ -1264,19 +1399,19 @@ function updateStageFrame(stObj, tVal, showSelMark, overviewThin) {
     if (overviewThin && stObj.kids.length >= 6 && j > 3) {
       k.root.visible = false; sh.visible = false; continue;
     }
-    const p = personAtPlan(stObj.plan, j, tVal);
+    const p = personAtPlan(pl, j, tVal);
     k.root.visible = !!p;
     sh.visible = !!(p && p.air);
     if (sh.visible) {
       sh.position.set(p.x, 0.008, p.z);
       sh.scale.setScalar(1 + 2.2 * (p.y || 0));
     }
-    if (p) poseRunner(k, p, stObj.plan.bpm);
+    if (p) poseRunner(k, p, pl.bpm);
   }
 
   if (showSelMark && stObj.kids.length > 0) {
     const selIdx = Math.min(SEL, stObj.kids.length - 1);
-    const ps = personAtPlan(stObj.plan, selIdx, tVal);
+    const ps = personAtPlan(pl, selIdx, tVal);
     stObj.selMark.visible = !!ps;
     if (ps) stObj.selMark.position.set(ps.x, (ps.y || 0) + 1.52, ps.z);
   } else {
@@ -1328,11 +1463,24 @@ const badgeText = document.getElementById('badgeText');
 const backMapBtn = document.getElementById('backMapBtn');
 const telopEl = document.getElementById('telop');
 const telopToggle = document.getElementById('telopToggle');
+const failToggle = document.getElementById('failToggle');
 const focusToggle = document.getElementById('focusToggle');
 const slowPill = document.getElementById('slowPill');
 const beatBar = document.getElementById('beatBar');
 const beatDots = [...beatBar.querySelectorAll('.bdot')];
-let showTelop = true, autoFocusSlow = true, userOrbited = false;
+let showTelop = true, autoFocusSlow = true, userOrbited = false, failMode = false;
+failToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+failToggle.addEventListener('pointerup', (e) => e.stopPropagation());
+failToggle.onclick = () => {
+  failMode = !failMode;
+  const st = stageObjs[activeStep];
+  if (st) {
+    const pl = activePlan(st);
+    t = pl.T0;
+    updateStageFrame(st, t, !POV, false);
+  }
+  updateUI();
+};
 telopToggle.addEventListener('pointerdown', (e) => e.stopPropagation());
 telopToggle.addEventListener('pointerup', (e) => e.stopPropagation());
 telopToggle.onclick = () => {
@@ -1405,7 +1553,9 @@ function updateUI() {
     badgeDot.textContent = '全';
     badgeText.textContent = ed.name + '｜全体マップ';
     telopEl.textContent = ed.overviewTelop;
+    telopEl.classList.remove('failMode');
     backMapBtn.hidden = true;
+    failToggle.hidden = true;
     focusToggle.hidden = true;
     slowPill.hidden = true;
     beatBar.hidden = true;
@@ -1414,11 +1564,16 @@ function updateUI() {
     detailPanel.hidden = true;
   } else {
     const st = ed.steps[activeStep];
-    badgeDot.style.background = st.color;
-    badgeDot.textContent = String(activeStep + 1);
-    badgeText.textContent = st.title;
-    telopEl.textContent = st.telop;
+    const isFail = failMode && editionKey === 'jumper';
+    badgeDot.style.background = isFail ? '#c9382b' : st.color;
+    badgeDot.textContent = isFail ? '✕' : String(activeStep + 1);
+    badgeText.textContent = st.title + (isFail ? '（失敗例）' : '');
+    telopEl.textContent = (isFail && st.failTelop) ? st.failTelop : st.telop;
+    telopEl.classList.toggle('failMode', isFail);
     backMapBtn.hidden = false;
+    failToggle.hidden = editionKey !== 'jumper';
+    failToggle.setAttribute('aria-pressed', String(isFail));
+    failToggle.textContent = isFail ? '◎ お手本にもどす' : '✕ 失敗例を見る';
     focusToggle.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'shift' || st.kind === 'basic');
     beatBar.hidden = !(st.kind === 'slow' || st.kind === 'fast' || st.kind === 'all');
     fadeBtn.hidden = st.count < 2;
@@ -1440,6 +1595,7 @@ function updateUI() {
 
 function enterOverview() {
   viewMode = 'overview';
+  failMode = false;
   POV = null; JC = null;
   // 全体俯瞰用：全ステージ表示＆8人ステージは間引きプレビュー
   stageObjs.forEach((st) => {
@@ -1455,6 +1611,7 @@ function enterStep(idx) {
   const ed = EDITIONS[editionKey];
   activeStep = Math.max(0, Math.min(ed.steps.length - 1, idx));
   viewMode = 'step';
+  failMode = false;
   stageObjs.forEach((st) => { st.group.visible = true; });
   const stObj = stageObjs[activeStep];
   SEL = stObj.focusKid;
@@ -1511,8 +1668,9 @@ nextStepBtn.onclick = () => {
 playBtn.onclick = () => { playing = !playing; lastNow = performance.now(); updateUI(); };
 seekEl.oninput = () => {
   const st = stageObjs[activeStep]; if (!st) return;
+  const pl = activePlan(st);
   playing = false;
-  t = st.plan.T0 + (seekEl.value / 1000) * st.plan.DUR;
+  t = pl.T0 + (seekEl.value / 1000) * pl.DUR;
   updateStageFrame(st, t, true, false);
   updateUI();
 };
@@ -1724,14 +1882,15 @@ function animate(now) {
   let moved = false;
   if (viewMode === 'step' && stageObjs[activeStep] && playing) {
     const st = stageObjs[activeStep];
-    const r0 = ropeStatePlan(st.plan, t);
+    const pl = activePlan(st);
+    const r0 = ropeStatePlan(pl, t);
     const effSpeed = speed * (focusInfo ? focusInfo.slowMul : 1);
     t += dt * effSpeed;
-    const endT = st.plan.T0 + st.plan.DUR;
-    if (t >= endT) t = st.plan.T0 + (t - endT);
-    const r1 = ropeStatePlan(st.plan, t);
-    if (st.def.kind !== 'hop' && Math.floor((r1.psi - HIT) / TAU) > Math.floor((r0.psi - HIT) / TAU)) slap();
-    seekEl.value = Math.round(((t - st.plan.T0) / st.plan.DUR) * 1000);
+    const endT = pl.T0 + pl.DUR;
+    if (t >= endT) t = pl.T0 + (t - endT);
+    const r1 = ropeStatePlan(pl, t);
+    if (st.def.kind !== 'hop' && !r0.stop && !r1.stop && Math.floor((r1.psi - HIT) / TAU) > Math.floor((r0.psi - HIT) / TAU)) slap();
+    seekEl.value = Math.round(((t - pl.T0) / pl.DUR) * 1000);
     moved = true;
   }
 
@@ -1800,7 +1959,8 @@ function animate(now) {
       const fw = v3(0, 0, 1).applyQuaternion(q); fw.y = 0; fw.normalize();
 
       if (POV === 'J') {
-        const pp = personAtPlan(st.plan, Math.min(SEL, st.kids.length - 1), t);
+        const pl = activePlan(st);
+        const pp = personAtPlan(pl, Math.min(SEL, st.kids.length - 1), t);
         if (pp) {
           const dtJ = t - (JC ? JC.t : -9);
           if (!JC || Math.abs(dtJ) > 0.3) JC = { x: pp.x, z: pp.z, y: pp.y || 0, h: pp.h, t };
