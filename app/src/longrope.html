@@ -1167,12 +1167,25 @@ function makeMatTexture(color) {
 
 function addFloorGuide(group, kind) {
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 });
-  const seg = (a, b, w) => {
-    const l = Math.hypot(b.x - a.x, b.z - a.z);
-    const o = new THREE.Mesh(new THREE.BoxGeometry(w || 0.055, 0.004, l), lineMat);
-    o.position.set((a.x + b.x) / 2, 0.004, (a.z + b.z) / 2);
-    o.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
-    group.add(o);
+  // 線は1本ずつ物体にせず、平たい四角形を集めて1つの物体にする（描画の回数を減らす）
+  const segs = [];
+  const seg = (a, b, w) => { segs.push([a, b, w || 0.055]); };
+  const finish = (ret) => {
+    if (segs.length) {
+      const pos = new Float32Array(segs.length * 18);
+      let k = 0;
+      for (const [a, b, w] of segs) {
+        const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+        const nx = -(b.z - a.z) / l * w / 2, nz = (b.x - a.x) / l * w / 2;
+        const q = [[a.x + nx, a.z + nz], [a.x - nx, a.z - nz], [b.x - nx, b.z - nz], [b.x + nx, b.z + nz]];
+        for (const i of [0, 1, 2, 0, 2, 3]) { pos[k++] = q[i][0]; pos[k++] = 0.005; pos[k++] = q[i][1]; }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      lineMat.side = THREE.DoubleSide;
+      group.add(new THREE.Mesh(g, lineMat));
+    }
+    return ret;
   };
   const ring = (x, z, col) => {
     const r = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.30, 20), new THREE.MeshBasicMaterial({ color: col || '#ffe066' }));
@@ -1191,26 +1204,26 @@ function addFloorGuide(group, kind) {
     ring(-0.54, 0, '#ff8f00'); // とんっ（2歩目ジャンプ）
     ring(0.38, 0, '#ff8f00');  // とん（同じ足着地）
     ring(0.94, 0, '#ffe066');  // とん（出る）
-    return {};
+    return finish({});
   }
   if (kind === 'basic') {
     const band = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.24), new THREE.MeshBasicMaterial({ color: '#ffe066', transparent: true, opacity: 0.8 }));
     band.rotation.x = -Math.PI / 2;
     band.position.set(0, 0.005, 0);
     group.add(band);
-    return {};
+    return finish({});
   }
-  if (kind === 'wait') return { waitRing: ring(W0.x, W0.z, '#ffe066') };
+  if (kind === 'wait') return finish({ waitRing: ring(W0.x, W0.z, '#ffe066') });
   if (kind === 'enter') {
     const r = ring(W0.x, W0.z, '#ffe066');
     seg(W0, { x: 0, z: 0 }, 0.07);
-    return { waitRing: r };
+    return finish({ waitRing: r });
   }
   if (kind === 'cross') {
     ring(W0.x, W0.z, '#ffe066');
     seg(W0, E0, 0.07);
     ring(E0.x, E0.z, '#ffffff');
-    return {};
+    return finish({});
   }
   ['A', 'B'].forEach((k) => {
     const S = SIDE[k];
@@ -1219,7 +1232,7 @@ function addFloorGuide(group, kind) {
     for (let i = 1; i < P.length; i++) seg(P[i - 1], P[i], 0.05);
     ring(S.W.x, S.W.z, '#ffe066');
   });
-  return {};
+  return finish({});
 }
 
 function buildEditionWorld(edKey) {
@@ -1412,17 +1425,23 @@ function keepBubblesInView(st) {
   });
 }
 
+// 速さを変えた時は、見ている場面の動きだけを作り直す。ほかの場面は開いた時に作り直す（待ち時間を短くする）
+function ensurePlan(stObj) {
+  if (stObj.plan.bpm !== BPM) stObj.plan = buildPlanForKind(stObj.def.kind, BPM);
+  return stObj.plan;
+}
+
 function activePlan(stObj) {
   // ジャンプ練習の場面だけ：「反対の足で着地」のとび方
   if (altMode && stObj.def.kind === 'hop') {
-    if (!stObj.altPlan) stObj.altPlan = Object.assign(buildPlanForKind('hop', BPM, false), { alt: true });
+    if (!stObj.altPlan || stObj.altPlan.bpm !== BPM) stObj.altPlan = Object.assign(buildPlanForKind('hop', BPM, false), { alt: true });
     return stObj.altPlan;
   }
   if (failMode && editionKey === 'jumper') {
     if (!stObj.failPlan || stObj.failPlan.bpm !== BPM) stObj.failPlan = buildPlanForKind(stObj.def.kind, BPM, true);
     return stObj.failPlan;
   }
-  return stObj.plan;
+  return ensurePlan(stObj);
 }
 
 // overviewThin=true のときは8人ステージを4人に間引いてドローコールを削減（個別ズーム時は全員表示）
@@ -1721,8 +1740,10 @@ function enterStep(idx) {
   activeStep = Math.max(0, Math.min(ed.steps.length - 1, idx));
   viewMode = 'step';
   failMode = false; altMode = false;
-  stageObjs.forEach((st) => { st.group.visible = true; });
+  // ほかの場面はすぐ隠す（カメラが寄る間も描く数を減らす）
+  stageObjs.forEach((st, i) => { st.group.visible = (i === activeStep); });
   const stObj = stageObjs[activeStep];
+  ensurePlan(stObj);
   SEL = stObj.focusKid;
   fadeOn = !!MIX_KIDS[stObj.def.kind];
   fadeBtn.setAttribute('aria-pressed', String(fadeOn));
@@ -1824,11 +1845,12 @@ function setBPM(v) {
   if (v === BPM) return;
   BPM = v;
   bpmIn.value = BPM;
-  stageObjs.forEach((st) => {
-    st.plan = buildPlanForKind(st.def.kind, BPM);
-    if (st.idx !== activeStep) updateStageFrame(st, st.plan.T0 + st.plan.DUR * 0.25, false, true);
-  });
-  if (viewMode === 'step') { t = stageObjs[activeStep].plan.T0; updateStageFrame(stageObjs[activeStep], t, true, false); }
+  if (viewMode === 'step') {
+    const st = stageObjs[activeStep];
+    ensurePlan(st);
+    t = st.plan.T0;
+    updateStageFrame(st, t, true, false);
+  }
   updateUI();
 }
 bpmRow.querySelectorAll('[data-set]').forEach((b) => b.onclick = () => setBPM(+b.dataset.set));
@@ -1916,6 +1938,28 @@ function resize() {
 new ResizeObserver(resize).observe(stageEl);
 
 // ---- メインループ（30fps上限＋停止時は描画完全スキップ＋個別時は他ステージ非表示）
+// 調べる人向け：アドレスの末尾に #perf を付けて開くと、左下に「1秒の描画回数・描く物の数・1こまの時間」を出す
+const PERF = /(^|[#&])perf(&|=|$)/.test(String(location.hash || ''));
+let perfEl = null, perfN = 0, perfMs = 0, perfMax = 0, perfT0 = 0, frameStart = 0;
+if (PERF) {
+  perfEl = document.createElement('div');
+  perfEl.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99;background:rgba(0,0,0,.72);color:#fff;font:12px/1.4 monospace;padding:4px 6px;border-radius:4px;pointer-events:none;white-space:pre';
+  document.body.appendChild(perfEl);
+}
+function drawScene() {
+  renderer.render(scene, cam);
+  if (!PERF) return;
+  const end = performance.now(), ms = end - frameStart;
+  perfN++; perfMs += ms; perfMax = Math.max(perfMax, ms);
+  if (!perfT0) perfT0 = end;
+  if (end - perfT0 >= 1000) {
+    const mem = performance.memory ? '\nJSメモリ ' + (performance.memory.usedJSHeapSize / 1048576).toFixed(0) + ' MB' : '';
+    perfEl.textContent = '描画 ' + (perfN * 1000 / (end - perfT0)).toFixed(0) + ' 回/秒\n描く物 ' + renderer.info.render.calls +
+      '\n1こま ' + (perfMs / perfN).toFixed(1) + ' ms（最大 ' + perfMax.toFixed(1) + '）' + mem;
+    perfN = 0; perfMs = 0; perfMax = 0; perfT0 = end;
+  }
+}
+
 function animate(now) {
   requestAnimationFrame(animate);
   const dt = Math.min(0.08, (now - lastNow) / 1000);
@@ -2024,6 +2068,7 @@ function animate(now) {
   if (!dirty || !W || now - lastDraw < 33) return; // 30fps上限＆静止時スキップ
   dirty = false;
   lastDraw = now;
+  if (PERF) frameStart = performance.now();
 
   if (viewMode === 'step' && stageObjs[activeStep]) {
     updateStageFrame(stageObjs[activeStep], t, !POV, false);
@@ -2073,7 +2118,7 @@ function animate(now) {
         });
       }
       keepBubblesInView(st);
-      renderer.render(scene, cam);
+      drawScene();
       hid.forEach((r) => { r.visible = true; });
       return;
     }
@@ -2083,7 +2128,7 @@ function animate(now) {
   cam.lookAt(camCurLook);
   cam.updateProjectionMatrix();
   if (viewMode === 'step') keepBubblesInView(stageObjs[activeStep]);
-  renderer.render(scene, cam);
+  drawScene();
 }
 
 function initFromHash() {
