@@ -1845,10 +1845,14 @@ const povsEl = document.getElementById('povs');
 const bpmRow = document.getElementById('bpmRow');
 const bpmIn = document.getElementById('bpmIn');
 
+// 回し手編③〜⑤の合わせる相手（赤・青は2番、緑は2番と5番）。この3場面は「ほかをうすく」を初めから入れる（2026-12-13 利用者の指摘）
+const MIX_KIDS = { slow: [2], fast: [2], shift: [2, 5] };
 function applyFade() {
   const st = stageObjs[activeStep];
   if (!st) return;
-  st.kids.forEach((k, j) => k.setFade(fadeOn && j !== Math.min(SEL, st.kids.length - 1)));
+  // うすくしない子：えらんだ子と、回し手編③〜⑤の合わせる相手（赤・青・緑の2人）
+  const keep = new Set([Math.min(SEL, st.kids.length - 1)].concat(MIX_KIDS[st.def.kind] || []));
+  st.kids.forEach((k, j) => k.setFade(fadeOn && !keep.has(j)));
   dirty = true;
 }
 
@@ -1946,6 +1950,8 @@ function enterStep(idx) {
   stageObjs.forEach((st) => { st.group.visible = true; });
   const stObj = stageObjs[activeStep];
   SEL = stObj.focusKid;
+  fadeOn = !!MIX_KIDS[stObj.def.kind];
+  fadeBtn.setAttribute('aria-pressed', String(fadeOn));
   t = stObj.plan.T0;
   playing = true;
   POV = null; pYaw = 0; pPitch = 0; zoom = stObj.def.kind === 'hop' ? 0.78 : 1; JC = null; userOrbited = false;
