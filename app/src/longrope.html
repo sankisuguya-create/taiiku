@@ -34,7 +34,6 @@ h1{font-size:1.2rem;margin:0;letter-spacing:.02em}
 .stageBtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .stageBtn.failBtn[aria-pressed="true"]{background:#c9382b;border-color:#c9382b;color:#fff}
 .telop.failMode{border-color:#c9382b;background:#fff5f5;color:#8f1d14}
-.slowPill{position:absolute;left:12px;top:56px;background:rgba(224,118,28,.94);color:#fff;padding:5px 12px;border-radius:999px;font-weight:700;font-size:.84rem;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.16)}
 .beatBar{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.94);border:2px solid var(--line);border-radius:10px;padding:5px 10px;display:flex;align-items:center;gap:5px;pointer-events:none;box-shadow:0 2px 6px rgba(0,0,0,.10)}
 .beatBar .blbl{font-size:.76rem;font-weight:700;color:var(--muted);margin-right:2px}
 .beatBar .bdot{width:24px;height:24px;border-radius:50%;background:#e4ebf0;color:#5b6b76;font-size:.82rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;transition:transform .08s,background .08s}
@@ -97,7 +96,6 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 
   <div class="stage" id="stage">
     <div class="stepBadge" id="stepBadge"><span class="dotNum" id="badgeDot">全</span><span id="badgeText">全体マップ</span></div>
-    <div class="slowPill" id="slowPill" hidden>🐢 注目スロー：手元と足下</div>
     <div class="topRight">
       <button class="stageBtn failBtn" id="failToggle" hidden aria-pressed="false" aria-label="失敗例に切り替え">✕ 失敗例を見る</button>
       <button class="stageBtn" id="focusToggle" hidden aria-pressed="true" aria-label="見せ場カメラ注目を切り替え">注目カメラ ON</button>
@@ -1466,7 +1464,6 @@ const telopEl = document.getElementById('telop');
 const telopToggle = document.getElementById('telopToggle');
 const failToggle = document.getElementById('failToggle');
 const focusToggle = document.getElementById('focusToggle');
-const slowPill = document.getElementById('slowPill');
 const beatBar = document.getElementById('beatBar');
 const beatDots = [...beatBar.querySelectorAll('.bdot')];
 let showTelop = true, autoFocusSlow = true, userOrbited = false, failMode = false;
@@ -1497,7 +1494,6 @@ focusToggle.onclick = () => {
   userOrbited = false;
   focusToggle.setAttribute('aria-pressed', String(autoFocusSlow));
   focusToggle.textContent = autoFocusSlow ? '注目カメラ ON' : '注目カメラ OFF';
-  if (!autoFocusSlow) slowPill.hidden = true;
   dirty = true;
 };
 const fadeBtn = document.getElementById('fadeBtn');
@@ -1558,7 +1554,6 @@ function updateUI() {
     backMapBtn.hidden = true;
     failToggle.hidden = true;
     focusToggle.hidden = true;
-    slowPill.hidden = true;
     beatBar.hidden = true;
     fadeBtn.hidden = true;
     legendPill.hidden = true;
@@ -1869,16 +1864,12 @@ function animate(now) {
     } else if (k === 'basic') {
       const rsNow = ropeStatePlan(st.plan, t);
       const ph = ((rsNow.psi % TAU) + TAU) % TAU;
-      const hitZone = ph > 1.45 * Math.PI || ph < 0.2 * Math.PI;
       focusInfo = {
         slowMul: 1.0,
-        label: hitZone ? '⚡ 手元から床を『バシッ』と刈り取る' : '👀 手元フォーカス：白い真円にそって大きく回す',
         lookX: -1.10, lookY: 0.72, lookZ: 0.08, dist: 4.3, fAz: 1.05, fEl: 0.18,
       };
     }
   }
-  slowPill.hidden = !focusInfo;
-  if (focusInfo) slowPill.textContent = focusInfo.label;
 
   let moved = false;
   if (viewMode === 'step' && stageObjs[activeStep] && playing) {
