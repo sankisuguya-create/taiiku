@@ -18,6 +18,6 @@
 3. 学習BASE の自動処理が「教科の版を上げる」PR を作る（1時間以内）。**それをマージすると学校に届く**
 
 - 学習BASE で開く所：ホーム →「体育」→ ラインポートボール 作戦ボード（`…/exec?app=taiiku`）
-- 学習BASE の中で返すのは `gas/Taiiku.js`（ページを返すだけ。名簿・記録は使わない）
+- 学習BASE の中で返すのは `server/Taiiku.js`（ページを返すだけ。名簿・記録は使わない）
 - 手で作り直す時：`node tools/build-board.cjs ../flow-line-guide`
 - `linepb/board/index.html` は直接直さない（次の取りこみで上書きされる）。直すのは flow-line-guide の元のファイル

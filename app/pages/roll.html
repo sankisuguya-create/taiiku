@@ -841,7 +841,7 @@ resize(); setT(0); requestAnimationFrame(frame);
 <script>
 // ---- lib/scene.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
 // 場面と表示の段階（全ページ共通）。ページのボタンの作り（#techs の tech-…、#phases の ph0…、#speeds、#views、#play、#seek）を使う。
-// 指定は window.__SCENE（学習BASE のサーバー gas/Taiiku.js が渡す）か、URL の # の後ろ（プレビュー用。例 #ui=kid&tech=daijou&phase=2&speed=slow&view=横から&loop=1）。
+// 指定は window.__SCENE（学習BASE のサーバー server/Taiiku.js が渡す）か、URL の # の後ろ（プレビュー用。例 #ui=kid&tech=daijou&phase=2&speed=slow&view=横から&loop=1）。
 //   tech  技（ボタン tech-<tech> を押し、技の切り替えは隠す）
 //   phase 局面の番号（0から）。loop=1 なら、その局面の初めから次の局面の初めまでをくり返す
 //   speed vslow（とてもゆっくり）・slow（ゆっくり）・normal（実際の速さ）

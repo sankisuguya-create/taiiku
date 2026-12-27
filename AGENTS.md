@@ -22,7 +22,7 @@
 ## 置き場
 
 ```
-gas/Taiiku.js               学習BASE（learning-base）が取りこむサーバー。ページを返す（手順は app/README.md）
+server/Taiiku.js            学習BASE（learning-base）が取りこむサーバー。ページを返す（手順は app/README.md）
 app/src/<名前>.html         動きのページの元（直すのはこれ）
 app/pages/<名前>.html       動きのページ（tools/build.py が lib/ を埋め込んで作る生成物。直接直さない）
 app/src/<名前>.notes.md     手本の出典・読み取った時刻表・こつ・推定した部分・未確認
