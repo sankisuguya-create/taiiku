@@ -4,15 +4,15 @@
 
 ## アプリ（学習BASE の体育のページ）
 
-体育の教材は、学習BASE（learning-base）の体育のページとして配る（GAS は学習BASE の1つだけ）。作戦ボード（`linepb/`）と動きの教材（`app/`）を、`gas/Taiiku.js` が返す。単元・動きは学習BASE の目録に1動き＝1ページで載り、先生は学習BASE の画面の「公開」で表示／非表示を切り替える。taiiku の main にマージすると、学習BASE に版を上げる PR が自動でできる。手順は `app/README.md`。
+体育の教材は、学習BASE（learning-base）の体育のページとして配る（GAS は学習BASE の1つだけ）。作戦ボード（`linepb/`）と動きの教材（`app/`）を、`server/Taiiku.js` が返す。単元・動きは学習BASE の目録に1動き＝1ページで載り、先生は学習BASE の画面の「公開」で表示／非表示を切り替える。taiiku の main にマージすると、学習BASE に版を上げる PR が自動でできる。手順は `app/README.md`。
 
 ```
-gas/Taiiku.js    学習BASE が取りこむサーバー（ページを返す）
+server/Taiiku.js 学習BASE が取りこむサーバー（ページを返す）
 app/pages/*.html 動きのページ（生成物）
 app/src/*.html   動きのページの元（直すのはこれ）＋ *.notes.md（手本の読み取り記録）
 lib/mannequin.js 人形（全ページ共通）
 linepb/          ラインポートボールの作戦ボード
-oonawa/          大なわ 八の字とびのしくみ（国語「話し合い」用の GAS。Parameter-Simulater から移動。手順は oonawa/README.md）
+oonawa/          大なわ 八の字とびのしくみ（国語「話し合い」用の GAS。Parameter-Simulater から移動。手順は oonawa/README.md。貼るのは oonawa/gas/ の3つ）
 ```
 
 | 単元 | 動き | ページ |
