@@ -150,19 +150,21 @@ var CompareCore = (function () {
     while (a > 0 && F[a].foot < gA - 0.25 * L) a--;
     while (b < F.length - 1 && F[b].foot < gB - 0.2 * L) b++;
     if (a === c || b === c || F[F.length - 1].t - F[b].t < 0.12 || gB < gA - 0.6 * L) return null; // 着地の後まで読めていない時は、決めない
-    var k = -1;
-    for (var i = a + 1; i < b; i++) { var f = F[i];
-      if (f.wr.y < f.sh.y + 0.35 * L || Math.abs(f.sh.x - f.hp.x) < 0.5 * Math.abs(f.sh.y - f.hp.y)) continue; // 手が肩より下で、体が前へ倒れている間だけ
-      if (k < 0 || f.wr.y > F[k].wr.y) k = i; }
-    if (k < 0) return null;
-    var near = function (j) { return Math.hypot(F[j].wr.x - F[k].wr.x, F[j].wr.y - F[k].wr.y) < 0.2 * L; }, s = k, e = k; // 手が止まっている間
-    while (s - 1 > a && near(s - 1)) s--; while (e + 1 < b && near(e + 1)) e++;
-    var m = [F[a].t, (F[s].t + F[e].t) / 2, F[b].t], len = m[2] - m[0];
+    // 手をつく：体が最も倒れた時に近い姿勢（7割以上）の間で、手が肩の下へ初めて下りきった時。
+    // 「手がいちばん低い時」で決めると、着地の前かがみと取り違える（人の動画で0.5秒ずれた。2026-12-29）
+    var lean = function (f) { return Math.atan2(Math.abs(f.sh.x - f.hp.x), f.hp.y - f.sh.y); }, drop = function (f) { return f.wr.y - f.sh.y; }, top = 0, low = [], k = -1, i;
+    for (i = a + 1; i < b; i++) top = Math.max(top, lean(F[i]));
+    if (top < 0.6) return null; // 体が倒れていない（約35度未満）なら、跳び箱に手をついた形ではない
+    for (i = a + 1; i < b; i++) if (lean(F[i]) >= 0.7 * top) low.push(drop(F[i]));
+    low = med(low); // 1コマの読み違いに引っぱられないよう、いちばん低い所でなく真ん中の値
+    if (low < 0.5 * L) return null;
+    for (i = a + 1; i < b && k < 0; i++) if (lean(F[i]) >= 0.7 * top && drop(F[i]) >= 0.85 * low) k = i;
+    var m = [F[a].t, Math.min(F[k].t + 0.05, (F[k].t + F[b].t) / 2), F[b].t], len = m[2] - m[0];
     if (!(m[0] < m[1] && m[1] < m[2]) || len < 0.3 || len > 1.8) return null;
     return { m: m, dir: F[F.length - 1].hp.x >= F[0].hp.x ? 1 : -1 };
   }
   function poseAt(S, t) { // 読んだコマの間は、前後の点から補う
-    for (var i = 1; i < S.length; i++) if (S[i].t >= t) { var a = S[i - 1], b = S[i]; if (a.t > t + 0.02 || b.t - a.t > 0.11) return null; var f = Math.max(0, (t - a.t) / (b.t - a.t)); return a.lm.map(function (p, k) { return { x: p.x + (b.lm[k].x - p.x) * f, y: p.y + (b.lm[k].y - p.y) * f }; }); }
+    for (var i = 1; i < S.length; i++) if (S[i].t >= t) { var a = S[i - 1], b = S[i]; if (a.t > t + 0.02 || b.t - a.t > 0.11) return null; var f = Math.max(0, (t - a.t) / (b.t - a.t)); return a.lm.map(function (p, k) { return { x: p.x + (b.lm[k].x - p.x) * f, y: p.y + (b.lm[k].y - p.y) * f, v: Math.min(p.v, b.lm[k].v) }; }); }
     return null;
   }
   // 3つの瞬間を合わせて、手本の時刻 ⇔ その動画の時刻
@@ -308,7 +310,7 @@ if (typeof module !== 'undefined') module.exports = CompareCore;
     function one(c, v, clip) {
       var on = bones && clip && clip.w && !v.hidden; c.hidden = !on; if (!on) return; var b = c.parentNode; if (c.width !== b.clientWidth || c.height !== b.clientHeight) { c.width = b.clientWidth; c.height = b.clientHeight; }
       var g = c.getContext('2d'), r = full(clip), k = Math.min(c.width / r.w, c.height / r.h), ox = (c.width - r.w * k) / 2 - r.x * k, oy = (c.height - r.h * k) / 2 - r.y * k, best = C.poseAt(clip.poses, v.currentTime); g.clearRect(0, 0, c.width, c.height); if (!best) return;
-      g.lineCap = 'round'; [['#1d2a33', 8], ['#ffd400', 4]].forEach(function (q) { g.strokeStyle = q[0]; g.lineWidth = q[1]; g.beginPath(); EDGES.forEach(function (e) { var a = best[e[0]], z = best[e[1]]; g.moveTo(ox + a.x * k, oy + a.y * k); g.lineTo(ox + z.x * k, oy + z.y * k); }); g.stroke(); });
+      g.lineCap = 'round'; [['#1d2a33', 8], ['#ffd400', 4]].forEach(function (q) { g.strokeStyle = q[0]; g.lineWidth = q[1]; g.beginPath(); EDGES.forEach(function (e) { var a = best[e[0]], z = best[e[1]]; if (Math.min(a.v, z.v) < 0.6) return; /* 隠れて当て推量の手足は描かない */ g.moveTo(ox + a.x * k, oy + a.y * k); g.lineTo(ox + z.x * k, oy + z.y * k); }); g.stroke(); });
     } }
   function setTau(t) { tau = Math.max(tA[0], Math.min(tA[4], t)); draw(); }
   // 再生は自分の動画をそのまま遅く流し、相手の側を合わせる（1コマずつ動かすより端末が軽い）

@@ -234,7 +234,7 @@ details p{margin:8px 0}
     function one(c, v, clip) {
       var on = bones && clip && clip.w && !v.hidden; c.hidden = !on; if (!on) return; var b = c.parentNode; if (c.width !== b.clientWidth || c.height !== b.clientHeight) { c.width = b.clientWidth; c.height = b.clientHeight; }
       var g = c.getContext('2d'), r = full(clip), k = Math.min(c.width / r.w, c.height / r.h), ox = (c.width - r.w * k) / 2 - r.x * k, oy = (c.height - r.h * k) / 2 - r.y * k, best = C.poseAt(clip.poses, v.currentTime); g.clearRect(0, 0, c.width, c.height); if (!best) return;
-      g.lineCap = 'round'; [['#1d2a33', 8], ['#ffd400', 4]].forEach(function (q) { g.strokeStyle = q[0]; g.lineWidth = q[1]; g.beginPath(); EDGES.forEach(function (e) { var a = best[e[0]], z = best[e[1]]; g.moveTo(ox + a.x * k, oy + a.y * k); g.lineTo(ox + z.x * k, oy + z.y * k); }); g.stroke(); });
+      g.lineCap = 'round'; [['#1d2a33', 8], ['#ffd400', 4]].forEach(function (q) { g.strokeStyle = q[0]; g.lineWidth = q[1]; g.beginPath(); EDGES.forEach(function (e) { var a = best[e[0]], z = best[e[1]]; if (Math.min(a.v, z.v) < 0.6) return; /* 隠れて当て推量の手足は描かない */ g.moveTo(ox + a.x * k, oy + a.y * k); g.lineTo(ox + z.x * k, oy + z.y * k); }); g.stroke(); });
     } }
   function setTau(t) { tau = Math.max(tA[0], Math.min(tA[4], t)); draw(); }
   // 再生は自分の動画をそのまま遅く流し、相手の側を合わせる（1コマずつ動かすより端末が軽い）
