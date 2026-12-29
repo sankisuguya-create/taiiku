@@ -11,6 +11,7 @@ server/Taiiku.js 学習BASE が取りこむサーバー（ページを返す）
 app/pages/*.html 動きのページ（生成物）
 app/src/*.html   動きのページの元（直すのはこれ）＋ *.notes.md（手本の読み取り記録）
 lib/mannequin.js 人形（全ページ共通）
+prototypes/compare/ 動きをくらべる（試作）。とった動画とお手本を同じ瞬間で並べる。設計は design.md
 linepb/          ラインポートボールの作戦ボード
 oonawa/          大なわ 八の字とびのしくみ（国語「話し合い」用の GAS。Parameter-Simulater から移動。手順は oonawa/README.md。貼るのは oonawa/gas/ の3つ）
 ```

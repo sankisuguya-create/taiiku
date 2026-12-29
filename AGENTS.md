@@ -29,7 +29,7 @@ app/src/<名前>.notes.md     手本の出典・読み取った時刻表・こ�
 docs/methodology/           作り方の正本
 docs/mannequin.md           人形の仕様
 lib/mannequin.js            人形の組み立て（見た目の切り替え・関節）
-prototypes/                 過去の試作（参照用。改修しない）。prototypes/joints/ は関節の確認ページ（src.html から組み立て）
+prototypes/                 過去の試作（参照用。改修しない）。prototypes/compare/ だけは進行中の試作。prototypes/joints/ は関節の確認ページ（src.html から組み立て）
 tools/verify/               検証の道具（接点・加速度・可動域・干渉・腕の伸び）。coach.js は利用者の指摘を検査にしたもの
 ```
 
