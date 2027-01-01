@@ -7,7 +7,7 @@ const CLIPS=[{id:'zenten',page:'roll',tech:'zenten',name:'前転',floor:.04},{id
 const rd=f=>fs.readFileSync(path.join(R,f),'utf8');
 const pageOf=name=>rd(`app/src/${name}.html`).replace(/^\s*\/\/@include\s+(\S+)/gm,(m,f)=>rd(f)).replace(/=\s*buildMannequin\(THREE,\s*css\)/,()=>'=window.__fig=buildMannequin(THREE,css)');
 const enc=(a,k)=>Buffer.from(new Int16Array(a.map(x=>Math.round(x*k))).buffer).toString('base64');
-function solved(id){ const c=JSON.parse(rd(`models/child9/solved/${id}.json`)); return {n:c.n,dur:c.dur,floor:0,names:c.names,q:enc(c.q,32767),p:enc(c.p,8192),com:c.com,cop:c.cop,F:c.F,unsup:c.unsup}; }
+function solved(id){ const c=JSON.parse(rd(`models/child9/solved/${id}.json`)); return {n:c.n,dur:c.dur,fps:c.fps,floor:0,names:c.names,q:enc(c.q,32767),p:enc(c.p,8192),cop:c.cop,F:c.F}; }
 (async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}), out={fps:30,clips:{}};
   const one=async c=>{ const p=await b.newPage(); p.on('pageerror',e=>console.log('ページのエラー',c.id,e.message)); if(three) await p.route('**/three.min.js',r=>r.fulfill({path:path.resolve(three),contentType:'text/javascript'}));
     const f=path.join(require('os').tmpdir(),`bake_${process.pid}_${c.id}.html`); fs.writeFileSync(f,pageOf(c.page)); await p.goto('file://'+f); await p.waitForFunction(()=>window.__motion);
@@ -17,6 +17,6 @@ function solved(id){ const c=JSON.parse(rd(`models/child9/solved/${id}.json`)); 
       for(let i=0;i<N;i++){ M.setPose(Math.min(M.DUR,i/fps)); body.updateMatrixWorld(true); const p=V(),q=new THREE.Quaternion(),s=V(); body.matrixWorld.decompose(p,q,s); S.push({p,q,pel:J.pelvis.position.clone(),r:names.map(n=>J[n].quaternion.clone())}); }
       const e=(arr,k)=>{ const a=new Int16Array(arr.map(x=>Math.round(x*k))); let s=''; new Uint8Array(a.buffer).forEach(x=>s+=String.fromCharCode(x)); return btoa(s); };
       const Q=[]; S.forEach((s,i)=>s.r.concat([s.q]).forEach((q,j)=>{ const pq=i?(S[i-1].r.concat([S[i-1].q]))[j]:null; if(pq&&q.dot(pq)<0) q.set(-q.x,-q.y,-q.z,-q.w); Q.push(q.x,q.y,q.z,q.w); }));
-      return {n:N,dur:M.DUR,floor,names,q:e(Q,32767),p:e(S.flatMap(s=>[s.p.x,s.p.y,s.p.z]),8192)}; },c); await p.close(); fs.unlinkSync(f); return r; };
+      return {n:N,dur:M.DUR,fps,floor,names,q:e(Q,32767),p:e(S.flatMap(s=>[s.p.x,s.p.y,s.p.z]),8192)}; },c); await p.close(); fs.unlinkSync(f); return r; };
   const now=await Promise.all(CLIPS.map(c=>c.page?one(c):null)); CLIPS.forEach((c,i)=>{ out.clips[c.id]={name:c.name,now:now[i],child:solved(c.id)}; });
   fs.writeFileSync(path.join(R,'models/child9/motions.js'),'// 生成物：tools/child/bake.js で作る。直接直さない\nwindow.CHILD9_MOTION='+JSON.stringify(out)+';\n'); await b.close(); })();

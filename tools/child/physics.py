@@ -75,5 +75,5 @@ def clip(B,c,fps):
 if __name__=='__main__':
     B=Body(600); M=load('motions.js','window.CHILD9_MOTION')
     for id_,c in M['clips'].items():
-        Rw,pw=clip(B,c['child'],M['fps']); r=analyse(B,Rw,pw,1/M['fps'],c['child'].get('floor',0)/B.k); u=r['unsup']
+        Rw,pw=clip(B,c['child'],c['child']['fps']); r=analyse(B,Rw,pw,1/c['child']['fps'],c['child'].get('floor',0)/B.k); u=r['unsup']
         print(c['name'],'重心の高さ(最初)',r['c'][0].round(3),'床で出せない力(体重比) 平均%.2f 最大%.2f 0.1超%d%%'%(u.mean(),u.max(),100*(u>.1).mean()),'沈み%.1fcm'%(r['pen'].max()*100)); print('  ',' '.join('%.1f:%.2f'%(i/M['fps'],x) for i,x in enumerate(u) if i%3==0))

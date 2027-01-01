@@ -490,13 +490,13 @@ const clips={}; Object.entries(window.CHILD9_MOTION.clips).forEach(([id,c])=>{ c
 const A=new THREE.Quaternion(), B=new THREE.Quaternion();
 // 1コマで90°を超えて回る関節がある所は、間を補わず近い方のコマを出す（補うと、実際には無い途中の向きが見える）
 function jumps(c,a,b,m){ c.jump=c.jump||{}; if(c.jump[a]==null){ let r=false; for(let j=0;j<m-1&&!r;j++){ if(c.names[j][0]==='f'&&c.names[j][1]!=='r') continue; A.fromArray(c.q,(a*m+j)*4).normalize(); B.fromArray(c.q,(b*m+j)*4).normalize(); r=A.angleTo(B)>Math.PI/2; } c.jump[a]=r; } return c.jump[a]; }
-function clipPose(i,c,t){ const f=Math.min(c.n-1,t*window.CHILD9_MOTION.fps), a=Math.floor(f), b=Math.min(c.n-1,a+1), m=c.names.length+1, w=jumps(c,a,b,m)?Math.round(f-a):f-a;
+function clipPose(i,c,t){ const f=Math.min(c.n-1,t*c.fps), a=Math.floor(f), b=Math.min(c.n-1,a+1), m=c.names.length+1, w=jumps(c,a,b,m)?Math.round(f-a):f-a;
   const q=(o,j)=>{ A.fromArray(c.q,(a*m+j)*4).normalize(); B.fromArray(c.q,(b*m+j)*4).normalize(); o.quaternion.copy(A.slerp(B,w)); };
   c.names.forEach((n,j)=>q(joints[i][n],j)); q(figs[i].body,m-1); const p=k=>c.p[a*3+k]*(1-w)+c.p[b*3+k]*w; figs[i].body.position.set(p(0),p(1),p(2)); grounds[i].position.y=c.floor; }
 // 重心（点）と、床が体を押す力（線。長さは力の大きさ）。子どもの人形だけ
 const mk=scenes.map((s,i)=>{ if(!i) return null; const m=()=>new THREE.MeshBasicMaterial({color:0xc0330a,depthTest:false}), c=new THREE.Mesh(new THREE.SphereGeometry(.024,16,12),m()), l=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,1,8),m()); c.renderOrder=l.renderOrder=9; s.add(c,l); return {c,l}; });
 const UP=new THREE.Vector3(0,1,0), fv=new THREE.Vector3();
-function force(i,c,t){ const k=mk[i]; if(!k) return; k.c.visible=S.force; figs[i].com(k.c.position); const a=c?Math.round(Math.min(c.n-1,t*window.CHILD9_MOTION.fps)):0, p=c&&c.cop[a]; k.l.visible=S.force&&!!p; if(!p) return; fv.fromArray(c.F[a]).multiplyScalar(.5); const n=Math.max(.01,fv.length()); k.l.scale.y=n; k.l.position.fromArray(p).addScaledVector(fv,.5); k.l.quaternion.setFromUnitVectors(UP,fv.normalize()); }
+function force(i,c,t){ const k=mk[i]; if(!k) return; k.c.visible=S.force; figs[i].com(k.c.position); const u=c?Math.min(c.n-1,t*c.fps):0, a=Math.floor(u), b=c?Math.min(c.n-1,a+1):0, pa=c&&c.cop[a], pb=c&&c.cop[b], w=pa&&pb?u-a:pa?0:1, p=pa&&pb?pa.map((x,j)=>x*(1-w)+pb[j]*w):pa||pb; k.l.visible=S.force&&!!p; if(!p) return; fv.fromArray(c.F[a].map((x,j)=>(x*(1-w)+c.F[b][j]*w)*.5)); const n=Math.max(.01,fv.length()); k.l.scale.y=n; k.l.position.fromArray(p).addScaledVector(fv,.5); k.l.quaternion.setFromUnitVectors(UP,fv.normalize()); }
 // 可動域：1つの関節だけを、端から端まで動かす（上限は lib/child.js の LIM）
 const RANGE=[
  ['股関節を前に曲げる',0,L.hipFlex,(J,a)=>{J.hpR.rotation.x=-a*D;J.knR.rotation.x=Math.max(0,(a-L.hipStraight)/L.hipPerKnee)*D;}],
