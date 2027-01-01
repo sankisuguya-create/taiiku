@@ -12,6 +12,7 @@ def roll_goal(c):
     l['立つ時は足だけ']=(torch.sigmoid((t-2.15)*25)[:,None]*fn[:,~foot]).sum(1).mean()*3
     l['床から離れない']=(relu(.35-fn.sum(1))**2).mean()*8+(torch.sigmoid((t-1.15)*30)*torch.sigmoid((2.05-t)*30)*relu(h.min(1).values-.002)).mean()*60
     bh=c['bh']; l['頭の後ろがふれる']=(win(t,1.24,1.32)*relu(h[:,bh].min(1).values-.006)**2).mean()*3e3; w_=win(t,1.5,1.95); j=c['cols'].index('shF'); l['手はすねの前へ']=(w_*relu(Q[:,j]-95*D)**2).mean()*1.5; k=c['cols'].index('kn'); l['ひざをのばして押す']=(win(t,1.05,1.2)*relu(Q[:,k]-32*D)**2).mean()*1.5
+    vz=(c['c'][1:,2]-c['c'][:-1,2])/c['dt']; l['速さ']=(relu(vz-.95)**2).mean()*30
     hd=(fn*head).sum(1); l['頭に体重をのせない']=(relu(hd-.25)**2).mean()*6                                      # 頭の後ろは触れるだけ
     return l
 def cart_goal(c):
@@ -30,10 +31,19 @@ def cart_goal(c):
     wl,wr=[c['pw'][:,c['B'].ix[n],:] for n in('wrL','wrR')]; both=win(t,1.02,1.36); l['手は肩幅']=(both*relu(.27-(wr[:,0]-wl[:,0]))**2).mean()*60+(both*(wr[:,2]-wl[:,2])**2).mean()*20
     l['腰を高く']=(up*relu(.80-c['pw'][:,0,1])**2).mean()*40; return l
 def jump_goal(c):
-    """その場でのジャンプ：反動をつけて両足で踏み切り、重心を20cm上げて、ひざを曲げて着地する"""
-    t,D,Q,S=c['tm'],c['D'],c['Q'],c['S']; h,fn,f=c['h'],c['fn'],c['foot']; l={}; g=c['guess']; air=win(t,.84,1.16,.02)[:,None]; gr=1-win(t,.80,1.20,.03)
+    """その場でのジャンプ：反動をつけて両足で踏み切り、滞空0.42秒（跳躍高22cm＝8歳の実測の平均）で、ひざを曲げて着地する"""
+    t,D,Q,S=c['tm'],c['D'],c['Q'],c['S']; h,fn,f=c['h'],c['fn'],c['foot']; l={}; g=c['guess']; air=win(t,.80,1.22,.015)[:,None]; gr=1-win(t,.78,1.24,.02)
     l['始めと終わり']=(torch.cat([Q[:5]-g[:5],Q[-8:]-g[-8:]])**2).sum(1).mean()*3+(S[:,4:6]**2).mean()*5; l['空中']=(air*fn).sum(1).mean()*5+(air*relu(.01-h)).mean()*20; l['足をつく']=(gr*relu(h[:,f].min(1).values-.003)**2).mean()*3e3+(gr[:,None]*fn[:,~f]).sum(1).mean()*5
-    y=c['c'][:,1]; l['高さ']=(torch.logsumexp(y*200,0)/200-y[0]-.20)**2*40; l['その場']=((c['c'][-1,2]-c['c'][0,2])**2)*5; return l
+    l['その場']=((c['c'][-1,2]-c['c'][0,2])**2)*5; return l
+def back_goal(c):
+    """後転：しゃがんで腰から背中へ転がり、耳の横に手をついて押し、足の裏で立つ"""
+    t,D,Q,S=c['tm'],c['D'],c['Q'],c['S']; h,fn=c['h'],c['fn']; l={}; hand,foot,head=c['hand'],c['foot'],c['head']; g=c['guess']; col=c['cols'].index
+    l['始めと終わり']=(torch.cat([Q[:5]-g[:5],Q[-8:]-g[-8:]])**2).sum(1).mean()*3+((S[-8:,3]+2*torch.pi)**2).mean()*20+(S[:5,3]**2).mean()*20
+    on=win(t,1.42,1.86)[:,None]; l['手をつく']=(on*(h[:,hand]-.004)**2).mean()*900; l['手で押す']=(win(t,1.5,1.8)*relu(.45-(fn*hand).sum(1))**2).mean()*4
+    off=torch.sigmoid((1.25-t)*30)+torch.sigmoid((t-2.05)*30); l['手はほかではつかない']=(off[:,None]*fn[:,hand]).sum(1).mean()*3+(off[:,None]*relu(.03-h[:,hand])).mean()*20
+    l['足だけで立つ']=((win(t,-1,.5)+torch.sigmoid((t-2.1)*25))[:,None]*fn[:,~foot]).sum(1).mean()*3
+    l['床から離れない']=(relu(.35-fn.sum(1))**2).mean()*8+(win(t,.7,2.1)*relu(h.min(1).values-.002)).mean()*60; hd=(fn*head).sum(1); l['頭に体重をのせない']=(relu(hd-.3)**2).mean()*6
+    vz=-(c['c'][1:,2]-c['c'][:-1,2])/c['dt']; l['速さ']=(relu(vz-1.1)**2).mean()*30; return l
 STAND=dict(spine=0,spine2=0,chest=0,neck=0,head=0,shF=3,shA=8,shR=0,el=8,fr=80,wr=0,hpF=0,hpA=2,hpR=-5,kn=2,an=0,to=0)
 TASKS={
  'zenten':dict(name='前転',dur=3.0,cols=['spine','spine2','chest','neck','head','shF','shA','shR','el','fr','wr','hpF','hpA','hpR','kn','an','to'],goal=roll_goal,
@@ -54,7 +64,13 @@ TASKS={
   pos=[(0,[0,.64,0]),(.2,[0,.64,0]),(.55,[.10,.53,-.06]),(.82,[.30,.60,-.06]),(1.05,[.52,.78,0]),(1.25,[.70,.84,0]),(1.5,[.95,.74,0]),(1.68,[1.12,.60,-.04]),(1.9,[1.25,.58,-.04]),(2.3,[1.38,.64,0]),(2.8,[1.38,.64,0])],
   ori=[(0,[0,0,0]),(.2,[0,0,0]),(.55,[10,0,-30]),(.82,[10,0,-90]),(1.05,[0,0,-145]),(1.25,[0,0,-185]),(1.5,[0,0,-240]),(1.68,[10,0,-285]),(1.9,[10,0,-325]),(2.3,[0,0,-360]),(2.8,[0,0,-360])]),
  'jump':dict(name='その場ジャンプ',dur=2.0,fps=50,knot=.07,goal=jump_goal,cols=['spine','spine2','chest','neck','head','shF','shA','shR','el','fr','wr','hpF','hpA','hpR','kn','an','to'],
-  pose=[(0,STAND),(.1,{}),(.5,dict(hpF=75,kn=80,an=-25,spine=10,spine2=5,shF=-45,el=15,neck=-5)),(.78,dict(hpF=0,kn=3,an=45,to=35,spine=0,spine2=0,shF=150,el=20,neck=0)),(1.0,dict(hpF=10,kn=12,an=35,to=0,shF=140)),(1.2,dict(hpF=20,kn=20,an=5,shF=90)),(1.45,dict(hpF=70,kn=78,an=-24,spine=8,shF=40)),(1.85,STAND),(2.0,STAND)],
-  pos=[(0,[0,.669,0]),(.1,[0,.669,0]),(.5,[0,.50,-.08]),(.78,[0,.75,0]),(1.0,[0,.88,0]),(1.2,[0,.72,0]),(1.45,[0,.49,-.08]),(1.85,[0,.669,0]),(2.0,[0,.669,0])],
+  pose=[(0,STAND),(.1,{}),(.5,dict(hpF=75,kn=80,an=-25,spine=10,spine2=5,shF=-45,el=15,neck=-5)),(.78,dict(hpF=0,kn=3,an=45,to=35,spine=0,spine2=0,shF=150,el=20,neck=0)),(1.0,dict(hpF=10,kn=10,an=40,to=0,shF=140)),(1.22,dict(hpF=18,kn=18,an=20,shF=90)),(1.47,dict(hpF=70,kn=78,an=-24,spine=8,shF=40)),(1.85,STAND),(2.0,STAND)],
+  pos=[(0,[0,.669,0]),(.1,[0,.669,0]),(.5,[0,.50,-.08]),(.78,[0,.75,0]),(1.01,[0,.95,0]),(1.22,[0,.73,0]),(1.47,[0,.47,-.08]),(1.85,[0,.669,0]),(2.0,[0,.669,0])],
   ori=[(0,[0,0,0]),(.1,[0,0,0]),(.5,[28,0,0]),(.78,[0,0,0]),(1.2,[5,0,0]),(1.45,[25,0,0]),(1.85,[0,0,0]),(2.0,[0,0,0])]),
+ 'koten':dict(name='後転',dur=3.0,goal=back_goal,cols=['spine','spine2','chest','neck','head','shF','shA','shR','el','fr','wr','hpF','hpA','hpR','kn','an','to'],gw=dict(fr=.6,wr=.5,to=.4,an=.5),
+  pose=[(0,STAND),(.15,{}),(.6,dict(hpF=115,kn=128,an=-25,spine=22,spine2=14,chest=6,neck=15,head=8,shF=80,shR=20,el=40,fr=110)),(.9,dict(hpF=125,kn=125,an=-5,spine=28,spine2=20,chest=10,neck=40,head=18,shF=120,el=100,wr=-30)),
+   (1.15,dict(hpF=125,kn=95,an=20,spine=31,spine2=23,neck=46,head=20,shF=150,el=130,fr=120,wr=-65)),(1.45,dict(hpF=125,kn=90,an=10,shF=155,el=125,wr=-72)),(1.75,dict(hpF=112,kn=80,an=-5,to=30,shF=140,el=75,wr=-70)),
+   (2.0,dict(hpF=110,kn=95,an=-20,to=30,spine=25,spine2=18,neck=25,shF=100,el=25,wr=-45)),(2.3,dict(hpF=95,kn=105,an=-27,to=0,spine=15,spine2=8,chest=4,neck=5,head=0,shF=60,wr=-10)),(2.75,STAND),(3.0,STAND)],
+  pos=[(0,[0,.669,0]),(.15,[0,.669,0]),(.6,[0,.24,-.13]),(.9,[0,.11,-.30]),(1.15,[0,.14,-.50]),(1.45,[0,.34,-.72]),(1.75,[0,.46,-1.0]),(2.0,[0,.42,-1.2]),(2.3,[0,.36,-1.30]),(2.75,[0,.669,-1.2]),(3.0,[0,.669,-1.2])],
+  ori=[(0,[0,0,0]),(.15,[0,0,0]),(.6,[15,0,0]),(.9,[-50,0,0]),(1.15,[-115,0,0]),(1.45,[-185,0,0]),(1.75,[-245,0,0]),(2.0,[-298,0,0]),(2.3,[-328,0,0]),(2.75,[-360,0,0]),(3.0,[-360,0,0])]),
 }

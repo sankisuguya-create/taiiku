@@ -24,7 +24,8 @@ button,select{font:inherit;height:var(--target);width:100%;border:2px solid var(
 button[aria-pressed=true]{background:var(--solid-on);border-color:var(--solid-on);color:#fff;font-weight:700}
 button:active{background:#D7E8F8;color:var(--ink)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--solid-on);outline-offset:2px}
-#clip{grid-template-columns:repeat(4,1fr)}
+#clip{grid-template-columns:repeat(5,1fr)}
+#clip button{padding:0}
 .play{display:grid;grid-template-columns:160px 160px 320px 1fr;gap:16px;align-items:end}
 .play input{display:block;width:100%;height:var(--target);margin:0;accent-color:var(--solid-on)}
 .play output{display:block;height:24px;font-weight:700}
@@ -43,7 +44,7 @@ details p{margin:0 0 16px;max-width:60em}
 <h1>子どもの人形の比較（8歳平均の体格）</h1>
 <div class="stage" id="stage"><div class="names"><div>今の人形<span id="nowcap">公開中のページの動き</span></div><div>実用版<span>児童の端末用</span></div><div>精巧版<span>映像用</span></div></div></div>
 <div class="controls" id="controls">
-  <fieldset class="field"><legend>動き</legend><div class="seg" id="clip"><button data-v="zenten">前転</button><button data-v="sokuten">側転</button><button data-v="jump">ジャンプ</button><button data-v="range">可動域</button></div></fieldset>
+  <fieldset class="field"><legend>動き</legend><div class="seg" id="clip"><button data-v="zenten">前転</button><button data-v="koten">後転</button><button data-v="sokuten">側転</button><button data-v="jump">ジャンプ</button><button data-v="range">可動域</button></div></fieldset>
   <fieldset class="field"><legend>精巧版の表示</legend><div class="seg" id="look"><button data-v="ref">体操服</button><button data-v="muscle">筋</button><button data-v="bone">骨</button></div></fieldset>
   <fieldset class="field"><legend>見る向き（図の上を横になぞっても回る）</legend><div class="seg" id="view"><button data-v="0">正面</button><button data-v="90">横</button><button data-v="180">後ろ</button></div></fieldset>
 </div>
@@ -110,7 +111,7 @@ const RANGE=[
  ['背中を丸める',0,L.trunkFlex,(J,a)=>{J.spine.rotation.x=a*33/70*D;J.spine2.rotation.x=a*25/70*D;J.chest.rotation.x=a*12/70*D;}],
  ['背中を反らす',0,L.trunkExt,(J,a)=>{J.spine.rotation.x=-a*12/41*D;J.spine2.rotation.x=-a*16/41*D;J.chest.rotation.x=-a*13/41*D;}]];
 RANGE.forEach((r,i)=>$('joint').add(new Option(r[0],i)));
-const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,sokuten:0,jump:0,range:0},force:true,play:false};
+const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,koten:0,sokuten:0,jump:0,range:0},force:true,play:false};
 const dur=()=>S.clip==='range'?2.5:clips[S.clip].child.dur;
 const C=new THREE.Vector3();
 function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x,f); grounds[i].position.y=/足首/.test(R[0])?-.4:0; }

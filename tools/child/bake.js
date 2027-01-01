@@ -3,7 +3,7 @@
 // 使い方: node tools/child/bake.js [three.min.js のパス]  → models/child9/motions.js
 const {chromium}=require('playwright'), fs=require('fs'), path=require('path');
 const R=path.resolve(__dirname,'../..'), three=process.argv[2];
-const CLIPS=[{id:'zenten',page:'roll',tech:'zenten',name:'前転',floor:.04},{id:'sokuten',page:'cartwheel',name:'側転',floor:.016},{id:'jump',name:'その場ジャンプ'}];
+const CLIPS=[{id:'zenten',page:'roll',tech:'zenten',name:'前転',floor:.04},{id:'koten',name:'後転'},{id:'sokuten',page:'cartwheel',name:'側転',floor:.016},{id:'jump',name:'その場ジャンプ'}];
 const rd=f=>fs.readFileSync(path.join(R,f),'utf8');
 const pageOf=name=>rd(`app/src/${name}.html`).replace(/^\s*\/\/@include\s+(\S+)/gm,(m,f)=>rd(f)).replace(/=\s*buildMannequin\(THREE,\s*css\)/,()=>'=window.__fig=buildMannequin(THREE,css)');
 const enc=(a,k)=>Buffer.from(new Int16Array(a.map(x=>Math.round(x*k))).buffer).toString('base64');
