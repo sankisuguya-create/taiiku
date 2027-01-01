@@ -29,11 +29,13 @@ def bones_of():
        'chest':[T(i) for i in range(1,8)]+[disk(T(i)) for i in range(1,8)]+['Manubrium','Body of sternum','Xiphoid process']+[f'Left {o.lower()} rib' for o in ORD]+[f'Left {o.lower()} costal cartilage' for o in ORD[:7]],
        'neck':[C(i) for i in range(2,8)]+[disk(C(i)) for i in range(3,8)]+[disk('Axis')],'head':['Atlas','Frontal bone','Occipital bone','Sphenoid bone','Ethmoid','Mandible','Vomer']+[f'Left {n}' for n in ('temporal bone','parietal bone','maxilla','zygomatic bone','nasal bone','palatine bone')]+[f'Left {a} {b}' for a in('upper','lower') for b in('central secondary incisor tooth','lateral secondary incisor tooth','secondary canine tooth','first secondary premolar tooth','second secondary premolar tooth','first secondary molar tooth')],
        'clL':['Left clavicle','Left scapula'],'shL':['Left humerus'],'elL':['Left ulna'],'frL':['Left radius'],
-       'wrL':[f'Left {n}' for n in('scaphoid','lunate','triquetral','pisiform','trapezium','trapezoid','capitate','hamate')]+[f'Left {o.lower()} metacarpal bone' for o in ORD[:5]],
+       'wrL':[f'Left {n}' for n in('scaphoid','lunate','triquetral','pisiform','trapezium','trapezoid','capitate','hamate')]+[f'Left {o.lower()} metacarpal bone' for o in ORD[1:5]],
        'hpL':['Left femur'],'knL':['Left tibia','Left fibula','Left patella'],
        'anL':['Left calcaneus','Left talus','Navicular bone of left foot','Left cuboid bone']+[f'Left {n} cuneiform bone' for n in('medial','intermediate','lateral')]+[f'Left {o.lower()} metatarsal bone' for o in ORD[:5]],
        'toL':[f'{p} phalanx of left {t} toe' for p in('Proximal','Middle','Distal') for t in('big','second','third','fourth','little')]}
-    for i,n in enumerate(FING): S[f'f{i}aL']=[f'Proximal phalanx of left {n}']; S[f'f{i}bL']=[f'Middle phalanx of left {n}',f'Distal phalanx of left {n}']
+    S['f0aL']=['Left first metacarpal bone']; S['f0bL']=['Proximal phalanx of left thumb','Distal phalanx of left thumb']   # 親指の付け根の関節は中手骨の根もと
+    for i,n in enumerate(FING):
+      if i: S[f'f{i}aL']=[f'Proximal phalanx of left {n}']; S[f'f{i}bL']=[f'Middle phalanx of left {n}',f'Distal phalanx of left {n}']
     return S
 # 皮膚のすぐ下で見え、動きの説明に使う主な筋肉（名前, 日本語, つながる体節）
 TR=['spine','spine2','chest']
@@ -71,6 +73,7 @@ def adult_joints(A):
         v=g(n); c=v.mean(0); ax=np.linalg.svd(v-c,full_matrices=False)[2][0]; s=(v-c)@ax; e=[c+ax*s.min(),c+ax*s.max()]; return sorted(e,key=lambda p:np.linalg.norm(p-ref))
     tip={}
     for i,n in enumerate(FING):
+        if i==0: P['f0aL'],P['f0bL']=ends('Left first metacarpal bone',P['wrL']); tip[0]=ends('Distal phalanx of left thumb',P['f0bL'])[1]; continue
         mc=ends(f'Left {ORD[i].lower()} metacarpal bone',P['wrL'])[1]; P[f'f{i}aL'],e=ends(f'Proximal phalanx of left {n}',mc); P[f'f{i}bL']=e; tip[i]=ends(f'Distal phalanx of left {n}',e)[1]
     return P,tip
 def adult_frames(P,tip):

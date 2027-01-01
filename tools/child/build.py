@@ -24,6 +24,32 @@ def EYE(z,f):
     """本人の左の目玉の中心"""
     comp=trimesh.graph.connected_components(np.r_[f[:,[0,1]],f[:,[1,2]]],nodes=np.arange(len(z))); e=[z[c] for c in comp if len(c)==72]; c=[(a.min(0)+a.max(0))/2 for a in e]; return max(c,key=lambda q:q[0])
 
+def cut(F,sv,arrs,mask=None,eps=.05):
+    """頂点の値 sv が0になる線で三角形を切る。arrs は頂点ごとの値（新しい頂点では間の値にする）。線の両側の面は頂点を共有するのですき間ができない"""
+    sv=sv.copy(); E=np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]); a,b=sv[E[:,0]],sv[E[:,1]]; x=(a*b<0); t=np.abs(a)/(np.abs(a)+np.abs(b)+1e-12); sv[E[x&(t<eps)][:,0]]=0; sv[E[x&(t>1-eps)][:,1]]=0
+    G=F if mask is None else F[mask]; E=np.unique(np.sort(np.concatenate([G[:,[0,1]],G[:,[1,2]],G[:,[2,0]]]),1),axis=0); E=E[sv[E[:,0]]*sv[E[:,1]]<0]; n=len(sv); new={(i,j):n+k for k,(i,j) in enumerate(E)}
+    t=(np.abs(sv[E[:,0]])/(np.abs(sv[E[:,0]])+np.abs(sv[E[:,1]]))); ext=lambda A:np.concatenate([A,A[E[:,0]]*(1-t if A.ndim==1 else (1-t)[:,None])+A[E[:,1]]*(t if A.ndim==1 else t[:,None])])
+    out=[]; src=[]; get=lambda i,j:new.get((min(i,j),max(i,j)))
+    hit=np.isin(F,np.unique(E)).sum(1)>=2 if len(E) else np.zeros(len(F),bool)
+    for fi in np.where(hit)[0]:
+        p=F[fi]; m=[get(p[0],p[1]),get(p[1],p[2]),get(p[2],p[0])]; k=sum(q is not None for q in m)
+        if k==0: hit[fi]=False; continue
+        if k==1:
+            r=next(i for i in range(3) if m[i] is not None); a,b,c=p[r],p[(r+1)%3],p[(r+2)%3]; T_=[[a,m[r],c],[m[r],b,c]]
+        else:
+            r=next(i for i in range(3) if m[i] is None); a,b,c=p[r],p[(r+1)%3],p[(r+2)%3]; u,v=m[(r+1)%3],m[(r+2)%3]; T_=[[u,c,v],[a,b,u],[a,u,v]]
+        out+=T_; src+=[fi]*len(T_)
+    F2=np.concatenate([F[~hit],np.array(out,int).reshape(-1,3)]); return F2,[ext(A) for A in arrs],np.concatenate([np.where(~hit)[0],np.array(src,int)])
+
+def fill(F,arrs,ok=lambda loop:True):
+    """面の穴を、穴の中心の点と縁を結んでふさぐ。返り値の最後は足した面の数"""
+    de={(a,b) for t in F.tolist() for a,b in((t[0],t[1]),(t[1],t[2]),(t[2],t[0]))}; nx={a:b for a,b in de if (b,a) not in de}; add=[]
+    while nx:
+        st=next(iter(nx)); cu=nx.pop(st); lp=[st]
+        while cu!=st and cu in nx: lp.append(cu); cu=nx.pop(cu)
+        if 3<=len(lp)<80 and ok(lp): c=len(arrs[0]); arrs=[np.r_[A,A[lp].mean(0)[None]] for A in arrs]; add+=[[lp[(i+1)%len(lp)],lp[i],c] for i in range(len(lp))]
+    return np.r_[F,np.array(add,int).reshape(-1,3)],arrs,len(add)
+
 class Surface:
     """点から面までの、符号つきの距離（外が正）と外向きの向き。近い頂点のまわりの三角形だけを調べる"""
     def __init__(s,V,F,k=3):
@@ -136,14 +162,15 @@ def main(src):
     vz,vb=z.copy(),v.copy(); S_=dict(sleeve=s_sleeve,short=s_short,waist=s_waist,neck=s_neck,hair=s_hair,shoe=s_shoe); shirt,shorts,hair,shoe=parts_of(S_)
     cloth=(shirt|shorts).astype(float); k=(shirt|shorts|shoe).astype(float)
     for _ in range(3): k=np.minimum(k,LL@k)
-    flat=((shirt&isT)|(shorts&isT&(z[:,1]>Pz['spine'][1]-.03))).astype(float)                              # 胴は特に強くならす
+    flat=((shirt&isT)|(shorts&isT&(z[:,1]>Pz['spine'][1]-.075))).astype(float)                              # 胴は特に強くならす
     for _ in range(3): flat=np.minimum(flat,LL@flat)
-    def dress(X):
+    def dress(X,slim=False):   # slim＝ならすと少しやせる方式。脇と股で面が重ならないので、はみ出しの判定に使う
         sm=X.copy()
-        for _ in range(25): sm=sm*.3+(LL@sm)*.7
+        for _ in range(25 if slim else 0): sm=sm*.3+(LL@sm)*.7
+        for _ in range(0 if slim else 30): sm=sm+(LL@sm-sm)*.6; sm=sm+(LL@sm-sm)*-.62     # 太さを変えずにならす（縮めて、同じだけ戻す）
         X2=X*(1-k[:,None])+sm*k[:,None]; sm=X2.copy()
         # 胴：高さと向きごとの太さを、なめらかな曲面（向き3次・高さ6分割）に当てはめる。体の細かい凹凸は残らず、太さは変わらない
-        m_=(shirt&isT)|(shorts&isT&(z[:,1]>Pz['spine'][1]-.03)); y0_,y1_=X[m_][:,1].min(),X[m_][:,1].max(); zc_=np.median(X[m_][:,2]); th_=np.arctan2(X2[:,0],X2[:,2]-zc_); yy=(X2[:,1]-y0_)/(y1_-y0_); r_=np.hypot(X2[:,0],X2[:,2]-zc_)
+        m_=(shirt&isT)|(shorts&isT&(z[:,1]>Pz['spine'][1]-.075)); y0_,y1_=X[m_][:,1].min(),X[m_][:,1].max(); zc_=np.median(X[m_][:,2]); th_=np.arctan2(X2[:,0],X2[:,2]-zc_); yy=(X2[:,1]-y0_)/(y1_-y0_); r_=np.hypot(X2[:,0],X2[:,2]-zc_)
         hat=np.stack([(lambda u:np.where(u<.5,.75-u*u,np.where(u<1.5,.5*(1.5-u)**2,0)))(np.abs(yy*4-i+.0)) for i in range(-1,6)],1); four=np.stack([np.cos(n*th_) for n in range(4)],1); Bm=(hat[:,:,None]*four[:,None,:]).reshape(len(X),-1)
         co=np.linalg.lstsq(np.r_[Bm[m_],np.eye(Bm.shape[1])*.3],np.r_[r_[m_],np.zeros(Bm.shape[1])],rcond=None)[0]; r2=Bm@co
         f2=flat.copy()
@@ -153,13 +180,10 @@ def main(src):
         n1=normals(sm,f); amt=cloth*.008+flat*.004+shoe*.007+hair*.010
         for _ in range(2): amt=amt*.5+(LL@amt)*.5
         return sm+n1*amt[:,None]
-    zz=dress(vz); vbd=dress(vb); h0=hair.copy(); hair=np.zeros_like(hair); h1=dress(v); zshell=zero_pose(h1,W,P,R,Pz2); hair=h0   # zshell：骨や筋肉を見る時の透ける皮膚（髪の厚みなし）
+    zz=dress(vz); vbd=dress(vb); h0=hair.copy(); hair=np.zeros_like(hair); h1=dress(v,True); zshell=zero_pose(dress(v),W,P,R,Pz2); hair=h0   # zshell：骨や筋肉を見る時の透ける皮膚（髪の厚みなし）
     s_sleeve=np.where(isarm,.55+(zz[:,1]-Pz['shL'][1])/np.linalg.norm(off['elL']),9.); s_short=np.where(isleg,.5+(zz[:,1]-Pz['hpL'][1])/np.linalg.norm(off['knL']),9.); s_waist=np.where(isT|isleg,Pz['spine'][1]+.012-zz[:,1],-9.); s_shoe=np.where(isleg,Pz['anL'][1]+.014-zz[:,1],-9.)
     s_neck=Pz['neck'][1]+.004+.15*(Pz['neck'][2]-zz[:,2])-zz[:,1]; W=W.copy()
-    for nme,sv,lim in(('sleeve',s_sleeve,.5),('short',s_short,.5),('waist',s_waist,.1),('neck',s_neck,.1),('hair',s_hair,.1),('shoe',s_shoe,.1)): (zz,vbd,W),S_[nme]=snap([zz,vbd,W],sv,f,lim)
-    shirt,shorts,hair,shoe=parts_of(S_)
-    fm=lambda q,all_=True:(q[f].all(1))
-    fcol=np.zeros(len(f),int); fcol[fm(shirt)]=1; fcol[fm(shorts)]=2; fcol[fm(hair)]=3; fcol[fm(shoe)]=4
+    cloth_f=dict(sleeve=np.clip(s_sleeve,-.3,.3),short=np.clip(s_short,-.3,.3),waist=np.clip(s_waist,-.05,.05),neck=np.clip(s_neck,-.05,.05),hair=np.clip(s_hair,-.03,.03),shoe=np.clip(s_shoe,-.05,.05),arm=armw+W[:,IDX['shTL']]+W[:,IDX['shTR']]-.5,leg=legw-.5,head=hdw-.5)
     # ---- 骨 ----
     def side(n): return n.startswith('Left') or ' left ' in n
     sk_parts=[]   # (種類, 名前, 頂点, 面, 重み)
@@ -189,6 +213,8 @@ def main(src):
             if 'phalanx' in n: big=160
             add('bone',n,VV,F,w,big,side(n),bc)
     tree={j:cKDTree(np.concatenate(q)) for j,q in bone_pts.items()}; tree['frL']=cKDTree(np.concatenate(bone_pts['frL']))
+    ixW=np.where(W[:,[IDX[x] for x in('pelvis','spine','spine2','chest')]].sum(1)>.9)[0]; tW=cKDTree(z[ixW])
+    def wskin(q): d_,i=tW.query(q,k=8); w_=1/(d_+.004)**2; r_=(W[ixW[i]]*w_[:,None]).sum(0); return r_/r_.sum()
     FLAT={'大殿筋','中殿筋','大胸筋','僧帽筋','棘下筋','菱形筋','外腹斜筋','前鋸筋','腸骨筋','三角筋','大内転筋'}
     for src_n,ja,js in MUS:
         V=[];F=[];n=0
@@ -200,6 +226,7 @@ def main(src):
         for _ in range(12): w=w*.4+(LL@w)*.6
         w/=np.maximum(w.sum(1,keepdims=True),1e-9); VV=sum(w[:,[i]]*M[j](V) for i,j in enumerate(js)); ww=np.zeros((len(V),len(NAMES)))
         for i,j in enumerate(js): ww[:,IDX[j]]+=w[:,i]
+        if ja=='外腹斜筋': ww=np.stack([wskin(q) for q in VV])
         tn=np.ones(len(V)) if '腱' in ja else np.zeros(len(V)) if ja in FLAT else tendon(V)
         if ja in('浅指屈筋','総指伸筋','長趾伸筋','長腓骨筋','前脛骨筋','橈側手根屈筋','尺側手根伸筋'): tn=np.maximum(tn,S((ww[:,[IDX[x] for x in js[1:] if x[:2] in('wr','an','to') or x[0]=='f' and x[1].isdigit()]].sum(1)-.05)/.3))
         add('muscle',ja,VV,F,ww,1100,True,np.round(tn*4).astype(int))
@@ -220,7 +247,7 @@ def main(src):
     for u,o in enumerate(org):
         fu=u/(len(org)-1); via=np.array([sh_[0]*.86,sh_[1]-.052-.022*fu,back(.07,sh_[1]-.06)+.018+.012*fu]); e_=ins+np.array([0,.007-.014*fu,0]); r=[];
         for v_ in np.linspace(0,1,17):
-            q=(1-v_)**2*o+2*v_*(1-v_)*(via*1.0+(via-(o+e_)/2)*.55)+v_**2*e_; h=S((v_-.62)/.3); q1,n_=onbody(q,.022); r.append((q1*(1-h)+q*h,n_)); ww.append((wtrunk(q[1]),S((v_-.45)/.5)))
+            q=(1-v_)**2*o+2*v_*(1-v_)*(via*1.0+(via-(o+e_)/2)*.55)+v_**2*e_; h=S((v_-.62)/.3); q1,n_=onbody(q,.022); r.append((q1*(1-h)+q*h,n_)); ww.append((wskin(q1),S((v_-.45)/.5)))
         rows.append(r)
     G=np.array([[q_[0] for q_ in r_] for r_ in rows])
     for _ in range(6): H_=G.copy(); H_[1:-1]+=.5*(G[:-2]+G[2:]-2*G[1:-1])*.5; H_[:,1:-1]+=.5*(G[:,:-2]+G[:,2:]-2*G[:,1:-1])*.5; H_[:,-1]=G[:,-1]; G=H_
@@ -230,7 +257,7 @@ def main(src):
     hb=next(p_[2] for p_ in sk_parts if p_[1]=='Left hip bone'); pu=hb[np.abs(hb[:,0])<.022]; pu=pu[pu[:,2]>pu[:,2].max()-.010]; puy,puz=pu[:,1].max()-.004,pu[:,2].max()+.001; yb_=puy   # 下端は恥骨の上の縁の前
     for x0 in np.linspace(.0035,1,9):
         r=[]
-        for v_ in np.linspace(0,1,25): y=yb_+(yt-yb_)*v_; wd=.018+.020*S(v_*1.6); q=np.array([.003+(wd-.003)*(x0 if x0<1 else 1),y,0]); fr=zb[(np.abs(zb[:,1]-y)<.02)&(np.abs(zb[:,0]-q[0])<.015)][:,2].max(); q[2]=fr; q1,n_=under(q,.0055); h=1-S(v_/.45); q1[2]=q1[2]*(1-h)+min(q1[2],puz+.004)*h; r.append((q1,n_)); ww.append(wtrunk(y))
+        for v_ in np.linspace(0,1,25): y=yb_+(yt-yb_)*v_; wd=.018+.020*S(v_*1.6); q=np.array([.003+(wd-.003)*(x0 if x0<1 else 1),y,0]); fr=zb[(np.abs(zb[:,1]-y)<.02)&(np.abs(zb[:,0]-q[0])<.015)][:,2].max(); q[2]=fr; q1,n_=under(q,.0055); h=1-S(v_/.45); q1[2]=q1[2]*(1-h)+min(q1[2],puz+.004)*h; r.append((q1,n_)); ww.append(wskin(q1))
         rows.append(r)
     V,F=sheet(rows,.005); wl=np.array(ww); add('muscle','腹直筋（作図）',V,F,np.r_[wl,wl],9999,True)
     r1=rows[0]; c0=np.array([q_[0]*[0,1,1] for q_ in r1]); nn_=np.array([0,0,-1.]); V,F=sheet([[(q_+[dx,0,-.0005],nn_) for q_ in c0] for dx in(-.0062,0,.0062)],.003); wl=np.array(ww[:25]*3); add('muscle','白線（作図）',V,F,np.r_[wl,wl],9999,False,4)
@@ -254,7 +281,7 @@ def main(src):
     for k,L in rep.items(): print(k,'はみ出し 前 %.1f%% → 後 %.1f%%（動かした量 平均%.1fmm）'%(100*np.mean([a[1] for a in L]),100*np.mean([a[3] for a in L]),np.mean([a[5] for a in L])),'残り',[(a[0],round(a[3]*100),round(a[4],1)) for a in sorted(L,key=lambda a:-a[4])[:14:2]])
     # 目玉・口の中など、表から見えない部品を落とす
     comp=trimesh.graph.connected_components(f[:,[0,1]].tolist()+f[:,[1,2]].tolist(),nodes=np.arange(len(z))); comp=sorted(comp,key=len,reverse=True); print('皮膚の部品',[len(c) for c in comp][:6])
-    data=dict(z=z,zz=zz,vb=vbd,P=P,R=R,f=f,W=W,fcol=fcol,limbs=(armw+W[:,IDX['shTL']]+W[:,IDX['shTR']],legw),off=off,Pz=Pz2,dz=dz,parts=sk_parts,info=info,rep=rep,zshell=zshell,comp=[np.array(c) for c in comp]); 
+    data=dict(z=z,zz=zz,vb=vbd,P=P,R=R,f=f,W=W,cloth=cloth_f,eye=eye_c,off=off,Pz=Pz2,dz=dz,parts=sk_parts,info=info,rep=rep,zshell=zshell,comp=[np.array(c) for c in comp]); 
     if len(sys.argv)>2: import pickle; pickle.dump(data,open(sys.argv[2],'wb'))
     return data
 
@@ -268,22 +295,27 @@ def pack(V,F,W,**ex):
     for k,x in ex.items(): d[k]=b64(np.asarray(x).astype('u1'))
     return d
 def emit(d):
-    z,zz,f,W,fcol=d['z'],d['zz'],d['f'],d['W'],d['fcol']; off,Pz=d['off'],d['Pz']
-    k=1.6/np.ptp(z[:,1]); y0=z[:,1].min(); hip=Pz['pelvis']; tf=lambda V:(V-[0,y0,0])*k
+    z,zz,f,W=d['z'],d['zz'],d['f'],d['W']; off,Pz=d['off'],d['Pz']
+    k=1.6/np.ptp(z[:,1]); y0=zz[:,1].min(); hip=Pz['pelvis']; tf=lambda V:(V-[0,y0,0])*k
     joints={n:[round(float(x*k),5) for x in off[n]] for n in NAMES}; joints['pelvis']=[0,round(float((hip[1]-y0)*k),5),0]
     shift=np.array([0,0,hip[2]*k])
     tf2=lambda V:tf(V)-shift
     names=dict(TREE); idx=lambda *a:[IDX[x] for x in a]
     # 皮膚：いちばん大きい部品と目玉だけを使う
-    main_c=d['comp'][0]; eyes=[c for c in d['comp'][1:] if len(c)==72]; keep=np.zeros(len(z),bool); keep[main_c]=True; cav=d['info']['cavity']; f=f.copy(); f0=f; f=f[~cav]; fcol=fcol[~cav]
+    main_c=d['comp'][0]; eyes=[c for c in d['comp'][1:] if len(c)==72]; keep=np.zeros(len(z),bool); keep[main_c]=True; cav=d['info']['cavity']; f=f.copy(); f0=f; f=f[~cav]
     def sub(V,mask,F,*rest): ix=np.where(mask)[0]; m=-np.ones(len(V),int); m[ix]=np.arange(len(ix)); F2=F[mask[F].all(1)]; return V[ix],m[F2],*[r[ix] for r in rest]
-    V,F,w,zb,vb,zsh=sub(zz,keep,f,W,z,d['vb'],d['zshell']); fc=fcol[keep[f].all(1)]
+    V,F,w,zb,vb,zsh=sub(zz,keep,f,W,z,d['vb'],d['zshell'])
     from scipy.spatial import cKDTree as KT
     # 面ごとに色を決め、色の境目で頂点を分ける（境目をはっきりさせる）
     # 法線は色で分ける前の面でならす
     enc=lambda n:np.round(n*127).astype('i1').view('u1')
-    nn=normals(V,F); key=F*16+fc[:,None]; u,inv=np.unique(key.ravel(),return_inverse=True)
-    ref=dict(skin=pack(tf2(V[u//16]),inv.reshape(-1,3),w[u//16],c=u%16,nr=enc(nn[u//16])))
+    nn=normals(V,F); cn=list(d['cloth']); ar=[V,w,nn]+[d['cloth'][q][keep] for q in cn]; Fc,ar,nm_=fill(F,ar,lambda lp:V[lp][:,1].mean()<d['eye'][1]-.03)   # 口の中は描かず、暗い色でふさぐ
+    ar.append(np.r_[np.zeros(len(V)),np.ones(len(ar[0])-len(V))])
+    for q in('hair','neck','waist','sleeve','short','shoe'): Fc,ar,_=cut(Fc,ar[3+cn.index(q)],ar)
+    Vc,wc,nc=ar[:3]; m_={q:ar[3+i][Fc].mean(1) for i,q in enumerate(cn)}; fc=np.zeros(len(Fc),int)
+    fc[(m_['leg']<0)&(m_['head']<0)&(m_['sleeve']>=0)&(m_['neck']>=0)&(m_['waist']<=0)]=1; fc[(m_['arm']<0)&(m_['short']>=0)&(m_['waist']>0)]=2; fc[(m_['hair']>=0)]=3; fc[(m_['leg']>0)&(m_['shoe']>=0)]=4; fc[ar[-1][Fc].max(1)>0]=3
+    nc=nc/np.maximum(np.linalg.norm(nc,axis=1,keepdims=True),1e-9); key=Fc*16+fc[:,None]; u,inv=np.unique(key.ravel(),return_inverse=True)
+    ref=dict(skin=pack(tf2(Vc[u//16]),inv.reshape(-1,3),wc[u//16],c=u%16,nr=enc(nc[u//16])))
     ref['shell']=pack(tf2(zsh),F,w)
     ev=np.concatenate([z[c_] for c_ in eyes]); mp=-np.ones(len(z),int); mp[np.concatenate(eyes)]=np.arange(len(ev)); ef=f0[(mp[f0]>=0).all(1)]
     ec=np.concatenate([(z[c_][:,2]>z[c_][:,2].max()-.0035).astype(int) for c_ in eyes]); ref['eyes']=pack(tf2(ev),mp[ef],np.concatenate([W[c_] for c_ in eyes]),c=ec)
@@ -296,46 +328,49 @@ def emit(d):
     # ---- 実用版：形だけを残して面を減らす。色は今のドール型の約束（右＝濃い・左＝明るい・腕の裏・手のひら＝肌色） ----
     # 腕を開いた姿勢で減らす（気をつけの姿勢だと、手と太ももの面がくっつく）
     import pyfqmr
-    LV=lap(F,len(vb)); g0=lambda *b_:w[:,idx(*b_)].sum(1); soft=np.clip(g0('head')*1.2,0,1)*.9+np.clip(g0('anL','anR','toL','toR'),0,1)*.9; sm=vb.copy()
-    for _ in range(14): sm=sm*(1-.5*soft[:,None])+(LV@sm)*.5*soft[:,None]     # 顔・耳・足の指の細部は捨てる
+    V0r,w0r=V,w; F,(vb,w),_=fill(F,[vb,w])     # 目と口の穴をふさぐ
+    LV=lap(F,len(vb)); g0=lambda *b_:w[:,idx(*b_)].sum(1); so_=np.clip(np.stack([g0('head')*1.2,g0('anL','anR','toL','toR')]),0,1); sm=vb.copy()
+    for i in range(220):     # 顔・耳・足の指の細部は捨てる（頭の大きさは変えない）
+        for l_ in(.6,-.63 if i>6 else -.5): sm=sm+(LV@sm-sm)*l_*so_.sum(0).clip(0,1)[:,None]
+    soft=np.zeros(len(vb))
     vb0=vb; vb=sm+normals(sm,F)*(.0015*soft)[:,None]
-    half=(vb0[F][:,:,0]>-1e-5).all(1); hv=np.unique(F[half]); mp2=-np.ones(len(vb),int); mp2[hv]=np.arange(len(hv)); ms=pyfqmr.Simplify(); ms.setMesh(vb[hv],mp2[F[half]]); ms.simplify_mesh(target_count=1600,aggressiveness=4,preserve_border=False,verbose=False)
+    half=(vb0[F][:,:,0]>-1e-5).all(1); hv=np.unique(F[half]); mp2=-np.ones(len(vb),int); mp2[hv]=np.arange(len(hv)); ms=pyfqmr.Simplify(); ms.setMesh(vb[hv],mp2[F[half]]); ms.simplify_mesh(target_count=1500,aggressiveness=4,preserve_border=False,verbose=False)
     Qh,Fh,_=ms.getMesh(); Qh=np.asarray(Qh,float); Fh=np.asarray(Fh,int); e_=np.sort(np.concatenate([Fh[:,[0,1]],Fh[:,[1,2]],Fh[:,[2,0]]]),1); ue,ct=np.unique(e_,axis=0,return_counts=True); bd=np.unique(ue[ct==1]); bd=bd[np.abs(Qh[bd,0])<.02]; Qh[bd,0]=0
     nb=np.setdiff1d(np.arange(len(Qh)),bd); mir=np.arange(len(Qh)); mir[nb]=len(Qh)+np.arange(len(nb)); Q=np.r_[Qh,Qh[nb]*[-1,1,1]]; Fs=np.r_[Fh,mir[Fh][:,::-1]]
     dd,ii=KT(vb).query(Q,k=3); iw=1/(dd+1e-5); ws=(w[ii]*iw[:,:,None]).sum(1); ws/=ws.sum(1,keepdims=True)
-    def snapq(Q,ws,sv,F,lim=1):
-        e=np.unique(np.sort(np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]),1),axis=0); a_,b_=sv[e[:,0]],sv[e[:,1]]; kk=(a_*b_<0)&(np.abs(a_)<lim)&(np.abs(b_)<lim); best={}
-        for (p_,q_) in e[kk]:
-            t=abs(sv[p_])/(abs(sv[p_])+abs(sv[q_])); n_,f_,x=(p_,q_,t) if t<.5 else (q_,p_,1-t)
-            if x<best.get(n_,(0,.45))[1]: best[n_]=(f_,x)
-        Q,ws,sv=Q.copy(),ws.copy(),sv.copy(); Q0,w0=Q.copy(),ws.copy()
-        for n_,(f_,x) in best.items(): Q[n_]=Q0[n_]*(1-x)+Q0[f_]*x; ws[n_]=w0[n_]*(1-x)+w0[f_]*x; sv[n_]=0
-        return Q,ws,sv
-    g=lambda *b_:ws[:,idx(*b_)].sum(1); ALLF=lambda s_:[f'f{i}{c_}{s_}' for i in range(5) for c_ in 'ab']
-    LIMB={}
+    g=lambda *b_:ws[:,idx(*b_)].sum(1); ALLF=lambda s_:[f'f{i}{c_}{s_}' for i in range(5) for c_ in 'ab']; Vs=zero_pose(Q,ws,d['P'],d['R'],d['Pz']); Q0,Fs0=Q,Fs
+    fd={}; eye=d['eye']
+    for s_,sg in(('R',-1),('L',1)):
+        fd['arm'+s_]=g(*[x+s_ for x in('sh','shT','el','fr','frT','wr')],*ALLF(s_))-.5; fd['hand'+s_]=Pz['wr'+s_][1]+.004-Vs[:,1]
+        fd['leg'+s_]=np.minimum((Pz['hp'+s_][1]-.012+.62*(Vs[:,0]*sg-Pz['hpL'][0])-Vs[:,1])*12,np.minimum((g(*[x+s_ for x in('hp','hpT','kn','an','to')])-.03)*12,Vs[:,0]*sg*12+1e-6)); fd['back'+s_]=Vs[:,2]-Pz['sh'+s_][2]
+    fd['head']=g('head')-.5; ax=np.abs(Vs[:,0]); ex=eye[1]
+    fd['tx1']=.011-ax; fd['tx2']=.040-ax; fd['ty1']=Vs[:,1]-(ex-.011); fd['ty2']=(ex+.011)-Vs[:,1]; fd['ty3']=Vs[:,1]-(ex-.056)          # 顔の正面のT（両目の高さの横棒＋鼻から口の縦棒）
+    bx,by=.052,Pz['shL'][1]; fd['bx1']=ax-(bx-.0045); fd['bx2']=(bx+.0045)-ax; fd['bx3']=(bx+.036)-ax; fd['by1']=Vs[:,1]-(by-.088); fd['by2']=Vs[:,1]-(by-.079); fd['by3']=(by-.012)-Vs[:,1]   # 肩甲骨の印（内側の縦線＋下の横線）
+    fn=list(fd); ar=[Q,ws,Vs,normals(Vs,Fs)]+[fd[q] for q in fn]; A_=lambda q:ar[4+fn.index(q)]; fm=lambda q:A_(q)[Fs].mean(1)
+    def go(q,mask=None):
+        global_=cut(Fs,A_(q),ar,mask); return global_[0],global_[1]
+    for q in('armR','armL','legR','legL','head'): Fs,ar=go(q)
     for s_ in 'RL':
-        for nme,js_ in(('arm',['sh','shT','el','fr','frT','wr']),('leg',['hp','hpT','kn','an','to'])):
-            pass
-            sg=1 if s_=='L' else -1; Zq=zero_pose(Q,ws,d['P'],d['R'],d['Pz']); inj=g(*[x+s_ for x in js_],*(ALLF(s_) if nme=='arm' else []))>.02
-            sv=(-((Q-d['P']['sh'+s_])@d['R']['sh'+s_])[:,1]-.012) if nme=='arm' else (Pz['hp'+s_][1]-.012+.62*(Zq[:,0]*sg-Pz['hpL'][0])-Zq[:,1])
-            sv=np.where(inj,sv*12,-9.); Q,ws,sv=snapq(Q,ws,sv,Fs); LIMB[nme+s_]=sv
-    Vs=zero_pose(Q,ws,d['P'],d['R'],d['Pz'])
-    for s_ in 'RL':     # 腕の表裏・手のひらと甲の境目（腕の中心線より後ろ＝裏）
-        sv=np.where(LIMB['arm'+s_]>=0,(Vs[:,2]-Pz['sh'+s_][2])*20,9); Q,ws,sv=snapq(Q,ws,sv,Fs,2); Vs=zero_pose(Q,ws,d['P'],d['R'],d['Pz']); LIMB['back'+s_]=sv
-        sv=g('wr'+s_,*ALLF(s_))-.5; Q,ws,sv=snapq(Q,ws,sv,Fs); Vs=zero_pose(Q,ws,d['P'],d['R'],d['Pz']); LIMB['hand'+s_]=sv
-    sv=g('head')-.5; Q,ws,sv=snapq(Q,ws,sv,Fs); Vs=zero_pose(Q,ws,d['P'],d['R'],d['Pz'])
-    role=np.zeros(len(Fs),int); al_=lambda q:(q[Fs].mean(1)>=0)  # 0胴 1頭 2右 3左 4右腕の裏 5左腕の裏 6手のひら 7手の甲
-    role[al_(sv)]=1
+        Fs,ar=go('hand'+s_,fm('arm'+s_)>0); Fs,ar=go('back'+s_,fm('arm'+s_)>0)
+    face=lambda:(fm('head')>0)&(ar[3][Fs][:,:,2].mean(1)>.25)&(np.abs(ar[2][Fs][:,:,1].mean(1)-ex)<.075)&(np.abs(ar[2][Fs][:,:,0]).min(1)<.045)
+    for q in('tx1','tx2','ty1','ty2','ty3'): Fs,ar=go(q,face())
+    rear=lambda:(fm('head')<0)&(fm('armR')<0)&(fm('armL')<0)&(ar[3][Fs][:,:,2].mean(1)<-.2)&(np.abs(ar[2][Fs][:,:,1].mean(1)-by+.05)<.06)&(np.abs(ar[2][Fs][:,:,0]).mean(1)<.11)
+    for q in('bx1','bx2','bx3','by1','by2','by3'): Fs,ar=go(q,rear())
+    Q,ws,Vs,ns=ar[:4]; ns=ns/np.maximum(np.linalg.norm(ns,axis=1,keepdims=True),1e-9); P_=lambda *q:np.logical_and.reduce([fm(x)>0 for x in q])
+    role=np.zeros(len(Fs),int)  # 0胴 1頭 2右 3左 4右腕の裏 5左腕の裏 6手のひら 7手の甲 8顔のT 9肩甲骨の印
+    F_,R_=face(),rear(); role[P_('head')]=1; role[F_&((P_('tx2','ty1','ty2'))|(P_('tx1','ty3')&~P_('ty1')))]=8; role[R_&((P_('bx1','bx2','by1','by3'))|(P_('bx1','bx3','by1')&~P_('by2')))]=9
     for s_,a,b in(('R',2,4),('L',3,5)):
-        A_=al_(LIMB['arm'+s_]); H_=al_(LIMB['hand'+s_]); bk=Vs[Fs][:,:,2].mean(1)<Pz['sh'+s_][2]; role[A_]=np.where(bk[A_],b,a); role[H_]=np.where(bk[H_],7,6); role[al_(LIMB['leg'+s_])]=a
-    ns=normals(Vs,Fs); key=Fs*16+role[:,None]; u,inv=np.unique(key.ravel(),return_inverse=True)
+        am,hm,bk,lg=P_('arm'+s_),P_('hand'+s_)&P_('arm'+s_),~P_('back'+s_),P_('leg'+s_); role[am]=np.where(bk[am],b,a); role[hm]=np.where(bk[hm],7,6); role[lg&~am]=a
+    key=Fs*16+role[:,None]; u,inv=np.unique(key.ravel(),return_inverse=True)
     use=dict(body=pack(tf2(Vs[u//16]),inv.reshape(-1,3),ws[u//16],c=u%16,nr=enc(ns[u//16])))
     # 形の差（実寸 mm）：基準の皮膚と実用版の面のあいだの距離
-    a,b_=Surface(vb0,F),Surface(Q,Fs,6); uq=np.unique(F); d1=np.zeros(len(vb0)); d1[uq]=np.abs(b_(vb0[uq])[0])*1000; d2=np.abs(a(Q)[0])*1000; dist=np.r_[d1[uq],d2]
+    a,b_=Surface(vb0,F),Surface(Q0,Fs0,6); uq=np.unique(F); d1=np.zeros(len(vb0)); d1[uq]=np.abs(b_(vb0[uq])[0])*1000; d2=np.abs(a(Q0)[0])*1000; dist=np.r_[d1[uq],d2]
     by=w.argmax(1); print('実用版の差 体節別 平均/95%', {NAMES[j]:(float(round(d1[by==j].mean(),1)),float(round(np.percentile(d1[by==j],95),1))) for j in np.unique(by) if (by==j).sum()>20 and NAMES[j][-1]!='R'}); im=d1.argmax(); print('最大',d1.max().round(1),NAMES[by[im]],vb0[im].round(3))
-    hc=V[w[:,IDX['head']]>.5]; rng=np.random.default_rng(0)
+    hc=V0r[w0r[:,IDX['head']]>.5]; rng=np.random.default_rng(0)
     meta=dict(names=NAMES,parent=[IDX[p] if p else -1 for _,p in TREE],joints=joints,realHeight=HEIGHT_M,scale=float(k),
       headC=[round(float(x),4) for x in ((tf2(hc).max(0)+tf2(hc).min(0))/2-tf2(Pz['head'][None])[0])],headR=[round(float(x),4) for x in np.ptp(tf2(hc),axis=0)/2],
+      rollR={j_:round(float((Pz[j_][2]-V0r[(np.abs(V0r[:,1]-Pz[j_][1]-(.0 if j_!='pelvis' else -.02))<.03)&(np.abs(V0r[:,0])<.05)][:,2].min())*k),4) for j_ in('neck','chest','spine2','spine','pelvis')},   # 背中で転がる時の、関節から背中の面までの厚み
+      tips={f'f{i}':round(float((Pz[f'f{i}bL'][1]-V0r[w0r[:,IDX[f'f{i}bL']]>.5][:,1].min())*k),4) for i in range(5)},   # 指の先の関節から指先までの長さ
       handTip=[round(float(x*k),4) for x in (Pz['f2bL']-Pz['wrL'])], footFront=float((z[W[:,IDX['toL']]>.3][:,2].max()-Pz['anL'][2])*k))
     rep=dict(real={k_:round(x,3) for k_,x in d['info'].items() if k_!='cavity'},shape_mm=dict(mean=round(float(dist.mean()),2),p95=round(float(np.percentile(dist,95)),2),max=round(float(dist.max()),2)),
       triangles=dict(reference_skin=len(F),reference_bone=ref['bone']['t'],reference_muscle=ref['muscle']['t'],practical=len(Fs)),
