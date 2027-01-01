@@ -434,14 +434,15 @@ function buildChild(THREE, css, opts){
   function armIK(sd,target,pole){ J_['cl'+sd].rotation.set(0,0,0); J_['fr'+sd].quaternion.set(0,0,0,1);
     for(let it=0;it<3;it++){ root.updateMatrixWorld(true); MQ.solve2(J_['sh'+sd],J_['el'+sd],J_['cl'+sd].worldToLocal(target.clone()),pole,A1,A2,-1); if(it<2) MQ.applyRhythm(sd); }
     root.updateMatrixWorld(true); }
-  // ---- 可動域（度）。出典と年齢は docs/child-model.md。背骨の横曲げとひねり・鎖骨・手首・指は子どもの値が見つからず、今の人形の一般値のまま ----
-  const LIM={hipFlex:136,hipExt:23,hipAbd:41,hipAdd:20,hipRot:45,knee:146,ankleUp:20,ankleLoad:50,ankleDown:58,shoulder:175,neckFlex:73,neckExt:88,neckRot:81,neckSide:52,trunkFlex:70,trunkExt:41,elbow:151,pron:81,sup:90,
-    hipStraight:77, hipPerKnee:0.5};   // 太ももの裏（ハムストリングス）：股関節の曲げ ≦ 77°＋ひざの曲げ×0.5
+  // ---- 可動域（度）。出典と年齢は docs/child-model.md。背骨の横曲げとひねり・鎖骨・指は子どもの値が見つからず、今の人形の一般値のまま ----
+  const LIM={hipFlex:136,hipExt:23,hipAbd:46,hipAdd:24,hipRot:45,knee:146,ankleUp:20,ankleLoad:50,ankleDown:58,shoulder:175,neckFlex:70,neckExt:81,neckRot:81,neckSide:52,trunkFlex:70,trunkExt:41,elbow:151,pron:81,sup:90,
+    wristFlex:78,wristExt:76,wristRad:22,wristUln:37,
+    hipStraight:79, hipPerKnee:0.42};   // 太ももの裏（ハムストリングス）：ひざ0°で79°、ひざ26°で90°。股関節の曲げ ≦ 79°＋ひざの曲げ×0.42
   const ROM=Object.assign({},MQ.ROM,{knR:{x:[0,LIM.knee]},knL:{x:[0,LIM.knee]},elR:{x:[-LIM.elbow,0]},elL:{x:[-LIM.elbow,0]},
     // 手のひらが前（回外しきった形）が0。回内の向きへ 回内＋回外 の全範囲、反対へはほとんど回らない
     frR:{x:[0,0],y:[-5,LIM.pron+LIM.sup],z:[0,0]},frL:{x:[0,0],y:[-LIM.pron-LIM.sup,5],z:[0,0]},
-    // 首（6〜12歳）：曲げ73・反り88・ひねり81・横52。首の根もと（neck）と頭の付け根（head）への分け方は仮定（ひねりは半分強が頭の付け根）
-    neck:{x:[-56,50],y:[-37,37],z:[-40,40]}, head:{x:[-32,23],y:[-44,44],z:[-12,12]},
+    // 首：曲げ70・反り81（3〜9歳）、ひねり81・横52（6〜12歳）。首の根もと（neck）と頭の付け根（head）への分け方は仮定（ひねりは半分強が頭の付け根）
+    neck:{x:[-51,48],y:[-37,37],z:[-40,40]}, head:{x:[-30,22],y:[-44,44],z:[-12,12]},
     // 背骨：腰の曲げ56・反り22（5〜11歳）＋胸の曲げ14・反り19（若い大人）を、3つの関節に分ける
     spine:Object.assign({},MQ.ROM.spine,{x:[-12,33]}), spine2:Object.assign({},MQ.ROM.spine2,{x:[-16,25]}), chest:Object.assign({},MQ.ROM.chest,{x:[-13,12]})});
   Object.assign(MQ.ROM,ROM);   // distributeTwist・bendSpine・aimHead が見る表も同じにする
@@ -460,7 +461,8 @@ function buildChild(THREE, css, opts){
   function angles(){ const o={}; const v=new THREE.Vector3(); ['R','L'].forEach(sd=>{ v.set(0,-1,0).applyQuaternion(J_['hp'+sd].quaternion); o['hip'+sd]=Math.atan2(v.z,-v.y)/D; o['abd'+sd]=Math.asin(Math.max(-1,Math.min(1,v.x*(sd==='R'?-1:1))))/D;
       o['knee'+sd]=J_['kn'+sd].rotation.x/D; o['elbow'+sd]=-J_['el'+sd].rotation.x/D; v.set(0,0,1).applyQuaternion(J_['an'+sd].quaternion); o['ankle'+sd]=Math.asin(Math.max(-1,Math.min(1,-v.y)))/D; }); return o; }
   function over(){ const a=angles(), r=[], t=(n,v,m)=>{ if(v>m+1) r.push({name:n,value:v,limit:m}); }; ['R','L'].forEach(sd=>{ const s=sd==='R'?'右':'左', hip=((a['hip'+sd]%360)+360)%360, h=hip>250?hip-360:hip;
-      t(s+'股関節の曲げ',h,hipMax(a['knee'+sd])); t(s+'股関節の反り',-h,LIM.hipExt); t(s+'ひざの曲げ',a['knee'+sd],LIM.knee); t(s+'ひじの曲げ',a['elbow'+sd],LIM.elbow); t(s+'股関節の外開き',h<60?a['abd'+sd]:0,LIM.hipAbd); t(s+'股関節の内寄せ',h<60?-a['abd'+sd]:0,LIM.hipAdd); t(s+'足首を反らす',-a['ankle'+sd],LIM.ankleLoad); t(s+'足首を伸ばす',a['ankle'+sd],LIM.ankleDown); });
+      t(s+'股関節の曲げ',h,hipMax(a['knee'+sd])); t(s+'股関節の反り',-h,LIM.hipExt); t(s+'ひざの曲げ',a['knee'+sd],LIM.knee); t(s+'ひじの曲げ',a['elbow'+sd],LIM.elbow); t(s+'股関節の外開き',h<60?a['abd'+sd]:0,LIM.hipAbd); t(s+'股関節の内寄せ',h<60?-a['abd'+sd]:0,LIM.hipAdd); t(s+'足首を反らす',-a['ankle'+sd],LIM.ankleLoad); t(s+'足首を伸ばす',a['ankle'+sd],LIM.ankleDown);
+      const w=new THREE.Vector3(0,-1,0).applyQuaternion(J_['wr'+sd].quaternion), wf=Math.atan2(w.z,-w.y)/D; t(s+'手首の曲げ',wf,LIM.wristFlex); t(s+'手首の反り',-wf,LIM.wristExt); });
     const e=new THREE.Euler(); [['neck','首の根もと'],['head','頭の付け根'],['spine','腰'],['spine2','背中'],['chest','胸']].forEach(([n,s])=>{ e.setFromQuaternion(J_[n].quaternion,'YXZ'); [['x','反り','曲げ'],['y','ひねり','ひねり'],['z','横曲げ','横曲げ']].forEach(([k,m,p])=>{ const d=e[k]/D, [lo,hi]=ROM[n][k]; t(s+'の'+p,d,hi); t(s+'の'+m,-d,-lo); }); }); return r; }
   root.updateMatrixWorld(true);
   return Object.assign({},MQ,{setSkin,dims,armIK,ROM,LIM,hipMax,angles,over,toeFlat,heelLift:lift,rollR:M.rollR,meshes:sets,skel,body0:body,showHead(){}});
@@ -496,8 +498,10 @@ const RANGE=[
  ['股関節を内へひねる',0,L.hipRot,(J,a)=>{J.hpR.quaternion.setFromEuler(new THREE.Euler(-90*D,0,0)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),a*D));J.knR.rotation.x=90*D;}],
  ['腕を横から上げる',0,L.shoulder,(J,a,f)=>{J.clR.rotation.set(0,0,0);J.shR.rotation.set(0,0,-a*D);for(let k=0;k<3;k++){f.applyRhythm('R');const q=J.clR.quaternion;J.shR.rotation.z=-a*D-2*Math.atan2(q.z,q.w);}}],
  ['手のひらを返す（回外→回内）',0,L.pron+L.sup,(J,a)=>{J.elR.rotation.x=-90*D;J.frR.rotation.y=a*D;}],
- ['首を前に曲げる',0,L.neckFlex,(J,a)=>{J.neck.rotation.x=a*50/73*D;J.head.rotation.x=a*23/73*D;}],
- ['首を後ろに反らす',0,L.neckExt,(J,a)=>{J.neck.rotation.x=-a*56/88*D;J.head.rotation.x=-a*32/88*D;}],
+ ['手首を曲げる',0,L.wristFlex,(J,a)=>{J.elR.rotation.x=-90*D;J.wrR.rotation.x=-a*D;}],
+ ['手首を反らす',0,L.wristExt,(J,a)=>{J.elR.rotation.x=-90*D;J.wrR.rotation.x=a*D;}],
+ ['首を前に曲げる',0,L.neckFlex,(J,a)=>{J.neck.rotation.x=a*48/70*D;J.head.rotation.x=a*22/70*D;}],
+ ['首を後ろに反らす',0,L.neckExt,(J,a)=>{J.neck.rotation.x=-a*51/81*D;J.head.rotation.x=-a*30/81*D;}],
  ['首をひねる',0,L.neckRot,(J,a)=>{J.neck.rotation.y=a*37/81*D;J.head.rotation.y=a*44/81*D;}],
  ['首を横に曲げる',0,L.neckSide,(J,a)=>{J.neck.rotation.z=a*40/52*D;J.head.rotation.z=a*12/52*D;}],
  ['背中を丸める',0,L.trunkFlex,(J,a)=>{J.spine.rotation.x=a*33/70*D;J.spine2.rotation.x=a*25/70*D;J.chest.rotation.x=a*12/70*D;}],

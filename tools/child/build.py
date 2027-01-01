@@ -327,14 +327,14 @@ def main(src):
     return data
 
 def mask(d,na,nr,pad=.0015):
-    """顔にかぶせる仮面：顔の面に合わせたなめらかな面＋鼻の高まり＋太いT。頭（髪・耳）はそのまま残す。返り値は頂点・面・法線・色（0地 1T 2ふち）"""
+    """顔にかぶせる面。輪郭は達磨の顔（横に広く丸い。上の縁の中央が少しくぼむ）、ふちは盛り上がり、顔は一段くぼむ。鼻の高まりと太いTを付ける。頭（髪・耳）はそのまま残す。返り値は頂点・面・法線・色（0地 1T 2ふち）"""
     ex=d['eye']; zz=d['zz']; cz=ex[2]-.070; q=zz[d['comp'][0]]; hw=d['W'][d['comp'][0]][:,IDX['head']]; th=np.arctan2(q[:,0],q[:,2]-cz); rr=np.hypot(q[:,0],q[:,2]-cz)
     y0,y1=d['chin']+.001,ex[1]+.021; yc,h,tm=(y0+y1)/2,(y1-y0)/2,.94; k=(hw>.5)&(np.abs(th)<tm*1.05)&(q[:,1]>y0-.004)&(q[:,1]<y1+.001)&(rr>.045)&(d['cloth']['hair'][d['comp'][0]]<-.002)
     th,y,r=th[k],(q[k][:,1]-yc)/h,rr[k]; nose=(np.abs(np.sin(th)*r)<.017)&(y*h+yc<ex[1]+.004)&(y*h+yc>ex[1]-.050)
     ft=lambda t,y:np.stack([t*0+1,t*t,y,y*y,t*t*y,t**4,y**3,t*t*y*y,y**4,y**5,y**6,t*t*y**3,t**4*y,t**4*y*y],1); co=np.linalg.lstsq(np.r_[ft(th[~nose],y[~nose]),np.eye(14)*.6],np.r_[r[~nose],np.zeros(14)],rcond=None)[0]; res=r-ft(th,y)@co; ins=np.abs(th/tm)**2.6+np.abs(y)**2.6<1; lift=np.percentile(res[ins&~nose],60)+.0012; nr_=res[nose].max()-lift
     bump=lambda t,y:(nr_+.0035)*np.exp(-(np.sin(t)*.09/.0155)**2)*np.where(y*h+yc<ex[1]-.034,np.exp(-((y*h+yc-ex[1]+.034)/.0085)**2),np.exp(-((y*h+yc-ex[1]+.034)/.019)**2)); R_=lambda t,y:ft(t,y)@co+lift+bump(t,y)
-    a=np.arange(na)/na*2*np.pi; e=2/2.6; ca,sa=np.sign(np.cos(a))*np.abs(np.cos(a))**e,np.sign(np.sin(a))*np.abs(np.sin(a))**e; t=[0.];yy=[0.]
-    for i in range(1,nr+1): t+=list(ca*i/nr*tm); yy+=list(sa*i/nr)
+    a=np.arange(na)/na*2*np.pi; e=2/2.35; ca,sa=np.sign(np.cos(a))*np.abs(np.cos(a))**e,np.sign(np.sin(a))*np.abs(np.sin(a))**e; sa=np.where(sa>0,sa*(1-.24*np.exp(-(ca/.30)**2)),sa); ca=np.where(sa<0,np.sign(np.cos(a))*np.abs(np.cos(a))**.70,ca); t=[0.];yy=[0.]
+    for i in range(1,nr+1): t+=list(ca*i/nr*tm*.90); yy+=list(sa*i/nr*.90)
     t,yy=np.array(t),np.array(yy); P_=lambda t,y,dr=0:np.stack([np.sin(t)*(R_(t,y)+dr),y*h+yc,np.cos(t)*(R_(t,y)+dr)+cz],1); V=P_(t,yy); F=[[0,1+(j+1)%na,1+j] for j in range(na)]
     for i in range(nr-1): o,p=1+i*na,1+(i+1)*na; F+=[x for j in range(na) for x in([o+j,o+(j+1)%na,p+(j+1)%na],[o+j,p+(j+1)%na,p+j])]
     F=np.array(F); act=np.array([(lambda m_:r[m_].max() if m_.any() else 0)(np.hypot((th-t_)*.085,(y-y_)*h)<.006) for t_,y_ in zip(t,yy)]); rad=np.hypot(V[:,0],V[:,2]-cz); need=np.maximum(0,act+pad-rad); dd=need.copy(); Lp=lap(F,len(V)); mi_=cKDTree(V).query(V*[-1,1,1])[1]   # 顔がつき抜ける所だけ、まわりごと持ち上げる
@@ -342,13 +342,14 @@ def mask(d,na,nr,pad=.0015):
     for _ in range(nr//3): dd=np.maximum(need,dd*.4+(Lp@dd)*.6)
     dd=np.maximum(dd,dd[mi_]); bd=dd.copy(); V+=np.stack([np.sin(t)*dd,0*dd,np.cos(t)*dd],1); n=normals(V,F)
     if (n[0]@[0,0,1])<0: F=F[:,::-1]; n=-n
-    ax=np.abs(V[:,0]); dy=V[:,1]-ex[1]; fd=[.012-ax,.043-ax,dy+.012,.012-dy,dy+.064]; ar=[V,n]+fd
+    ax=np.abs(V[:,0]); dy=V[:,1]-ex[1]; fd=[.012-ax,.037-ax,dy+.013,.008-dy,dy+.062]; ar=[V,n]+fd
     for i in range(5): F,ar,_=cut(F,ar[2+i],ar,eps=.02)
     m=lambda i:ar[2+i][F].mean(1)>0; c=((m(1)&m(2)&m(3))|(m(0)&m(4)&m(3))).astype(int)
     key=F*4+c[:,None]; u,inv=np.unique(key.ravel(),return_inverse=True); V2,n2,c2,F2=ar[0][u//4],ar[1][u//4],u%4,inv.reshape(-1,3)
-    o=1+(nr-1)*na; tr,yr=t[o:],yy[o:]; A_,B_=V[o:],P_(tr*1.01,yr*1.01,-.011); nn=nrm3(np.stack([np.sin(tr)*np.abs(ca)**1.5*1.2,sa*.9,np.cos(tr)*.25],1)); b0=len(V2); rim=np.array([x for j in range(na) for x in([j,(j+1)%na,na+(j+1)%na],[j,na+(j+1)%na,na+j])])
-    if np.einsum('ij,ij->i',np.cross(np.r_[A_,B_][rim[:,1]]-np.r_[A_,B_][rim[:,0]],np.r_[A_,B_][rim[:,2]]-np.r_[A_,B_][rim[:,0]]),nn[rim[:,0]%na]).sum()<0: rim=rim[:,::-1]
-    V=np.r_[V2,A_,B_]; F=np.r_[F2,rim+b0]; n=np.r_[n2,nn,nn]; c=np.r_[c2,np.full(2*na,2)]; w=np.zeros((len(V),len(NAMES))); w[:,IDX['head']]=1
+    o=1+(nr-1)*na; tr,yr=t[o:]/.90,yy[o:]/.90; de=dd[o:]; prof=[(.90,-.0005),(.915,.0035),(.95,.0060),(.99,.0055),(1.025,.0020),(1.035,-.011)]; ring=[(lambda Q:Q+np.stack([np.sin(tr*k_)*de,0*de,np.cos(tr*k_)*de],1))(P_(tr*k_,yr*k_,h_)) for k_,h_ in prof]; RV=np.concatenate(ring); b0=len(V2); m_=len(prof)   # 盛り上がったふち
+    rim=np.array([x for q_ in range(m_-1) for j in range(na) for x in([q_*na+j,q_*na+(j+1)%na,(q_+1)*na+(j+1)%na],[q_*na+j,(q_+1)*na+(j+1)%na,(q_+1)*na+j])]); nn=normals(RV,rim)
+    if (nn[2*na:3*na]@[0,0,1]).mean()<0: rim=rim[:,::-1]; nn=-nn
+    V=np.r_[V2,RV]; F=np.r_[F2,rim+b0]; n=np.r_[n2,nn]; c=np.r_[c2,np.full(len(RV),2)]; w=np.zeros((len(V),len(NAMES))); w[:,IDX['head']]=1
     print('仮面 三角形',len(F),'持ち上げ%.1fmm'%(lift*800),'鼻%.1fmm'%(nr_*800)); return V,F,n,c,w
 nrm3=lambda a:a/np.maximum(np.linalg.norm(a,axis=1,keepdims=True),1e-9)
 # ---- 書き出し ----

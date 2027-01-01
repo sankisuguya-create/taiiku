@@ -1,4 +1,5 @@
 // 動きのページ（app/src/*.html）の技を、関節の角度のデータに書き出す。今の人形と子どもの人形の両方で。
+// 動きは形の崩れを試すための仮の素材で、正しい動きの見本ではない（直す所が多い）。人形の可動域をこの動きに合わせて変えない。
 // 使い方: node tools/child/bake.js [three.min.js のパス]  → models/child9/motions.js
 // 子どもの人形だけ、書き出す時に (1) 転がる間は皮膚の一番低い点を床に合わせる (2) 床を突き抜ける手・足を、手首・足首を曲げて床の上に出す。
 const {chromium}=require('playwright'), fs=require('fs'), path=require('path');
@@ -31,13 +32,24 @@ const TOEFIX=h=>{ const a='const pf=v3(0,0,1).transformDirection(J_.pelvis.matri
           const g=gauss(ang,1.2); S.forEach((s,i)=>{ if(Math.abs(g[i])>.3) s.r[k].multiply(new THREE.Quaternion().setFromAxisAngle(V().set(1,0,0),g[i]*D)); }); return Math.max(...ang.map(Math.abs)); };
         const before=S.map(s=>{apply(s);return low(0);});
         if(c.roll){ const dy=S.map((s,i)=>{ const t=i/fps, r=.10, w=Math.max(0,Math.min(1,(t-c.roll[0])/r+.5,(c.roll[1]-t)/r+.5)); return (floor-before[i])*w; }), g=gauss(dy,1.3); S.forEach((s,i)=>s.p.y+=g[i]); }
-        log.wrR=bend(1,'wrR',-90,90); log.wrL=bend(2,'wrL',-90,90); 
+        // 前転の手首：ページは手のひらを床に付けたまま体が手の上を越えるので、手首が一回りしてしまう。限度で止め、手を床から離す（前後はならす）
+        if(c.roll) ['R','L'].forEach(sd=>{ const k=names.indexOf('wr'+sd), X=V().set(1,0,0), hit=new Set(), L0=G.LIM; let prev=0;
+          S.forEach((s,i)=>{ const w=V().set(0,-1,0).applyQuaternion(s.r[k]); let a=Math.atan2(w.z,-w.y)/D; while(a-prev>180) a-=360; while(a-prev<-180) a+=360; prev=a; const t=a>L0.wristFlex?L0.wristFlex:a<-L0.wristExt?-L0.wristExt:a;
+            if(t!==a&&a>-300){ hit.add(i); s.r[k].premultiply(new THREE.Quaternion().setFromAxisAngle(X,-(t-a)*D)); } });
+          for(let it=0;it<6;it++){ const o=S.map(s=>s.r[k].clone()); S.forEach((s,i)=>{ if(!i||i===S.length-1) return; let near=false; for(let j=-4;j<=4;j++) near=near||hit.has(i+j); if(near) s.r[k].copy(o[i-1].clone().slerp(o[i+1],.5).slerp(o[i],.5)); }); }
+          log['clamp'+sd]=hit.size; });
+        log.wrR=bend(1,'wrR',-G.LIM.wristFlex,G.LIM.wristExt); log.wrL=bend(2,'wrL',-G.LIM.wristFlex,G.LIM.wristExt); 
         // 足：床をくぐる分だけ、足首を持ち上げて脚を解き直す（足の向きは変えない）
         const M0=window.CHILD9.meta.joints, T1=-M0.knR[1], T2=-M0.anR[1];
         const raise=(R,sd)=>{ const pen=S.map(s=>{apply(s);return Math.max(0,floor-.002-low(R));}), dil=pen.map((x,i)=>Math.max(x,pen[i-1]||0,pen[i+1]||0)), g=gauss(dil,1.2); let mx=0;
           S.forEach((s,i)=>{ if(g[i]<.001) return; mx=Math.max(mx,g[i]); apply(s); const hp=J['hp'+sd],kn=J['kn'+sd],an=J['an'+sd], A=an.getWorldPosition(V()), Q=an.getWorldQuaternion(new THREE.Quaternion()), K=hp.parent.worldToLocal(kn.getWorldPosition(V()));
             A.y+=g[i]; const a=hp.parent.worldToLocal(A.clone()), pole=K.sub(hp.position.clone().lerp(a,T1/(T1+T2))); if(pole.lengthSq()<1e-6) pole.set(0,0,1); G.solve2(hp,kn,a,pole.normalize(),T1,T2,1); root.updateMatrixWorld(true);
             an.quaternion.copy(kn.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(Q)); ['hp','kn','an'].forEach(k=>s.r[names.indexOf(k+sd)].copy(J[k+sd].quaternion)); }); return +(mx*100).toFixed(1); };
+        // 前転の手：手首を限度で止めた分、床をくぐる手を、ひじを曲げて持ち上げる（手首の角度は変えない）
+        const raiseArm=(R,sd)=>{ let mx=0; for(let it=0;it<5;it++){ const pen=S.map(s=>{apply(s);return Math.max(0,floor-.002-low(R));}), g=gauss(pen.map((x,i)=>Math.max(x,pen[i-1]||0,pen[i+1]||0)),1.2); if(Math.max(...pen)<.006) break;
+          S.forEach((s,i)=>{ if(g[i]<.001) return; mx=Math.max(mx,g[i]); apply(s); const sh=J['sh'+sd],el=J['el'+sd],wr=J['wr'+sd], A=wr.getWorldPosition(V()), K=sh.parent.worldToLocal(el.getWorldPosition(V())); A.y+=g[i];
+            const a=sh.parent.worldToLocal(A), A1=-M0.elR[1], A2=-M0.wrR[1], pole=K.sub(sh.position.clone().lerp(a,A1/(A1+A2))); if(pole.lengthSq()<1e-6) pole.set(0,0,-1); G.solve2(sh,el,a,pole.normalize(),A1,A2,-1); ['sh','el'].forEach(k=>s.r[names.indexOf(k+sd)].copy(J[k+sd].quaternion)); }); } return +(mx*100).toFixed(1); };
+        if(c.roll){ log.armR=raiseArm(1,'R'); log.armL=raiseArm(2,'L'); }
         log.anR=raise(3,'R'); log.anL=raise(4,'L');
         const after=S.map(s=>{apply(s);return low(0);}), cm=a=>a.map(x=>+((x-floor)*100).toFixed(1)); log.lowBefore=cm(before); log.lowAfter=cm(after); }
       const e=(arr,k)=>{ const a=new Int16Array(arr.map(x=>Math.round(x*k))); let s=''; new Uint8Array(a.buffer).forEach(x=>s+=String.fromCharCode(x)); return btoa(s); };
