@@ -506,7 +506,7 @@ RANGE.forEach((r,i)=>$('joint').add(new Option(r[0],i)));
 const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,sokuten:0,range:0},play:false};
 const dur=()=>S.clip==='range'?2.5:clips[S.clip].child.dur;
 const C=new THREE.Vector3();
-function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x,f); grounds[i].position.y=0; }
+function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x,f); grounds[i].position.y=/足首/.test(R[0])?-.4:0; }
     else clipPose(i,clips[S.clip][i?'child':'now'],S.x*dur()); f.root.updateMatrixWorld(true); }); }
 function draw(only){ const w=stage.clientWidth, h=stage.clientHeight, cw=w/3, a=(S.base[S.clip]-S.az)*D, hg=2.2, d=hg/2/Math.tan(10*D); cam.aspect=cw/h; cam.updateProjectionMatrix();
   figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C);
