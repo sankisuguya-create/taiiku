@@ -322,7 +322,7 @@ def main(src):
     for k,L in rep.items(): print(k,'はみ出し 前 %.1f%% → 後 %.1f%%（動かした量 平均%.1fmm）'%(100*np.mean([a[1] for a in L]),100*np.mean([a[3] for a in L]),np.mean([a[5] for a in L])),'残り',[(a[0],round(a[3]*100),round(a[4],1)) for a in sorted(L,key=lambda a:-a[4])[:14:2]])
     # 目玉・口の中など、表から見えない部品を落とす
     comp=trimesh.graph.connected_components(f[:,[0,1]].tolist()+f[:,[1,2]].tolist(),nodes=np.arange(len(z))); comp=sorted(comp,key=len,reverse=True); print('皮膚の部品',[len(c) for c in comp][:6])
-    data=dict(z=z,zz=zz,vb=vbd,P=P,R=R,f=f,W=W,cloth=cloth_f,eye=eye_c,chin=CH[0][3],off=off,Pz=Pz2,dz=dz,parts=sk_parts,info=info,rep=rep,zshell=zshell,comp=[np.array(c) for c in comp]); 
+    data=dict(v=v,z=z,zz=zz,vb=vbd,P=P,R=R,f=f,W=W,cloth=cloth_f,eye=eye_c,chin=CH[0][3],off=off,Pz=Pz2,dz=dz,parts=sk_parts,info=info,rep=rep,zshell=zshell,comp=[np.array(c) for c in comp]); 
     if len(sys.argv)>2: import pickle; pickle.dump(data,open(sys.argv[2],'wb'))
     return data
 
@@ -441,9 +441,13 @@ def emit(d):
       rollR={j_:round(float((Pz[j_][2]-V0r[(np.abs(V0r[:,1]-Pz[j_][1]-(.0 if j_!='pelvis' else -.02))<.03)&(np.abs(V0r[:,0])<.05)][:,2].min())*k),4) for j_ in('neck','chest','spine2','spine','pelvis')},   # 背中で転がる時の、関節から背中の面までの厚み
       tips={f'f{i}':round(float((Pz[f'f{i}bL'][1]-V0r[w0r[:,IDX[f'f{i}bL']]>.5][:,1].min())*k),4) for i in range(5)},   # 指の先の関節から指先までの長さ
       handTip=[round(float(x*k),4) for x in (Pz['f2bL']-Pz['wrL'])], footFront=float((z[W[:,IDX['toL']]>.3][:,2].max()-Pz['anL'][2])*k))
+    # 体節の重さ・重心・慣性（子どもの人形の物理。単位：質量は割合、長さは人形の座標）
+    import inertia; sg_,iv=inertia.segments(d['v'],f0[keep[f0].all(1)],d['W'],NAMES,d['P'],d['R'],MASS_KG); meta['mass']=MASS_KG
+    fr_=inertia.fractions(sg_,AGE); meta['body']={n_:[round(fr_[n_],5),[round(float(x)*k,4) for x in c_],[round(float(I_[a_][b_]/m_)*k*k,6) for a_,b_ in((0,0),(1,1),(2,2),(0,1),(0,2),(1,2))]] for n_,(m_,c_,I_) in sg_.items()}
     rep=dict(real={k_:round(x,3) for k_,x in d['info'].items() if k_!='cavity'},shape_mm=dict(mean=round(float(dist.mean()),2),p95=round(float(np.percentile(dist,95)),2),max=round(float(dist.max()),2)),
       triangles=dict(reference_skin=len(F),reference_bone=ref['bone']['t'],reference_muscle=ref['muscle']['t'],practical=use['body']['t']),
       outside_pct={k_:round(float(np.mean([a_[3] for a_ in L])*100),2) for k_,L in d['rep'].items()})
+    rep['mass_pct_model_vs_jensen']=inertia.compare(sg_,MASS_KG,AGE); rep['mass_fill']={k_:round(x,3) for k_,x in iv.items()}
     head='// 生成物：tools/child/build.py で作る。直接直さない。出典と利用条件は docs/child-model.md（Anny: Apache 2.0 / BodyParts3D: CC BY 4.0, DBCLS）\n'
     js=lambda n,o:(OUT/n).write_text(head+o+'\n',encoding='utf-8'); J=lambda o:json.dumps(o,ensure_ascii=False,separators=(',',':'))
     js('practical.js','window.CHILD9='+J(dict(meta=meta,use=use))+';'); js('reference.js','window.CHILD9_REF='+J(ref)+';')

@@ -1,0 +1,135 @@
+"""力学を満たす動きを解く。技ごとの「だいたいの姿勢の順番」だけを与え、重心・回転の勢い・床の力・関節の力がつり合う動きを探す。
+
+使い方: python solve.py 技 出力.npz [回数]   技の中身は tasks.py
+変数：関節の角度（時間の節ごとの滑らかな曲線）、体の位置と傾き、接点ごとの床の力。
+床の力は「押す向きだけ・摩擦の範囲・触れている所だけ・すべらない所だけ」で出せる（接触を自分で見つける。Mordatch ら 2012 の考え方）。
+"""
+import sys,math,warnings,numpy as np,torch
+from physics import Body,G,MU,analyse
+D=math.pi/180; warnings.filterwarnings('ignore')
+# 自由度：名前 → (関節, 軸, 左の向き, 右の向き, 下限, 上限, 力の上限 Nm)。角度は度で、曲げを正とする。力の上限は8歳の脚・腕のおよその値（仮定）
+DOF={'spine':('spine','x',1,1,-12,33,70),'spine2':('spine2','x',1,1,-16,25,60),'chest':('chest','x',1,1,-13,12,50),'neck':('neck','x',1,1,-51,48,12),'head':('head','x',1,1,-30,22,8),
+ 'spineY':('spine','y',1,1,-8,8,50),'spine2Y':('spine2','y',1,1,-12,12,50),'chestY':('chest','y',1,1,-15,15,45),'spineZ':('spine','z',1,1,-10,10,60),'spine2Z':('spine2','z',1,1,-10,10,55),'chestZ':('chest','z',1,1,-10,10,50),'neckY':('neck','y',1,1,-37,37,8),'headY':('head','y',1,1,-44,44,6),'neckZ':('neck','z',1,1,-40,40,10),'headZ':('head','z',1,1,-12,12,8),
+ 'shF':('sh','x',-1,-1,-60,175,26),'shA':('sh','z',1,-1,-20,175,24),'shR':('sh','y',-1,1,-100,70,12),'el':('el','x',-1,-1,0,151,18),'fr':('fr','y',-1,1,-5,171,4),'wr':('wr','x',-1,-1,-76,78,7),
+ 'hpF':('hp','x',-1,-1,-23,136,55),'hpA':('hp','z',1,-1,-24,46,40),'hpR':('hp','y',-1,1,-45,45,20),'kn':('kn','x',1,1,0,146,50),'an':('an','x',1,1,-50,58,35),'to':('to','x',-1,-1,-10,70,10)}
+SYM=['spine','spine2','chest','neck','head','spineY','spine2Y','chestY','spineZ','spine2Z','chestZ','neckY','headY','neckZ','headZ']
+def rot(ax,a):
+    c,s=torch.cos(a),torch.sin(a); o,z=torch.ones_like(a),torch.zeros_like(a)
+    return torch.stack({'x':[o,z,z,z,c,-s,z,s,c],'y':[c,z,s,z,o,z,-s,z,c],'z':[c,-s,z,s,c,z,z,z,o]}[ax],-1).reshape(*a.shape,3,3)
+def basis(T,K):
+    """3次Bスプラインの行列（T 時刻 × K 節）。両端の速さは0"""
+    x=np.linspace(0,K-1,T); M=np.zeros((T,K))
+    for i,u in enumerate(x):
+        j=min(int(u),K-2); f=u-j; w=[(1-f)**3/6,(3*f**3-6*f*f+4)/6,(-3*f**3+3*f*f+3*f+1)/6,f**3/6]
+        for q,a in zip(range(j-1,j+3),w): q=-q if q<0 else 2*(K-1)-q if q>K-1 else q; M[i,q]+=a
+    return torch.tensor(M,dtype=torch.float32)
+class Model:
+    def __init__(s,B,cols):
+        """cols：自由度の並び。'kn' は左右同じ、'knL'/'knR' は片側"""
+        s.B=B; s.cols=cols; s.map=[]
+        for i,c in enumerate(cols):
+            if c in SYM: j,a,l,_,lo,hi,t=DOF[c]; s.map.append((i,j,a,l)); continue
+            b=c[:-1] if c[-1] in 'RL' and c not in DOF else c; j,a,l,r,lo,hi,t=DOF[b]
+            if b==c: s.map+=[(i,j+'L',a,l),(i,j+'R',a,r)]
+            else: s.map.append((i,j+c[-1],a,l if c[-1]=='L' else r))
+        base=[DOF[c if c in DOF else c[:-1]] for c in cols]; s.lo=torch.tensor([b[4]*D for b in base]); s.hi=torch.tensor([b[5]*D for b in base]); s.tm=torch.tensor([float(b[6]) for b in base])
+    def R(s,q):
+        r={}; 
+        for i,j,a,sg in s.map: r.setdefault(j,{})[a]=sg*q[:,i]
+        o={}
+        for j,d in r.items():
+            M=None
+            for a in 'xzy':
+                if a in d: A=rot(a,d[a]); M=A if M is None else M@A
+            o[j]=M
+        for sd,sx in(('L',1),('R',-1)):   # 鎖骨：腕の上がりに付いていく（lib/mannequin.js の applyRhythm と同じ式）
+            d=r.get('sh'+sd,{}); c=torch.ones(q.shape[0])
+            for a in 'xz':
+                if a in d: c=c*torch.cos(d[a])
+            th=torch.acos(c.clamp(-.9999,.9999))/D; o['cl'+sd]=rot('z',sx*((th-30)/150).clamp(0,1)*28*D)
+        return o
+    def fk(s,q,bp,br):
+        """bp 骨盤の位置, br 体の向き（y→x→z の順の角度 [T,3] か、行列）"""
+        bR=br if br.dim()==3 else rot('y',br[:,1])@rot('x',br[:,0])@rot('z',br[:,2]); return s.B.fk(s.R(q),bp-bR@s.B.off[0],bR)
+CAPS=[('spine2',.072),('chest',.070),('spine',.072)]
+def selfhit(B,Rw,pw):
+    """体どうしのめり込み：太もも・すね・ひざ と 胴・頭、左右の脚"""
+    ix=B.ix; C={n:pw[:,ix[n]]+(Rw[:,ix[n]]@B.c[B.seg.index(n)]) for n in('spine','spine2','chest','head')}; pen=0
+    def seg(a,b,x): u=(((x-a)*(b-a)).sum(-1)/((b-a)**2).sum(-1)).clamp(0,1)[:,None]; return (a+u*(b-a)-x).norm(dim=-1)
+    for sd in 'LR':
+        hp,kn,an,sh,el,wr=[pw[:,ix[n+sd]] for n in('hp','kn','an','sh','el','wr')]; d=(kn-hp); a=hp+d*.35
+        for n,r in CAPS: pen=pen+torch.relu(r+.038-seg(a,kn,C[n]))**2+torch.relu(r+.02-seg(el,wr,C[n]))**2
+        pen=pen+torch.relu(.088+.035-seg(a,kn,C['head']))**2+torch.relu(.088+.03-seg(kn,an,C['head']))**2+torch.relu(.085+.025-seg(sh+(el-sh)*.5,el,C['head']))**2+torch.relu(.085+.022-seg(el,wr,C['head']))**2
+    return pen
+def solve(task,iters=3000,log=True,init=None,seed=0):
+    torch.manual_seed(seed); torch.set_num_threads(2); B=Body(task.get('pts',150)); m=Model(B,task['cols']); nd=len(m.cols); dur=task['dur']; T=int(round(dur*task.get('fps',40)))+1; dt=dur/(T-1); K=int(round(dur/task.get('knot',.085)))+1; bas=basis(T,K); tk=np.linspace(0,dur,K); tt=np.linspace(0,dur,T); tm=torch.tensor(tt,dtype=torch.float32)
+    # 手がかりの姿勢（時刻→角度）を滑らかにつないだもの
+    def track(keys,t,n):
+        o=np.zeros((len(t),n)); ks=np.array([k[0] for k in keys]); V=np.array([k[1] for k in keys],float)
+        from scipy.interpolate import PchipInterpolator as P
+        return P(ks,V)(t)
+    def full(d):
+        v=[]; last={c:0. for c in m.cols}
+        for t,p in d: last={**last,**p}; v.append((t,[last[c] for c in m.cols]))
+        return v
+    g=full(task['pose']); q0=track(g,tk,nd)*D; b0=np.c_[track(task['pos'],tk,3),track(task['ori'],tk,3)*D]
+    q=torch.tensor(q0,dtype=torch.float32); b=torch.tensor(b0,dtype=torch.float32); P=len(B.pt); F=torch.zeros(T,P,3)
+    if init is not None: q,b,F=[torch.tensor(init[k]) for k in('q','b','F')]
+    guess=torch.tensor(track(g,tt,nd)*D,dtype=torch.float32); gb=torch.tensor(np.c_[track(task['pos'],tt,3),track(task['ori'],tt,3)*D],dtype=torch.float32)
+    if init is None:   # 床の力の出発点：床に近い点ほど強く
+        with torch.no_grad(): Q,S=bas@q,bas@b; Rw,pw=m.fk(Q,S[:,:3],S[:,3:]); h=B.points(Rw,pw)[:,:,1]; e=torch.exp(-h.clamp(0)/.02)+.01; F[:,:,1]=(e/e.sum(1,keepdim=True)).sqrt()
+    q.requires_grad_(); b.requires_grad_(); F.requires_grad_(); W=B.M*G
+    opt=torch.optim.Adam([dict(params=[q],lr=.012),dict(params=[b],lr=.006),dict(params=[F],lr=.02)]); lr0=[g_['lr'] for g_ in opt.param_groups]
+    ptn=np.array([n.rstrip('RL') if n not in('spine',) else n for n in B.ptn]); hand=torch.tensor([n=='wr' or (n[0]=='f' and n!='fr') for n in ptn]); foot=torch.tensor([n in('an','to') for n in ptn]); headp=torch.tensor([n=='head' for n in ptn]); bh=torch.tensor([n=='head' and B.V[i,2]<B.restp[B.ix['head'],2]-.02 for n,i in zip(ptn,B.pt)]); ctx=dict(bh=bh,B=B,tm=tm,dt=dt,hand=hand,foot=foot,head=headp,names=B.ptn,D=D,W=W,m=m,cols=m.cols)
+    if 'wrlo' in task:   # 体重をかけた手首は、自分で反らす時より深く反る（仮定）
+        for i,c in enumerate(m.cols):
+            if c.startswith('wr'): m.lo[i]=task['wrlo']*D
+    wg=torch.tensor([task.get('gw',{}).get(c if c in DOF else c[:-1],1.) for c in m.cols]); hp=[i for i,c in enumerate(m.cols) if c.startswith('hpF')]; kn=[i for i,c in enumerate(m.cols) if c.startswith('kn')]
+    for it in range(iters):
+        u=it/iters; ph=min(1,u/.5); sc=.5*(1+math.cos(math.pi*max(0,(u-.35)/.65)))*.95+.05
+        for g_,l in zip(opt.param_groups,lr0): g_['lr']=l*sc
+        Q,S=bas@q,bas@b; Rw,pw=m.fk(Q,S[:,:3],S[:,3:]); X=B.points(Rw,pw); c,r,v,w,Iw,Ls=B.dyn(Rw,pw,dt)
+        fn=F[:,:,1]**2; ft=F[:,:,[0,2]]; fw=torch.stack([ft[:,:,0],fn,ft[:,:,1]],-1)   # 体重比
+        a=torch.zeros_like(c); a=torch.cat([c[1:2]-c[:1],c[2:]-2*c[1:-1]+c[:-2],c[-2:-1]-c[-1:]])/dt**2; L=Ls.sum(1); dL=torch.cat([L[:1],L[1:]-L[:-1],-L[-1:]])/dt
+        Xs=B.points2(Rw,pw); rf=a/G+torch.tensor([0,1.,0])-fw.sum(1); rm=dL/W-torch.cross(X-c[:,None],fw,dim=-1).sum(1)
+        h=X[:,:,1]; vp=torch.cat([X[1:2]-X[:1],(X[2:]-X[:-2])/2,X[-1:]-X[-2:-1]])/dt; l={}
+        l['力']=(rf**2).sum(-1).mean()*(4+40*ph); l['回転']=(rm**2).sum(-1).mean()*(60+900*ph)
+        l['床']=(torch.relu(-h-.002)**2).sum(1).mean()*3e3+(torch.relu(-Xs[:,:,1]-.003)**2).sum(1).mean()*2e3; l['離れ']=(fn*torch.relu(h-.003)**2).sum(1).mean()*(600+12000*ph)+(fn*torch.relu(h-.003)).sum(1).mean()*(2+20*ph); l['すべり']=(fn*(vp[:,:,[0,2]]**2).sum(-1)).sum(1).mean()*(.3+6*ph); l['摩擦']=(torch.relu(ft.norm(dim=-1)-MU*fn)**2).sum(1).mean()*200
+        l['力の大きさ']=(fn**2).sum(1).mean()*.05+((F[1:]-F[:-1])**2).sum((1,2)).mean()*.02
+        l['範囲']=(torch.relu(m.lo-Q)**2+torch.relu(Q-m.hi)**2).sum(1).mean()*300
+        for i,j in zip(hp,kn): l['範囲']=l['範囲']+(torch.relu(Q[:,i]-79*D-.42*Q[:,j])**2).mean()*200
+        l['重なり']=selfhit(B,Rw,pw).mean()*4e3
+        # 関節の力：その先の体節の勢いの変化と床の力から
+        rs=(r-c[:,None]); acc=torch.cat([r[1:2]-r[:1],r[2:]-2*r[1:-1]+r[:-2],r[-2:-1]-r[-1:]])/dt**2+torch.tensor([0,G,0.]); Hs=torch.einsum('tsab,tsb->tsa',Iw,w); dH=torch.cat([Hs[:1],Hs[1:]-Hs[:-1],-Hs[-1:]])/dt
+        tq=torque(B,m,Rw,pw,r,acc,dH,X,fw*W); l['関節']=((tq/m.tm)**2).sum(1).mean()*task.get('tq',.06)+(torch.relu(tq.abs()/m.tm-1)**2).sum(1).mean()*1.5
+        ddq=(q[2:]-2*q[1:-1]+q[:-2]); l['滑らか']=(ddq**2).sum(1).mean()*task.get('smooth',1.2)
+        l['手がかり']=(((Q-guess)*wg)**2).sum(1).mean()*(.5*(1-u)+task.get('keep',.05))+((S-gb)[:,3:]**2).sum(1).mean()*(1*(1-ph)+.02)+((S-gb)[:,:3]**2).sum(1).mean()*(3*(1-ph)+.02)
+        ctx.update(Q=Q,S=S,X=X,h=h,fn=fn,ft=ft,vp=vp,c=c,pw=pw,Rw=Rw,u=u,ph=ph,a=a,guess=guess); l.update(task['goal'](ctx))
+        loss=sum(l.values()); opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_([q,b],5.); opt.step()
+        if log and(it%500==0 or it==iters-1): print(it,round(float(loss),3),' '.join(f'{k}:{float(x.detach()):.3f}' for k,x in l.items()),flush=True)
+    with torch.no_grad(): Q,S=bas@q,bas@b; Rw,pw=m.fk(Q,S[:,:3],S[:,3:])
+    return B,m,dict(q=q.detach().numpy(),b=b.detach().numpy(),F=F.detach().numpy(),Q=Q.numpy(),S=S.numpy(),t=tt,Rw=Rw.numpy(),pw=pw.numpy(),tq=tq.detach().numpy()),dt
+_sub={}
+def torque(B,m,Rw,pw,r,acc,dH,X,f):
+    """それぞれの自由度の軸まわりに、筋肉が出すべき力（Nm）"""
+    key=id(m)
+    if key not in _sub:
+        anc=[set() for _ in B.names]
+        for i,p in enumerate(B.parent): anc[i]=(anc[p]|{i}) if p>=0 else {i}
+        js=[B.ix[j] for _,j,_,_ in m.map]; _sub[key]=(js,torch.tensor([[float(j in anc[s]) for s in B.si] for j in js]),torch.tensor([[float(j in anc[d]) for d in B.dom[B.pt]] for j in js]))
+    js,Ms,Mp=_sub[key]; ma=acc*B.m[None,:,None]; pj=pw[:,js]   # [T,J,3]
+    Fs=torch.einsum('js,tsa->tja',Ms,ma); N=torch.einsum('js,tsa->tja',Ms,torch.cross(r,ma,dim=-1)+dH)-torch.cross(pj,Fs,dim=-1); Fp=torch.einsum('jp,tpa->tja',Mp,f); N=N-torch.einsum('jp,tpa->tja',Mp,torch.cross(X,f,dim=-1))+torch.cross(pj,Fp,dim=-1)
+    ax=torch.tensor([{'x':[1.,0,0],'y':[0,1.,0],'z':[0,0,1.]}[a] for _,_,a,_ in m.map]); t=(torch.einsum('tjab,ja->tjb',Rw[:,js].transpose(-1,-2).transpose(-1,-2).transpose(-1,-2),ax)*N).sum(-1)
+    sg=torch.tensor([float(s) for *_,s in m.map]); o=torch.zeros(t.shape[0],len(m.cols)); n=torch.bincount(torch.tensor([i for i,*_ in m.map]),minlength=len(m.cols)).float()
+    return o.index_add(1,torch.tensor([i for i,*_ in m.map]),t*sg)/n
+def report(B,Rw,pw,dt,B2=None):
+    B2=B2 or Body(600); r=analyse(B2,torch.tensor(Rw),torch.tensor(pw),dt,smooth=.03); u=r['unsup']; return r,'床で出せない力 平均%.2f 最大%.2f 0.1超%d%% 沈み%.1fcm'%(u.mean(),u.max(),100*(u>.1).mean(),r['pen'].max()*100)
+def export(task,path,o,name,fps=30):
+    """人形の座標（実物の scale 倍）で、全関節の向きと体の原点を JSON に書く。重心・床の力も添える（比較ページで表示する）"""
+    import json; from scipy.spatial.transform import Rotation as Ro
+    B=Body(600); m=Model(B,task['cols']); dur=task['dur']; T=int(round(dur*fps))+1; K=len(o['q']); bas=basis(T,K); Q,S=bas@torch.tensor(o['q']),bas@torch.tensor(o['b']); R=m.R(Q); bR=rot('y',S[:,4])@rot('x',S[:,3])@rot('z',S[:,5]); bp=S[:,:3]-bR@B.off[0]; Rw,pw=B.fk(R,bp,bR); r=analyse(B,Rw,pw,1/fps)
+    quat=lambda M:Ro.from_matrix(M.numpy()).as_quat(); qs={n:quat(M) for n,M in R.items()}; names=list(qs); q=np.stack([qs[n] for n in names]+[quat(bR)],1)
+    for t in range(1,T): f=(q[t]*q[t-1]).sum(-1)<0; q[t][f]*=-1
+    json.dump(dict(name=name,n=T,dur=dur,fps=fps,names=names,q=np.round(q,4).reshape(-1).tolist(),p=np.round(bp.numpy()*B.k,4).reshape(-1).tolist(),com=np.round(r['c']*B.k,3).tolist(),cop=[None if np.isnan(c[0]) else np.round(c*B.k,3).tolist() for c in r['cop']],F=np.round(r['F'],2).tolist(),unsup=np.round(r['unsup'],2).tolist()),open(path,'w'),ensure_ascii=False,separators=(',',':'))
+if __name__=='__main__':
+    import tasks; B,m,o,dt=solve(tasks.TASKS[sys.argv[1]],int(sys.argv[3]) if len(sys.argv)>3 else 3000); T_=tasks.TASKS[sys.argv[1]]; r,msg=report(B,o['Rw'],o['pw'],dt); print(msg); np.savez(sys.argv[2],dt=dt,cols=m.cols,**o); export(T_,sys.argv[2].replace('.npz','.json'),o,T_.get('name',sys.argv[1]))
