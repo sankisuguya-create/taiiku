@@ -9,7 +9,7 @@ CHAIN = [('pelvis',None),('spine','pelvis'),('spine2','spine'),('chest','spine2'
 def chain_side(k):
     c=[('cl'+k,'chest'),('sh'+k,'cl'+k),('el'+k,'sh'+k),('fr'+k,'el'+k),('wr'+k,'fr'+k)]
     for i in range(5): c+=[(f'f{i}a{k}','wr'+k),(f'f{i}b{k}',f'f{i}a{k}')]
-    return c+[('hp'+k,'pelvis'),('kn'+k,'hp'+k),('an'+k,'kn'+k),('to'+k,'an'+k),('shT'+k,'cl'+k),('frT'+k,'el'+k),('hpT'+k,'pelvis')]
+    return c+[('hp'+k,'pelvis'),('kn'+k,'hp'+k),('an'+k,'kn'+k),('to'+k,'an'+k),('shT'+k,'cl'+k),('frT'+k,'el'+k),('hpT'+k,'pelvis'),('sc'+k,'cl'+k)]   # sc＝肩甲骨。肩の関節を中心に回る
 TREE = CHAIN+chain_side('R')+chain_side('L')
 NAMES=[a for a,_ in TREE]; IDX={n:i for i,n in enumerate(NAMES)}
 nrm=lambda v:v/np.linalg.norm(v)
@@ -75,7 +75,7 @@ def frames(B):
     P['hpL']=hp; R['hpL']=basis(hp-kn,np.array([0,0,1.])); P['knL']=kn; R['knL']=basis(kn-an,np.array([0,0,1.]))
     toes=np.mean([g(f'toe{i}-1') for i in(1,2,3)],0); fd=(toes-an)*[1,0,1]; P['anL']=an; R['anL']=basis(np.array([0,1.,0]),fd); P['toL']=toes; R['toL']=R['anL']
     for a,b in(('shT','sh'),('hpT','hp')): P[a+'L']=P[b+'L']; R[a+'L']=R[b+'L']
-    P['frTL']=el; R['frTL']=R['elL']
+    P['scL']=P['shL']; R['scL']=I; P['frTL']=el; R['frTL']=R['elL']
     M=np.diag([-1.,1,1])
     for n in list(P):
         if n.endswith('L'): P[n[:-1]+'R']=M@P[n]; R[n[:-1]+'R']=M@R[n]@M

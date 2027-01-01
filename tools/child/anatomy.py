@@ -27,8 +27,8 @@ FING=['thumb','index finger','middle finger','ring finger','little finger']
 def bones_of():
     S={'pelvis':['Left hip bone','Sacrum'],'spine':[Lb(i) for i in range(1,6)]+[disk(Lb(i)) for i in range(1,6)],'spine2':[T(i) for i in range(8,13)]+[disk(T(i)) for i in range(8,13)],
        'chest':[T(i) for i in range(1,8)]+[disk(T(i)) for i in range(1,8)]+['Manubrium','Body of sternum','Xiphoid process']+[f'Left {o.lower()} rib' for o in ORD]+[f'Left {o.lower()} costal cartilage' for o in ORD[:7]],
-       'neck':[C(i) for i in range(2,8)]+[disk(C(i)) for i in range(3,8)]+[disk('Axis')],'head':['Atlas','Frontal bone','Occipital bone','Sphenoid bone','Ethmoid','Mandible','Vomer']+[f'Left {n}' for n in ('temporal bone','parietal bone','maxilla','zygomatic bone','nasal bone','palatine bone')]+[f'Left {a} {b}' for a in('upper','lower') for b in('central secondary incisor tooth','lateral secondary incisor tooth','secondary canine tooth','first secondary premolar tooth','second secondary premolar tooth','first secondary molar tooth')],
-       'clL':['Left clavicle','Left scapula'],'shL':['Left humerus'],'elL':['Left ulna'],'frL':['Left radius'],
+       'neck':['Hyoid bone','Thyroid cartilage','Cricoid cartilage']+[C(i) for i in range(2,8)]+[disk(C(i)) for i in range(3,8)]+[disk('Axis')],'head':['Atlas','Frontal bone','Occipital bone','Sphenoid bone','Ethmoid','Mandible','Vomer']+[f'Left {n}' for n in ('temporal bone','parietal bone','maxilla','zygomatic bone','nasal bone','palatine bone')]+[f'Left {a} {b}' for a in('upper','lower') for b in('central secondary incisor tooth','lateral secondary incisor tooth','secondary canine tooth','first secondary premolar tooth','second secondary premolar tooth','first secondary molar tooth')],
+       'clL':['Left clavicle'],'scL':['Left scapula'],'shL':['Left humerus'],'elL':['Left ulna'],'frL':['Left radius'],
        'wrL':[f'Left {n}' for n in('scaphoid','lunate','triquetral','pisiform','trapezium','trapezoid','capitate','hamate')]+[f'Left {o.lower()} metacarpal bone' for o in ORD[1:5]],
        'hpL':['Left femur'],'knL':['Left tibia','Left fibula','Left patella'],
        'anL':['Left calcaneus','Left talus','Navicular bone of left foot','Left cuboid bone']+[f'Left {n} cuneiform bone' for n in('medial','intermediate','lateral')]+[f'Left {o.lower()} metatarsal bone' for o in ORD[:5]],
@@ -45,17 +45,33 @@ MUS=[(['Left gluteus maximus'],'大殿筋',['pelvis','hpL']),(['Left gluteus med
  (['Left psoas major'],'大腰筋',['spine','pelvis','hpL']),(['Left iliacus'],'腸骨筋',['pelvis','hpL']),
  (['Long head of left biceps femoris'],'大腿二頭筋',['pelvis','hpL','knL']),(['Left semitendinosus'],'半腱様筋',['pelvis','hpL','knL']),(['Left semimembranosus'],'半膜様筋',['pelvis','hpL','knL']),
  (['Medial head of left gastrocnemius'],'腓腹筋内側頭',['hpL','knL','anL']),(['Lateral head of left gastrocnemius'],'腓腹筋外側頭',['hpL','knL','anL']),(['Left soleus'],'ヒラメ筋',['knL','anL']),(['Left tibialis anterior'],'前脛骨筋',['knL','anL']),(['Left fibularis longus'],'長腓骨筋',['knL','anL']),(['Left extensor digitorum longus'],'長趾伸筋',['knL','anL','toL']),
- (['Clavicular part of left deltoid','Acromial part of left deltoid','Spinal part of left deltoid'],'三角筋',['clL','shL']),
- (['Clavicular part of left pectoralis major','Sternocostal part of left pectoralis major','Abdominal part of left pectoralis major'],'大胸筋',['chest','clL','shL']),
- (['Long head of left biceps brachii'],'上腕二頭筋',['clL','shL','elL','frL']),(['Left brachialis'],'上腕筋',['shL','elL']),
- (['Long head of left triceps brachii'],'上腕三頭筋長頭',['clL','shL','elL']),(['Lateral head of left triceps brachii'],'上腕三頭筋外側頭',['shL','elL']),(['Medial head of left triceps brachii'],'上腕三頭筋内側頭',['shL','elL']),
+ (['Clavicular part of left deltoid','Acromial part of left deltoid','Spinal part of left deltoid'],'三角筋',['clL','scL','shL']),
+ (['Clavicular part of left pectoralis major','Sternocostal part of left pectoralis major','Abdominal part of left pectoralis major'],'大胸筋',['chest','clL','scL','shL']),
+ (['Long head of left biceps brachii'],'上腕二頭筋',['clL','scL','shL','elL','frL']),(['Left brachialis'],'上腕筋',['shL','elL']),
+ (['Long head of left triceps brachii'],'上腕三頭筋長頭',['clL','scL','shL','elL']),(['Lateral head of left triceps brachii'],'上腕三頭筋外側頭',['shL','elL']),(['Medial head of left triceps brachii'],'上腕三頭筋内側頭',['shL','elL']),
  (['Left brachioradialis'],'腕橈骨筋',['shL','elL','frL']),(['Left flexor carpi radialis'],'橈側手根屈筋',['shL','elL','frL','wrL']),(['Left flexor digitorum superficialis'],'浅指屈筋',['shL','elL','frL','wrL']+[f'f{i}{c}L' for i in range(1,5) for c in 'ab']),(['Left extensor digitorum'],'総指伸筋',['shL','elL','frL','wrL']+[f'f{i}{c}L' for i in range(1,5) for c in 'ab']),(['Left extensor carpi ulnaris'],'尺側手根伸筋',['shL','elL','frL','wrL']),
- (['Descending part of left trapezius','Transverse part of left trapezius','Ascending part of left trapezius'],'僧帽筋',['spine2','chest','neck','head','clL']),
- (['Left infraspinatus muscle'],'棘下筋',['clL','shL']),(['Left teres major'],'大円筋',['clL','shL']),(['Left rhomboid major'],'菱形筋',['chest','clL']),
+ (['Descending part of left trapezius','Transverse part of left trapezius','Ascending part of left trapezius'],'僧帽筋',['spine2','chest','neck','head','clL','scL']),
+ (['Left infraspinatus muscle'],'棘下筋',['clL','scL','shL']),(['Left teres major'],'大円筋',['clL','scL','shL']),(['Left rhomboid major'],'菱形筋',['chest','clL','scL']),
  (['Left tensor fasciae latae'],'大腿筋膜張筋',['pelvis','hpL']),(['Left calcaneal tendon'],'アキレス腱',['knL','anL']),
- (['Left external oblique'],'外腹斜筋',['pelvis']+TR),(['Left serratus anterior'],'前鋸筋',['chest','clL']),
+ (['Left external oblique'],'外腹斜筋',['pelvis']+TR),(['Left serratus anterior'],'前鋸筋',['chest','clL','scL']),
  (['Left longissimus thoracis'],'最長筋',['pelvis']+TR),(['Left iliocostalis lumborum'],'腸肋筋',['pelvis']+TR),
- (['Left sternocleidomastoid'],'胸鎖乳突筋',['chest','clL','head']),(['Left splenius capitis'],'頭板状筋',['chest','neck','head'])]
+ (['Left sternocleidomastoid'],'胸鎖乳突筋',['chest','clL','scL','head']),(['Left splenius capitis'],'頭板状筋',['chest','neck','head']),
+ # ---- 解剖図（Gray の図版・全身の筋の図）と見比べて足した筋 ----
+ (['Left pectineus'],'恥骨筋',['pelvis','hpL']),(['Left adductor brevis'],'短内転筋',['pelvis','hpL']),(['Left obturator externus'],'外閉鎖筋',['pelvis','hpL']),(['Left quadratus femoris'],'大腿方形筋',['pelvis','hpL']),(['Left piriformis'],'梨状筋',['pelvis','hpL']),
+ (['Short head of left biceps femoris'],'大腿二頭筋短頭',['hpL','knL']),(['Left popliteus'],'膝窩筋',['hpL','knL']),(['Left plantaris'],'足底筋',['hpL','knL','anL']),
+ (['Left fibularis brevis'],'短腓骨筋',['knL','anL']),(['Left extensor hallucis longus'],'長母趾伸筋',['knL','anL','toL']),(['Left tibialis posterior'],'後脛骨筋',['knL','anL']),(['Left flexor digitorum longus'],'長趾屈筋',['knL','anL','toL']),(['Left flexor hallucis longus'],'長母趾屈筋',['knL','anL','toL']),
+ (['Left abductor hallucis'],'母趾外転筋',['anL','toL']),(['Abductor digiti minimi of left foot'],'小趾外転筋',['anL','toL']),(['Left flexor digitorum brevis'],'短趾屈筋',['anL','toL']),(['Left extensor hallucis brevis'],'短母趾伸筋',['anL','toL']),
+ (['Short head of left biceps brachii'],'上腕二頭筋短頭',['clL','scL','shL','elL','frL']),(['Left coracobrachialis'],'烏口腕筋',['clL','scL','shL']),(['Left supraspinatus'],'棘上筋',['clL','scL','shL']),(['Left teres minor'],'小円筋',['clL','scL','shL']),
+ (['Left extensor carpi radialis longus'],'長橈側手根伸筋',['shL','elL','frL','wrL']),(['Left extensor carpi radialis brevis'],'短橈側手根伸筋',['shL','elL','frL','wrL']),(['Humeral head of left pronator teres','Ulnar head of left pronator teres'],'円回内筋',['shL','elL','frL']),
+ (['Left palmaris longus'],'長掌筋',['shL','elL','frL','wrL']),(['Humeral head of left flexor carpi ulnaris','Ulnar head of left flexor carpi ulnaris'],'尺側手根屈筋',['shL','elL','wrL']),(['Left extensor digiti minimi'],'小指伸筋',['shL','elL','frL','wrL','f4aL','f4bL']),
+ (['Left abductor pollicis longus'],'長母指外転筋',['elL','frL','wrL','f0aL']),(['Left extensor pollicis brevis'],'短母指伸筋',['elL','frL','wrL','f0aL','f0bL']),(['Left extensor pollicis longus'],'長母指伸筋',['elL','frL','wrL','f0aL','f0bL']),(['Left flexor pollicis longus'],'長母指屈筋',['elL','frL','wrL','f0aL','f0bL']),
+ (['Left flexor digitorum profundus'],'深指屈筋',['elL','frL','wrL']+[f'f{i}{c}L' for i in range(1,5) for c in 'ab']),(['Left anconeus'],'肘筋',['shL','elL']),(['Left supinator'],'回外筋',['shL','elL','frL']),(['Left pronator quadratus'],'方形回内筋',['elL','frL']),
+ (['Left abductor pollicis brevis'],'短母指外転筋',['wrL','f0aL','f0bL']),(['Superficial head of left flexor pollicis brevis'],'短母指屈筋',['wrL','f0aL','f0bL']),(['Left opponens pollicis'],'母指対立筋',['wrL','f0aL']),(['Oblique head of left adductor pollicis','Transverse head of left adductor pollicis'],'母指内転筋',['wrL','f0aL','f0bL']),
+ (['Abductor digiti minimi of left hand'],'小指外転筋',['wrL','f4aL']),(['Flexor digiti minimi brevis of left hand'],'短小指屈筋',['wrL','f4aL']),(['Set of dorsal interossei of left hand'],'背側骨間筋',['wrL']+[f'f{i}aL' for i in range(1,5)]),(['Flexor retinaculum of left wrist'],'屈筋支帯（腱膜）',['wrL']),
+ (['Left sternohyoid'],'胸骨舌骨筋',['chest','neck']),(['Left omohyoid'],'肩甲舌骨筋',['clL','scL','neck']),(['Left sternothyroid'],'胸骨甲状筋',['chest','neck']),(['Left digastric'],'顎二腹筋',['neck','head']),(['Left mylohyoid'],'顎舌骨筋',['neck','head']),
+ (['Left scalenus anterior'],'前斜角筋',['chest','neck']),(['Left scalenus medius'],'中斜角筋',['chest','neck']),(['Left levator scapulae'],'肩甲挙筋',['neck','clL','scL']),(['Left semispinalis capitis'],'頭半棘筋',['chest','neck','head']),
+ (['External intercostal muscle'],'外肋間筋',['chest'])]
+SMALL={'恥骨筋','短内転筋','外閉鎖筋','大腿方形筋','梨状筋','膝窩筋','足底筋','母趾外転筋','小趾外転筋','短趾屈筋','短母趾伸筋','烏口腕筋','小円筋','短母指伸筋','肘筋','回外筋','方形回内筋','短母指外転筋','短母指屈筋','母指対立筋','母指内転筋','小指外転筋','短小指屈筋','屈筋支帯（腱膜）','胸骨甲状筋','顎二腹筋','顎舌骨筋','前斜角筋','中斜角筋'}
 
 def adult_joints(A):
     P={}; g=lambda n:A.get(n)[0]; mid=lambda n:g(n).mean(0)*[0,1,1]
@@ -66,7 +82,7 @@ def adult_joints(A):
     h=g('Left humerus'); top=h[h[:,1]>h[:,1].max()-.035]; P['shL']=sphere(top[top[:,0]<np.median(top[:,0])])
     lo=h[h[:,1]<h[:,1].min()+.02]; P['elL']=(lo.min(0)+lo.max(0))/2; P['frL']=P['elL']
     P['wrL']=np.mean([g(f'Left {n}').mean(0) for n in('scaphoid','lunate')],0)
-    c=g('Left clavicle'); P['clL']=c[c[:,0]<c[:,0].min()+.015].mean(0)
+    c=g('Left clavicle'); P['clL','scL']=c[c[:,0]<c[:,0].min()+.015].mean(0)
     P['spine']=mid(disk(Lb(5))); P['spine2']=(mid(T(12))+mid(Lb(1)))/2+[0,0,.02]; P['chest']=mid(disk(T(7))); P['neck']=mid(disk(C(7)))
     o=g('Atlas'); P['head']=(o.min(0)+o.max(0))/2*[0,0,1]+[0,o[:,1].max(),0]; P['pelvis']=P['hpL']*[0,1,1]
     def ends(n,ref):
@@ -77,7 +93,7 @@ def adult_joints(A):
         mc=ends(f'Left {ORD[i].lower()} metacarpal bone',P['wrL'])[1]; P[f'f{i}aL'],e=ends(f'Proximal phalanx of left {n}',mc); P[f'f{i}bL']=e; tip[i]=ends(f'Distal phalanx of left {n}',e)[1]
     return P,tip
 def adult_frames(P,tip):
-    R={n:np.eye(3) for n in('pelvis','spine','spine2','chest','neck','head','clL')}
+    R={n:np.eye(3) for n in('pelvis','spine','spine2','chest','neck','head','clL','scL')}
     def basis(Y,Z): Y=nrm(Y); Z=nrm(Z-Y*Z.dot(Y)); return np.stack([np.cross(Y,Z),Y,Z],1)
     fw=np.array([0,0,1.]); w=P['wrL']; idx,pnk=P['f1aL']-w,P['f4aL']-w; palm=nrm(np.cross(pnk,idx)); mid=(P['f2aL']+P['f3aL'])/2-w
     R['shL']=basis(P['shL']-P['elL'],fw); R['elL']=basis(P['elL']-w,fw); R['frL']=basis(P['elL']-w,palm); R['wrL']=basis(-mid,palm)
@@ -120,4 +136,4 @@ def tendon(V):
             try: ar[i]=ConvexHull(q[k][:,1:]).volume
             except Exception: pass
     r=np.convolve(np.r_[ar[0],ar,ar[-1]],[.25,.5,.25],'valid')/ar.max(); b=int(r.argmax()); r[:b]=np.minimum.accumulate(r[:b][::-1])[::-1] if b else r[:b]; r[b:]=np.minimum.accumulate(r[b:])
-    x=np.interp(t,(np.arange(N)+.5)/N,r); e=np.minimum(t,1-t); return (1-np.clip((x-.07)/.20,0,1))*np.clip((.38-e)/.12,0,1)
+    x=np.interp(t,(np.arange(N)+.5)/N,r); e=np.minimum(t,1-t); up=(np.corrcoef(t,V[:,1])[0,1]>0)==(t>.5); return (1-np.clip((x-.07)/.20,0,1))*np.clip((np.where(up,.16,.40)-e)/.08,0,1)   # 上の端の腱は短く、下の端の腱は長い

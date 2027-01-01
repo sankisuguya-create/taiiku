@@ -90,12 +90,21 @@ const RANGE=[
  ['ひざを曲げる',0,L.knee,(J,a)=>{J.knR.rotation.x=a*D;}],
  ['足首を反らす（体重なし）',0,L.ankleUp,(J,a)=>{J.anR.rotation.x=-a*D;}],
  ['足首を伸ばす',0,L.ankleDown,(J,a)=>{J.anR.rotation.x=a*D;}],
- ['ひじを曲げる',0,L.elbow,(J,a)=>{J.elR.rotation.x=-a*D;}]];
+ ['ひじを曲げる',0,L.elbow,(J,a)=>{J.elR.rotation.x=-a*D;}],
+ ['股関節を内へひねる',0,L.hipRot,(J,a)=>{J.hpR.quaternion.setFromEuler(new THREE.Euler(-90*D,0,0)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),a*D));J.knR.rotation.x=90*D;}],
+ ['腕を横から上げる',0,L.shoulder,(J,a,f)=>{J.clR.rotation.set(0,0,0);J.shR.rotation.set(0,0,-a*D);for(let k=0;k<3;k++){f.applyRhythm('R');const q=J.clR.quaternion;J.shR.rotation.z=-a*D-2*Math.atan2(q.z,q.w);}}],
+ ['手のひらを返す（回外→回内）',0,L.pron+L.sup,(J,a)=>{J.elR.rotation.x=-90*D;J.frR.rotation.y=a*D;}],
+ ['首を前に曲げる',0,L.neckFlex,(J,a)=>{J.neck.rotation.x=a*50/73*D;J.head.rotation.x=a*23/73*D;}],
+ ['首を後ろに反らす',0,L.neckExt,(J,a)=>{J.neck.rotation.x=-a*56/88*D;J.head.rotation.x=-a*32/88*D;}],
+ ['首をひねる',0,L.neckRot,(J,a)=>{J.neck.rotation.y=a*37/81*D;J.head.rotation.y=a*44/81*D;}],
+ ['首を横に曲げる',0,L.neckSide,(J,a)=>{J.neck.rotation.z=a*40/52*D;J.head.rotation.z=a*12/52*D;}],
+ ['背中を丸める',0,L.trunkFlex,(J,a)=>{J.spine.rotation.x=a*33/70*D;J.spine2.rotation.x=a*25/70*D;J.chest.rotation.x=a*12/70*D;}],
+ ['背中を反らす',0,L.trunkExt,(J,a)=>{J.spine.rotation.x=-a*12/41*D;J.spine2.rotation.x=-a*16/41*D;J.chest.rotation.x=-a*13/41*D;}]];
 RANGE.forEach((r,i)=>$('joint').add(new Option(r[0],i)));
 const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,sokuten:0,range:0},play:false};
 const dur=()=>S.clip==='range'?2.5:clips[S.clip].child.dur;
 const C=new THREE.Vector3();
-function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x); grounds[i].position.y=0; }
+function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x,f); grounds[i].position.y=0; }
     else clipPose(i,clips[S.clip][i?'child':'now'],S.x*dur()); f.root.updateMatrixWorld(true); }); }
 function draw(only){ const w=stage.clientWidth, h=stage.clientHeight, cw=w/3, a=(S.base[S.clip]-S.az)*D, hg=2.2, d=hg/2/Math.tan(10*D); cam.aspect=cw/h; cam.updateProjectionMatrix();
   figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C);
