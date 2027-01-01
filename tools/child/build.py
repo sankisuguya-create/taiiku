@@ -20,6 +20,12 @@ def fix_weights(W,v,P,R):
         a,b,c,d=(IDX[n+s] for n in('hpT','hp','kn','an')); q=(v-P['kn'+s])@R['kn'+s]; leg=W[:,b]+W[:,c]; m=S((-q[:,1]+.03)/.06); W[:,b]=leg*(1-m); W[:,c]=leg*m
     return W
 
+def crotch(W,v,f,P):
+    """股の真ん中の帯が骨盤に残って、しゃがんだ時に突き出るのを防ぐ：股の下面のまわりだけ、重みを面に沿ってならす"""
+    hy=P['hpL'][1]; c=np.abs(v[:,0])<.012; low=v[c&(v[:,1]>hy-.15)&(v[:,1]<hy+.02)]; y0=low[:,1].min(); m=S((.055-np.abs(v[:,0]))/.03)*S((y0+.055-v[:,1])/.035)*(v[:,1]>y0-.05); LP=lap(f,len(v)); W=W.copy()
+    for _ in range(60): W=W+((LP@W)-W)*.7*m[:,None]
+    return W/W.sum(1,keepdims=True)
+
 def EYE(z,f):
     """本人の左の目玉の中心"""
     comp=trimesh.graph.connected_components(np.r_[f[:,[0,1]],f[:,[1,2]]],nodes=np.arange(len(z))); e=[z[c] for c in comp if len(c)==72]; c=[(a.min(0)+a.max(0))/2 for a in e]; return max(c,key=lambda q:q[0])
@@ -74,7 +80,7 @@ def sheet(rows,thick):
 
 def main(src):
     A=Atlas(src); Pa,tip=adult_joints(A); Ra=adult_frames(Pa,tip)
-    v,f,B,lab,vi,vw,info=generate(); B=fix_joints(B,Pa); P,R=frames(B); W=fix_weights(weights(lab,vi,vw,len(v)),v,P,R)
+    v,f,B,lab,vi,vw,info=generate(); B=fix_joints(B,Pa); P,R=frames(B); W=fix_weights(weights(lab,vi,vw,len(v)),v,P,R); W=crotch(W,v,f,P)
     off,Pz=zero_positions(P,R); z=zero_pose(v,W,P,R,Pz)
     # ---- 大人→子どもの対応（気をつけの姿勢の座標へ） ----
     sk=A.get('Skin')[0]; main_j=np.array(W.argmax(1)); nm=lambda *a:np.isin(main_j,[IDX[x] for x in a])
@@ -129,6 +135,22 @@ def main(src):
         a,b=f'f{i}aL',f'f{i}bL'; L=Pz[b]-Pz[a]; M[a]=msim(a,Pa[b]-Pa[a],L); fc=z[nm(b)]; tl=np.array([0,Pz[b][1]-fc[:,1].min()-.004,0]); M[b]=msim(b,tip[i]-Pa[b],tl)
     fa=((sk[sk[:,1]<Pa['anL'][1]])[:,:]); fa=(fa[fa[:,0]>0]-Pa['anL'])@Ra['anL']; fc=z[nm('anL','toL')&(z[:,1]<Pz['anL'][1])]-Pz['anL']; lo_a,hi_a,lo_c,hi_c=fa.min(0),fa.max(0),fc.min(0),fc.max(0); ks=(hi_c-lo_c)/(hi_a-lo_a); ks[1]=lo_c[1]/lo_a[1]
     M['anL']=M['toL']=lambda p:(((p-Pa['anL'])@Ra['anL'])*ks+np.array([(lo_c[0]-lo_a[0]*ks[0]),0,lo_c[2]-lo_a[2]*ks[2]])*S(-((p-Pa['anL'])@Ra['anL'])[:,1]/.04)[:,None])+Pz['anL']
+    # 足の指：1本ずつ、付け根の関節と指先を子どもの指の筒の中心に合わせる。中足骨は根もとから先へ少しずつずらして指につなぐ
+    foot0=M['anL']; raw=np.zeros((len(v),5)); Li=list(lab)
+    for i in range(5): ids=[Li.index(q) for q in Li if q.startswith(f'toe{i+1}-') and q.endswith('.L')]; raw[:,i]=np.where(np.isin(vi,ids),vw,0).sum(1)
+    TOE=['big','second','third','fourth','little']; fr=Ra['anL']; tc=[]
+    for i,t_ in enumerate(TOE):
+        mt=A.get(f'Left {ORD[i].lower()} metatarsal bone')[0]; lz=(mt-Pa['anL'])@fr; hi_,lo_=lz[:,2].max(),lz[:,2].min(); ca_=(mt[lz[:,2]>hi_-.008]).mean(0); ba_=(mt[lz[:,2]<lo_+.010]).mean(0)
+        dp_=A.get(f'Distal phalanx of left {t_} toe')[0]; ta_=dp_[((dp_-Pa['anL'])@fr)[:,2].argsort()[-8:]].mean(0)
+        q=z[raw[:,i]>.6]; z1=q[:,2].max(); mid=lambda y_:q[np.abs(q[:,2]-y_)<.006].mean(0)
+        tip_=mid(z1-.009); tip_=np.array([tip_[0],tip_[1]+.001,z1-.0045]); jt=(B[f'toe{i+1}-1.L']-P['anL'])@R['anL']+Pz['anL']
+        m0=q[q[:,2]<q[:,2].min()+.010].mean(0); cc_=np.array([jt[0]*.5+m0[0]*.5,m0[1]+.0015,jt[2]-.004]); tc.append((ca_,ba_,ta_,cc_,tip_))
+    def toe1(i,p): ca_,ba_,ta_,cc_,tp=tc[i]; qa=basis3(ta_-ca_); qc=basis3(tp-cc_); k_=np.linalg.norm(tp-cc_)/np.linalg.norm(ta_-ca_); return ((p-ca_)@qa)*[min(k_*1.0,.72),min(k_*1.0,.72),k_]@qc.T+cc_
+    def basis3(d_): d_=nrm(d_); x_=nrm(np.cross([0,1.,0],d_)); return np.stack([x_,np.cross(d_,x_),d_],1)
+    def mt1(i,p): ca_,ba_,ta_,cc_,tp=tc[i]; u_=(ca_-ba_); t_=S(((p-ba_)@u_)/(u_@u_)); return foot0(p)+t_[:,None]*(cc_-foot0(ca_[None])[0])
+    def toew(p,a_,b_): d_=np.stack([dseg(p,tc[i][a_],tc[i][b_]) for i in range(5)],1); w_=1/(d_+.002)**4; return w_/w_.sum(1,keepdims=True)
+    M['toL']=lambda p:sum(toew(p,0,2)[:,[i]]*toe1(i,p) for i in range(5)); M['anL']=lambda p:sum(toew(p,1,0)[:,[i]]*mt1(i,p) for i in range(5))
+    FOOTB={f'{q} phalanx of left {t_} toe':(toe1,i) for i,t_ in enumerate(TOE) for q in('Proximal','Middle','Distal')}; FOOTB.update({f'Left {ORD[i].lower()} metatarsal bone':(mt1,i) for i in range(5)})
     # 背骨・股関節の前後の位置は、骨（椎間板・大腿骨頭）の位置に合わせる
     nz={j:mtorso(Pa[j][None])[0][2] for j in J[:5]}; nz['head']=mhead(Pa['head'][None])[0][2]
     for j in J: P[j]=P[j]*[1,1,0]+[0,0,nz[j]-Pz['pelvis'][2]+P['pelvis'][2]] if j!='pelvis' else P[j]
@@ -153,8 +175,7 @@ def main(src):
         out=[]
         for A_ in Vs: A_=A_.copy(); A_[i]=A_[i]*(1-x)+A_[j]*x; out.append(A_)
         sv=sv.copy(); sv[i]=0; return out,sv
-    ear=(hdw>.3)&(np.abs(rel[:,0])>np.percentile(np.abs(rel[hdw>.9][:,0]),97.0)*.93)&(np.abs(rel[:,1]-(eye_c[1]-Pz['head'][1])+.008)<.034)&(rel[:,2]<eye_c[2]-Pz['head'][2]-.035)
-    for _ in range(2): ear=(LL@ear.astype(float)>.34)|ear
+    ear=(hdw>.3)&(np.abs(rel[:,0])>.045)&(((z[:,2]-eye_c[2]+.0681)/.0170)**2+((z[:,1]-eye_c[1]+.0184)/.0240)**2<1)   # 耳：横から見た楕円（耳の穴の奥も含む。目からの位置、身長1.6の座標）
     sh2=np.where(ear,-.02,np.clip(s_hair,-.03,.03))
     for _ in range(3): sh2=sh2*.5+(LL@sh2)*.5
     s_hair=np.where(hdw>.3,np.where(ear,np.minimum(sh2,-.002),sh2),-9.)
@@ -206,11 +227,12 @@ def main(src):
             bone_pts.setdefault(j,[]).append(V); w=one(j,len(V))
             if n=='Left patella': w=one('knL',len(V))*.5+one('hpL',len(V))*.5; VV=(M['hpL'](V)+M['knL'](V))/2
             elif 'rib' in n or 'costal' in n: VV=M['chest'](V)
+            elif n in FOOTB: g_,i_=FOOTB[n]; VV=g_(i_,V)
             else: VV=M[j](V)
             big=dict(pelvis=2600,clL=1800,head=2600,spine=650,spine2=600,chest=600,neck=600,wrL=300,anL=450,toL=160).get(j,99999)
             if 'rib' in n or 'costal' in n: big=420
             if 'tooth' in n or 'disk' in n: big=150
-            if 'phalanx' in n: big=160
+            if 'phalanx' in n: big=220
             add('bone',n,VV,F,w,big,side(n),bc)
     tree={j:cKDTree(np.concatenate(q)) for j,q in bone_pts.items()}; tree['frL']=cKDTree(np.concatenate(bone_pts['frL']))
     ixW=np.where(W[:,[IDX[x] for x in('pelvis','spine','spine2','chest')]].sum(1)>.9)[0]; tW=cKDTree(z[ixW])
@@ -265,15 +287,15 @@ def main(src):
     # 比べる皮膚は、その部品とつながる体節のものだけにする（気をつけの姿勢では手が太ももに触れているため）
     # ---- 皮膚からはみ出た分を内へ寄せる。腕と胴が重ならない「腕を開いた姿勢」で、皮膚の面までの距離を測る ----
     comp0=max(trimesh.graph.connected_components(np.r_[f[:,[0,1]],f[:,[1,2]]],nodes=np.arange(len(z))),key=len); ok=np.zeros(len(z),bool); ok[comp0]=True
-    skin_f=f[ok[f].all(1)&~info['cavity']]; dist=Surface(h1,skin_f); rep={}
+    skin_f=f[ok[f].all(1)&~info['cavity']]; dist_=Surface(h1,skin_f); dist0=Surface(v,skin_f); rep={}   # 足の指は靴でならす前の皮膚で測り、骨の形は変えない
     def topose(w):   # 気をつけ→開いた姿勢（頂点ごとの行列）
         A_=np.einsum('nj,jab->nab',w,np.stack([R[n] for n in NAMES])); b_=w@np.stack([P[n]-R[n]@Pz2[n] for n in NAMES]); return A_,b_
     for i,(kind,name,V,F,w,col) in enumerate(sk_parts):
-        A_,b_=topose(w); X=np.einsum('nab,nb->na',A_,V)+b_; X0=X.copy(); s0,_=dist(X); cap_=(.008 if w[:,[IDX[x+s_] for x in('an','to') for s_ in 'LR']].sum()>.5*len(w) else .004) if kind=='bone' else .012; gap=.0025 if kind=='bone' else .0012
+        A_,b_=topose(w); X=np.einsum('nab,nb->na',A_,V)+b_; X0=X.copy(); toe_='phalanx' in name and 'toe' in name; dist=dist0 if toe_ or 'metatarsal' in name or name=='長趾伸筋' else dist_; s0,_=dist(X); cap_=(.008 if w[:,[IDX[x+s_] for x in('an','to') for s_ in 'LR']].sum()>.5*len(w) else .004) if kind=='bone' else .012; gap=.0025 if kind=='bone' else .0012
         LP=lap(F,len(V))
         for _ in range(5):
             s1,n1=dist(X); m=s1>-gap
-            if not m.any(): break
+            if toe_ or not m.any(): break
             dv=X-n1*(np.clip(s1+gap,0,.02)*m)[:,None]-X0
             dv=np.where(m[:,None],dv,dv*.5+(LP@dv)*.5); ln_=np.linalg.norm(dv,axis=1,keepdims=True); X=X0+dv*np.minimum(1,cap_/np.maximum(ln_,1e-9))
         s2,_=dist(X); rep.setdefault(kind,[]).append((name,float((s0>.001).mean()),float(s0.max()*1000),float((s2>.001).mean()),float(s2.max()*1000),float(np.linalg.norm(X-X0,axis=1).mean()*1000)))
@@ -309,7 +331,12 @@ def emit(d):
     # 面ごとに色を決め、色の境目で頂点を分ける（境目をはっきりさせる）
     # 法線は色で分ける前の面でならす
     enc=lambda n:np.round(n*127).astype('i1').view('u1')
-    nn=normals(V,F); cn=list(d['cloth']); ar=[V,w,nn]+[d['cloth'][q][keep] for q in cn]; Fc,ar,nm_=fill(F,ar,lambda lp:V[lp][:,1].mean()<d['eye'][1]-.03)   # 口の中は描かず、暗い色でふさぐ
+    nn=normals(V,F); cn=list(d['cloth'])
+    e_=np.sort(np.concatenate([F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]),1); eu,ec=np.unique(e_,axis=0,return_counts=True); rim=np.zeros(len(V),bool); rim[eu[ec==1].ravel()]=True
+    rim&=(V[:,1]<d['eye'][1]-.03)&(w[:,IDX['head']]>.3)
+    for _ in range(2): rim[F[rim[F].any(1)].ravel()]=True
+    nn[rim]=.35*nn[rim]+np.array([0,-.35,.6])   # 唇の内側の縁は上を向くので光って見える。前向きにして抑える
+    ar=[V,w,nn]+[d['cloth'][q][keep] for q in cn]; Fc,ar,nm_=fill(F,ar,lambda lp:V[lp][:,1].mean()<d['eye'][1]-.03)   # 口の中は描かず、暗い色でふさぐ
     ar.append(np.r_[np.zeros(len(V)),np.ones(len(ar[0])-len(V))])
     for q in('hair','neck','waist','sleeve','short','shoe'): Fc,ar,_=cut(Fc,ar[3+cn.index(q)],ar)
     Vc,wc,nc=ar[:3]; m_={q:ar[3+i][Fc].mean(1) for i,q in enumerate(cn)}; fc=np.zeros(len(Fc),int)

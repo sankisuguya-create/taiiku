@@ -1,0 +1,514 @@
+<!-- 生成物：元のファイルと lib/ から tools/build.py で組み立て。直接直さない -->
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 読み手・操作者＝教師（人形を採用するかを判断する確認用の画面）。寸法の導出は docs/child-model.md -->
+<meta name="ui-layout" content="target=52; unit=8; reader=teacher">
+<title>子どもの人形の比較</title>
+<style>
+:root{--target:52px;--unit:8px;--ink:#1A1A1A;--ink-sub:#616870;--solid-on:#0F5EA8;--line:#C3CCD3;--bg:#F3F5F6;--stage:#DFE8EE;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 "BIZ UDPGothic","Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+main{max-width:1334px;margin:0 auto;display:grid;gap:16px}
+h1{font-size:20px;line-height:24px;margin:0}
+.stage{position:relative;height:440px;background:var(--stage);border-radius:8px;overflow:hidden;touch-action:pan-y;cursor:grab}
+.stage canvas{display:block;width:100%;height:100%}
+.names{position:absolute;inset:0 0 auto 0;display:grid;grid-template-columns:repeat(3,1fr);pointer-events:none;text-align:center;font-weight:700;padding-top:8px}
+.names span{display:block;font-weight:400;font-size:14px;color:var(--ink-sub)}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.field{border:0;padding:0;margin:0;min-width:0}
+.field legend,.field label{display:block;padding:0;margin:0 0 8px;font-size:14px;line-height:16px;color:var(--ink-sub)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button,select{font:inherit;height:var(--target);width:100%;border:2px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:0 8px;cursor:pointer}
+button[aria-pressed=true]{background:var(--solid-on);border-color:var(--solid-on);color:#fff;font-weight:700}
+button:active{background:#D7E8F8;color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--solid-on);outline-offset:2px}
+.play{display:grid;grid-template-columns:160px 320px 1fr;gap:16px;align-items:end}
+.play input{display:block;width:100%;height:var(--target);margin:0;accent-color:var(--solid-on)}
+.play output{display:block;height:24px;font-weight:700}
+#joint:disabled{opacity:.5;cursor:default}
+details{border-top:1px solid var(--line)}
+summary{min-height:var(--target);display:flex;align-items:center;cursor:pointer}
+summary::before{content:"▶";font-size:12px;margin-right:8px}
+details[open] summary::before{content:"▼"}
+details p{margin:0 0 16px;max-width:60em}
+.speed{display:grid;grid-template-columns:160px 1fr;gap:16px;align-items:center;margin-bottom:16px}
+@media(max-width:900px){.play{grid-template-columns:1fr}.controls{grid-template-columns:1fr}.stage{height:320px}}
+</style>
+</head>
+<body>
+<main>
+<h1>子どもの人形の比較（8歳平均の体格）</h1>
+<div class="stage" id="stage"><div class="names"><div>今の人形<span>公開中のページ</span></div><div>実用版<span>児童の端末用</span></div><div>精巧版<span>映像用</span></div></div></div>
+<div class="controls" id="controls">
+  <fieldset class="field"><legend>動き</legend><div class="seg" id="clip"><button data-v="zenten">前転</button><button data-v="sokuten">側転</button><button data-v="range">可動域</button></div></fieldset>
+  <fieldset class="field"><legend>精巧版の表示</legend><div class="seg" id="look"><button data-v="ref">体操服</button><button data-v="muscle">筋</button><button data-v="bone">骨</button></div></fieldset>
+  <fieldset class="field"><legend>見る向き（図の上を横になぞっても回る）</legend><div class="seg" id="view"><button data-v="0">正面</button><button data-v="90">横</button><button data-v="180">後ろ</button></div></fieldset>
+</div>
+<div class="play">
+  <button id="play" aria-pressed="false">再生</button>
+  <select id="joint" aria-label="可動域で動かす関節"></select>
+  <div><output id="now"></output><input id="t" type="range" min="0" max="1000" value="0" aria-label="時刻または角度"></div>
+</div>
+<details id="speed"><summary>この端末での描画の速さ</summary><div class="speed"><button id="measure">計測</button><output id="ms">未計測</output></div></details>
+<details><summary>出典と、正確でない部分</summary>
+<p>体形：Anny（NAVER、Apache License 2.0）。骨と筋：BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International を、子どもの体形に合わせて変形。</p>
+<p>骨と筋は成人男性の形をもとにした近似で、子どもの実測ではない。広背筋・腹直筋・白線は作図。青い線は骨端線の目安。背骨・首の可動域は子どもの実測値ではなく、今の人形の値。</p></details>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="../../models/child9/practical.js"></script>
+<script src="../../models/child9/motions.js"></script>
+<script src="../../models/child9/reference.js"></script>
+<script>
+(function(){
+// ---- lib/mannequin.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
+// 模擬人形の組み立て（共通部品）。docs/mannequin.md が仕様。
+// 見た目は2種類を切り替える：'doll'（ドール型＝ボディくん型のなめらかな人体）／'wire'（針金型＝網目と断面の輪。透けて奥が見える）
+// 関節：pelvis spine spine2 chest neck head / clR shR elR wrR（左も同じ）/ hpR knR anR（左も同じ）
+//   spine＝腰椎、spine2＝下の胸椎、chest＝上の胸椎（3つで背中を反る・丸める）。clR/clL＝鎖骨（肩を引く・すくめる＝胸を張る）
+// 前は +Z、人形の右は −X。腕・脚は下（−Y）へ伸びる。各ページは //@include で埋め込む（tools/build.py）。
+function buildMannequin(THREE, css){
+  const H=1.6, HEADS=6, GIRTH=1.1;
+  // 体節の長さは身長比の実測値（Drillis & Contini）
+  const R={chin:0.870,shoulder:0.818,hipJ:0.530,knee:0.285,ankle:0.039,upperArm:0.186,forearm:0.146,hand:0.108,hipJW:0.10,footL:0.152};
+  // 周径から出した半径（身長比）。[位置t, 半径]。ふくらはぎ・太もも・上腕のふくらみを残す
+  const PROF={upper:[[0,.030],[.35,.029],[.8,.023],[1,.021]], fore:[[0,.023],[.25,.024],[.8,.017],[1,.015]],
+              thigh:[[0,.050],[.15,.052],[.6,.040],[1,.031]], shank:[[0,.031],[.3,.035],[.75,.022],[1,.019]]};
+  const hh=H/HEADS, s=(H-hh)/(R.chin*H), L=v=>v*H*s, G=v=>v*H*s*GIRTH;
+  const v3=(x,y,z)=>new THREE.Vector3(x,y,z);
+  // 見た目（役割ごとの材質）
+  const lam=c=>new THREE.MeshLambertMaterial({color:c});
+  const lam2=c=>new THREE.MeshLambertMaterial({color:c,side:THREE.DoubleSide});
+  const wir=c=>new THREE.MeshBasicMaterial({color:c,wireframe:true,transparent:true,opacity:0.85});
+  const solid=c=>new THREE.MeshBasicMaterial({color:c});
+  const SKIN={
+    doll:{R:lam('#4f6f9a'),L:lam('#dce5ee'),T:lam('#c9d1da'),S:lam('#d4dbe2'),J:lam('#aeb8c3'),A:lam('#4a545e'),O:lam(css('--joint')||'#e0761c'),
+          BR:lam('#243f66'),BL:lam('#8fa6bf'),BS:lam('#8e9aa7'),G:lam('#7d8894'),P:lam('#e8c4a0')},   // P＝手のひらと指（肌色）   // B*＝腕の裏側（二の腕の後ろ・前腕と手の甲側）
+    wire:{R:wir('#1f4b99'),L:wir('#5fa8e6'),T:wir('#55636e'),S:wir('#55636e'),J:solid('#e0761c'),A:solid('#22303a'),O:solid('#e0761c'),BR:wir('#1f4b99'),BL:wir('#5fa8e6'),BS:wir('#55636e'),G:solid('#7d8894'),P:wir('#55636e')},
+  };
+  const root=new THREE.Group(), body=new THREE.Group(); root.add(body);
+  const J_={}, allMeshes=[];
+  const J=(p,name,x,y,z)=>{const g=new THREE.Group();g.position.set(x,y,z);p.add(g);if(name)J_[name]=g;return g;};
+  const mesh=(geo,role,p,x,y,z,opt)=>{const o=new THREE.Mesh(geo,SKIN.doll[role]);o.position.set(x||0,y||0,z||0);o.userData.role=role;
+    if(opt)Object.assign(o.userData,opt);p.add(o);allMeshes.push(o);return o;};
+  const ell=(p,rx,ry,rz,y,role,z)=>{const o=mesh(new THREE.SphereGeometry(1,20,14),role,p,0,y,z);o.scale.set(rx,ry,rz);return o;};
+  const ring=(p,r,y,role)=>{const o=mesh(new THREE.TorusGeometry(r,0.0025,4,24),role,p,0,y,0,{wireOnly:true});o.rotation.x=Math.PI/2;return o;};
+  const joint=(p,r)=>mesh(new THREE.SphereGeometry(r,14,10),'J',p);
+  function limb(p,len,prof,role){
+    const pts=prof.map(([t,r])=>[t,G(r)]);
+    const v=[new THREE.Vector2(0,0)]; pts.forEach(([t,r])=>v.push(new THREE.Vector2(r,-t*len))); v.push(new THREE.Vector2(0,-len));
+    v.reverse(); // 下から上の順にすると面が外を向く（逆だと内側が見えて透けて見える）
+    mesh(new THREE.LatheGeometry(v,18),role,p);
+    [.25,.5,.75].forEach(u=>{let r=pts[0][1];for(let i=1;i<pts.length;i++)if(pts[i][0]>=u){const [t0,a0]=pts[i-1],[t1,a1]=pts[i];r=a0+(a1-a0)*(u-t0)/(t1-t0);break;} ring(p,r,-u*len,role);});
+  }
+  function backHalf(p,len,prof,role){ // 体節の後ろ半分を、わずかに大きい半円の回転体で覆う
+    const v=[]; prof.forEach(([t,r])=>v.push(new THREE.Vector2(G(r)*1.012,-t*len))); v.reverse();
+    const g=new THREE.LatheGeometry(v,12,Math.PI/2,Math.PI);   // phi=π が −Z（後ろ）
+    mesh(g,role,p,0,0,0,{dollOnly:true});
+  }
+  const DEP=0.68;
+  function trunk(p,pts,role){ // pts: [y, 半幅(身長比)]。断面は前後に薄い楕円
+    const v=[new THREE.Vector2(0,pts[0][0])]; pts.forEach(([y,r])=>v.push(new THREE.Vector2(G(r),y))); v.push(new THREE.Vector2(0,pts[pts.length-1][0]));
+    const o=mesh(new THREE.LatheGeometry(v,20),role,p); o.scale.z=DEP; return o;
+  }
+  // ---- 骨格 ----
+  const hipY=L(R.hipJ), shY=L(R.shoulder), spineLen=(shY-hipY)*0.38, chestH=shY-hipY-L(0.05)-spineLen;
+  J(body,'pelvis',0,hipY,0);
+  J(J_.pelvis,'spine',0,L(0.05),0);          // 腰椎
+  J(J_.spine,'spine2',0,spineLen*0.5,0);     // 下の胸椎
+  J(J_.spine2,'chest',0,spineLen*0.5,0);     // 上の胸椎
+  const neckLen=L(R.chin-R.shoulder);
+  J(J_.chest,'neck',0,chestH,0); J(J_.neck,'head',0,neckLen*0.8,0);
+  // 胴（関節ごとに分け、重ねて継ぎ目を隠す。反る・丸めると背中がカーブする）
+  trunk(J_.pelvis,[[-L(.06),.071],[-L(.03),.095],[L(.03),.092],[L(.06),.074]],'T');
+  trunk(J_.spine,[[-spineLen*.05,.075],[spineLen*.3,.073],[spineLen*.58,.075]],'T');
+  trunk(J_.spine2,[[-spineLen*.06,.075],[spineLen*.3,.078],[spineLen*.58,.083]],'T');
+  trunk(J_.chest,[[-chestH*.05,.083],[chestH*.45,.097],[chestH*.85,.095],[chestH,.074],[chestH*1.08,.03]],'T');
+  [J_.spine,J_.spine2].forEach(j=>joint(j,G(.018)));
+  // 背中の印：肩甲骨のマーク。背中の面に貼った絵（左肩甲骨＝後ろから見て「」」、右肩甲骨＝その左右反転。内側の縦線＋下の横線、灰色）
+  // 胸の回転体と同じ形の薄い面（左右に分けて）に描く。腕を上げると絵が少し下がり、下の角が外へ回る（applyRhythm）
+  const scap={}, paints=[]; // paints：背中と顔の絵（針金の見た目では消す）
+  [['L',1],['R',-1]].forEach(([sd,sx])=>{ // sx=1：人形の左（+X）
+    const c=document.createElement('canvas'); c.width=128; c.height=256; const x=c.getContext('2d');
+    // u：左は外側→背骨、右は背骨→外側。縦線は背骨寄り、横線は下で外へ
+    const uIn=sx>0?0.82:0.18, uOut=sx>0?0.30:0.70, vTop=0.80, vBot=0.30, lw=10;
+    x.strokeStyle='#7d8894'; x.lineWidth=lw; x.lineCap='round'; x.beginPath();
+    x.moveTo(uIn*128,(1-vTop)*256); x.lineTo(uIn*128,(1-vBot)*256); x.lineTo(uOut*128,(1-vBot)*256); x.stroke();
+    const tex=new THREE.CanvasTexture(c); tex.center.set(uIn,vBot);
+    const pts=[[chestH*.12,.0855],[chestH*.45,.097],[chestH*.78,.0955]].map(([y,r])=>new THREE.Vector2(G(r)*1.03,y));
+    const phi0=sx>0?Math.PI/2+0.35:Math.PI, phiL=Math.PI/2-0.35;      // phi=π が背中の中央
+    const patch=new THREE.Mesh(new THREE.LatheGeometry(pts,16,phi0,phiL),new THREE.MeshLambertMaterial({map:tex,transparent:true,depthWrite:false}));
+    patch.scale.z=DEP; patch.userData.fixed=true; paints.push(patch); J_.chest.add(patch);   // 見た目の切り替えで材質を変えない
+    scap[sd]=tex;
+  });
+  // 首・頭（鼻で向きを示す）
+  mesh(new THREE.CylinderGeometry(G(.022),G(.026),neckLen,14),'S',J_.neck,0,neckLen/2);
+  joint(J_.neck,G(.016));
+  const headMesh=ell(J_.head,hh*0.37,hh*0.5,hh*0.43,hh*0.5,'S');
+  const nose=mesh(new THREE.ConeGeometry(hh*0.045,hh*0.1,10),'P',J_.head,0,hh*0.45,hh*0.45); nose.rotation.x=Math.PI/2;
+  { // 顔の正面の太字Tの肌色（目・鼻・口がある所）。頭の面に貼った絵
+    const c=document.createElement('canvas'); c.width=256; c.height=256; const x=c.getContext('2d');
+    x.fillStyle='#e8c4a0'; const r=18;
+    const rr=(X,Y,W,H)=>{x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.fill();};
+    rr(28,40,200,62);   // 横の太い棒（両目の高さ）
+    rr(90,40,76,190);   // 縦の太い棒（鼻から口まで）
+    const tex=new THREE.CanvasTexture(c);
+    const g=new THREE.SphereGeometry(1.012,32,20,Math.PI/2-0.75,1.5,Math.PI*0.3,Math.PI*0.42);
+    const face=new THREE.Mesh(g,new THREE.MeshLambertMaterial({map:tex,transparent:true,depthWrite:false}));
+    face.scale.copy(headMesh.scale); face.position.copy(headMesh.position); face.userData.fixed=true; paints.push(face); J_.head.add(face);
+  }
+  [-1,1].forEach(x=>mesh(new THREE.SphereGeometry(hh*0.035,8,6),'A',J_.head,x*hh*0.14,hh*0.56,hh*0.39,{wireOnly:true}));
+  // ---- 手足 ----
+  const handC={}, palmC={}, fingers={R:[],L:[]};
+  const fseg=(len,r)=>{const g=new THREE.Group();mesh(new THREE.CylinderGeometry(r,r*0.9,len,6),'P',g,0,-len/2);mesh(new THREE.SphereGeometry(r*0.9,6,4),'P',g,0,-len);return g;};
+  [['R',-1],['L',1]].forEach(([k,sx])=>{
+    const role=k;
+    const shX=sx*(G(.095)+G(.012)), clX=sx*G(.02);
+    const cl=J(J_.chest,'cl'+k,clX,chestH*0.9,0);                         // 鎖骨（胸の上端の内側を支点に）
+    const sh=J(cl,'sh'+k,shX-clX,chestH*0.85-chestH*0.9,0); joint(sh,G(.03));
+    limb(sh,L(R.upperArm),PROF.upper,role); backHalf(sh,L(R.upperArm),PROF.upper,'B'+k);
+    const el=J(sh,'el'+k,0,-L(R.upperArm),0); joint(el,G(.024));
+    const fr=J(el,'fr'+k,0,0,0);                                            // 前腕のひねり（手のひらを上・下に向ける回転）
+    limb(fr,L(R.forearm),PROF.fore,role); backHalf(fr,L(R.forearm),PROF.fore,'B'+k);   // 前腕の裏（手の甲側）
+    const wr=J(fr,'wr'+k,0,-L(R.forearm),0); joint(wr,G(.0105)); // 手首の球は小さく（手のひらを隠さない）
+    // 手：手のひら＋指4本（各2節）＋親指（2節）
+    const pl=0.058, pw=0.06, pt=0.02; // 手のひらを少し長く
+    mesh(new THREE.BoxGeometry(pw,pl,pt),'P',wr,0,-pl/2);
+    mesh(new THREE.BoxGeometry(pw*1.01,pl*1.01,pt*0.35),'BS',wr,0,-pl/2,-pt*0.35,{dollOnly:true});   // 手の甲
+    { // 手のひらのしわの印：右手＝「て」、左手＝その左右反転（手のひら側から見て）。手のひらの面に貼った絵
+      const c=document.createElement('canvas'); c.width=c.height=128; const x=c.getContext('2d');
+      x.save(); if(k==='L'){x.translate(128,0);x.scale(-1,1);}
+      x.fillStyle='#6f7b88'; x.font='bold 112px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif'; x.textAlign='center'; x.textBaseline='middle'; x.fillText('て',64,70); x.restore();
+      const pm=new THREE.Mesh(new THREE.PlaneGeometry(pw*0.95,pl*0.95),new THREE.MeshLambertMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
+      pm.position.set(0,-pl/2,pt/2+0.0015); pm.rotation.z=Math.PI; pm.userData.fixed=true; wr.add(pm); // 指先が下なので絵を180°回して、指を上にして見た時に正しい向き
+    }
+    [[.021,.030,.020,.0058],[.007,.033,.022,.006],[-.007,.031,.021,.0058],[-.021,.024,.017,.0052]].forEach(([x,l1,l2,r],i)=>{
+      const base=new THREE.Group(); base.position.set(sx*x,-pl,0); wr.add(base);
+      const p1=fseg(l1,r); base.add(p1);
+      const j2=new THREE.Group(); j2.position.y=-l1; p1.add(j2); j2.add(fseg(l2,r*0.92));
+      const tip=new THREE.Object3D(); tip.position.y=-l2*0.95; j2.add(tip);
+      fingers[k].push({base,j2,tip,spread:(1.5-i)*sx});
+    });
+    const tb=new THREE.Group(); tb.position.set(sx*pw/2,-0.012,0.004); wr.add(tb);
+    const t1=fseg(0.026,0.0075); tb.add(t1);
+    const tj=new THREE.Group(); tj.position.y=-0.026; t1.add(tj); tj.add(fseg(0.022,0.0068));
+    const ttip=new THREE.Object3D(); ttip.position.y=-0.022; tj.add(ttip);
+    fingers[k].thumb={tb,tj,sx,tip:ttip};
+    const c=new THREE.Object3D(); c.position.y=-0.06; wr.add(c); handC[k]=c;
+    const pc=new THREE.Object3D(); pc.position.set(0,-0.03,pt/2); wr.add(pc); palmC[k]=pc;
+    // 脚
+    const hp=J(J_.pelvis,'hp'+k,sx*L(R.hipJW/2),0,0); joint(hp,G(.034));
+    limb(hp,hipY-L(R.knee),PROF.thigh,role);
+    const kn=J(hp,'kn'+k,0,-(hipY-L(R.knee)),0); joint(kn,G(.03));
+    limb(kn,L(R.knee-R.ankle),PROF.shank,role);
+    const an=J(kn,'an'+k,0,-L(R.knee-R.ankle),0); joint(an,G(.02));
+    // 足：かかと側とつま先に分け、母指球の位置につま先の関節
+    const fL=L(R.footL), ballZ=fL*0.55, fy=-L(R.ankle)*0.5;
+    const heel=mesh(new THREE.BoxGeometry(1,1,1),role,an,0,fy,(-0.2*fL+ballZ)/2); heel.scale.set(G(.034),L(R.ankle),ballZ+0.2*fL);
+    const to=J(an,'to'+k,0,-L(R.ankle),ballZ);                              // つま先（足の指の付け根）
+    const toe=mesh(new THREE.BoxGeometry(1,1,1),role,to,0,L(R.ankle)*0.42,(0.8*fL-ballZ)/2); toe.scale.set(G(.033),L(R.ankle)*0.84,0.8*fL-ballZ);
+    joint(to,G(.012)).position.y=L(R.ankle)*0.4;
+  });
+  // 指の部品にも役割を付ける（fsegで作った分）
+  root.traverse(o=>{if(o.isMesh&&!o.userData.role&&!o.userData.fixed){o.userData.role='S';allMeshes.push(o);}});
+  function setSkin(kind){
+    const sk=SKIN[kind]||SKIN.doll;
+    allMeshes.forEach(o=>{o.material=sk[o.userData.role]; o.visible=o.userData.wireOnly?kind==='wire':(o.userData.dollOnly?kind!=='wire':true);
+      if(o.userData.role==='J'){ if(!o.userData.s0)o.userData.s0=o.scale.x; o.scale.setScalar(o.userData.s0*(kind==='wire'?0.55:1)); } }); // 針金では関節を小さな点に
+  }
+  setSkin('doll');
+  const D=Math.PI/180;
+  // 関節の可動域（度、関節の局所の回転 YXZ）。x:前後に曲げる y:ひねる z:横に曲げる。正の向きは docs/mannequin.md
+  // 数値は一般的な可動域の参考値を、背骨は3つに分けた1つあたりに割った目安（根拠：一般値。個人差が大きい）
+  const ROM={
+    spine:{x:[-20,25],y:[-8,8],z:[-10,10]}, spine2:{x:[-12,18],y:[-12,12],z:[-10,10]}, chest:{x:[-12,15],y:[-15,15],z:[-10,10]},
+    neck:{x:[-30,30],y:[-45,45],z:[-25,25]}, head:{x:[-25,25],y:[-30,30],z:[-15,15]},
+    clR:{x:[-5,5],y:[-25,20],z:[-35,5]}, clL:{x:[-5,5],y:[-20,25],z:[-5,35]},
+    frR:{x:[0,0],y:[-90,90],z:[0,0]}, frL:{x:[0,0],y:[-90,90],z:[0,0]},
+    toR:{x:[-70,10],y:[0,0],z:[0,0]}, toL:{x:[-70,10],y:[0,0],z:[0,0]},
+    knR:{x:[0,150]}, knL:{x:[0,150]},
+  };
+  // 背骨3つへの配分（腰は少なめ、背中の上は多め）。x,y,z は背骨全体での角度（度）。範囲を超えた分は切る
+  const SPLIT={spine:[.35,.25,.25],spine2:[.3,.35,.35],chest:[.35,.4,.4]};
+  function bendSpine(x,y,z){ ['spine','spine2','chest'].forEach(n=>{const r=ROM[n],w=SPLIT[n],c=(v,[a,b])=>Math.max(a,Math.min(b,v));
+    J_[n].rotation.set(c(x*w[0],r.x)*D,c(y*w[1],r.y)*D,c(z*w[2],r.z)*D,'YXZ');}); }
+  // 2関節の逆運動学（親の座標で目標T・曲がる向きP）。sign=-1:ひじ +1:ひざ。伸びきる直前だけやわらかく止める
+  function solve2(j1,j2,T,P,A,B,sign){
+    const S=j1.position.clone();
+    const d=T.clone().sub(S); const Rr=(A+B), raw=d.length(), k0=0.99*Rr, sp=0.0095*Rr;
+    const len=raw<k0?raw:k0+sp*(1-Math.exp(-(raw-k0)/sp)); d.setLength(Math.max(len,Math.abs(A-B)*1.01));
+    const l=d.length(), dirT=d.clone().normalize();
+    const a=Math.acos(Math.min(1,Math.max(-1,(A*A+l*l-B*B)/(2*A*l))));
+    const pole=P.clone().sub(dirT.clone().multiplyScalar(P.dot(dirT))).normalize();
+    const dirU=dirT.clone().multiplyScalar(Math.cos(a)).add(pole.clone().multiplyScalar(Math.sin(a))).normalize();
+    const E=S.clone().add(dirU.clone().multiplyScalar(A));
+    const dirF=S.clone().add(d).sub(E).normalize();
+    const Y=dirU.clone().negate();
+    let Z=dirF.clone().sub(dirU.clone().multiplyScalar(dirF.dot(dirU)));
+    if(Z.lengthSq()<1e-8) Z=pole.clone().multiplyScalar(-sign);
+    Z.normalize(); if(sign>0) Z.negate();
+    const X=new THREE.Vector3().crossVectors(Y,Z).normalize();
+    j1.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,Y,Z));
+    const bend=Math.acos(Math.min(1,Math.max(-1,dirU.dot(dirF))));
+    j2.rotation.set(sign*bend,0,0);
+  }
+  const ARM1=L(R.upperArm), ARM2=L(R.forearm);
+  // 肩甲上腕リズム：腕を横・上に上げた角度に合わせて鎖骨（肩の付け根）を上げる。腕の角度:肩の付け根の角度＝おおよそ2:1（Inman 1944。個人差あり）
+  function applyRhythm(sd){
+    const v=v3(0,-1,0).applyQuaternion(J_['sh'+sd].quaternion);           // 上腕の向き（鎖骨の座標）
+    const th=Math.acos(Math.max(-1,Math.min(1,-v.y)))/D;                     // 下に下ろした向きからの角度
+    const up=Math.max(0,Math.min(1,(th-30)/150))*28;                         // 30°を超えた分を、最大28°まで
+    const back=Math.max(0,Math.min(1,-v.z/0.8))*8;                           // 腕を後ろへ引くと少し寄せる
+    const sx=sd==='R'?-1:1, r=ROM['cl'+sd];
+    const c=(x,[a,b])=>Math.max(a,Math.min(b,x));
+    J_['cl'+sd].rotation.set(0,c(-sx*back,r.y)*D,c(sx*up,r.z)*D,'YXZ');
+    const k=up/28, tx=scap[sd]; tx.offset.set(0,0.12*k); tx.rotation=sx*k*18*D;   // 肩甲骨のマーク：絵を少し下げ、下の角を外へ回す
+  }
+  // 腕を世界の座標の目標へ（鎖骨の連動を含めて2回解く）。pole は鎖骨の座標での曲がる向き
+  function armIK(sd,target,pole){
+    J_['cl'+sd].rotation.set(0,0,0); J_['fr'+sd].quaternion.set(0,0,0,1);
+    for(let it=0;it<3;it++){ root.updateMatrixWorld(true);   // 解く→鎖骨を合わせる→解く→…（最後は解いて終える）
+      solve2(J_['sh'+sd],J_['el'+sd],J_['cl'+sd].worldToLocal(target.clone()),pole,ARM1,ARM2,-1);
+      if(it<2) applyRhythm(sd); }
+    root.updateMatrixWorld(true);
+  }
+  // 手首のひねりを前腕へ移す（手首に残すのは曲げと横への傾きだけ）。手首の向きを決めた後に呼ぶ
+  const qa=new THREE.Quaternion(), qb=new THREE.Quaternion();
+  function distributeTwist(sd){
+    const wr=J_['wr'+sd], fr=J_['fr'+sd];
+    const q=wr.quaternion; // 前腕の座標での手首の回転
+    const tw=new THREE.Quaternion(0,q.y,0,q.w); if(tw.lengthSq()<1e-9) return; tw.normalize(); // 軸Yまわりのひねり成分
+    let ang=2*Math.atan2(tw.y,tw.w); ang=Math.atan2(Math.sin(ang),Math.cos(ang));
+    const r=ROM['fr'+sd].y, a2=Math.max(r[0]*D,Math.min(r[1]*D,ang));
+    const qt=new THREE.Quaternion().setFromAxisAngle(v3(0,1,0),a2);
+    fr.quaternion.multiply(qt);                                // 前腕をひねる
+    wr.quaternion.premultiply(qt.clone().invert());            // 手首からひねりを抜く（世界での手の向きは同じ）
+    root.updateMatrixWorld(true);
+  }
+  // つま先を床に：足が傾いた分だけつま先の関節を反らせる（w=床についている重み）
+  function toeFlat(sd,w){
+    const an=J_['an'+sd]; an.updateMatrixWorld(true);
+    const f=v3(0,0,1).transformDirection(an.matrixWorld); const pitch=Math.asin(Math.max(-1,Math.min(1,-f.y)))/D; // つま先が下がる向きが正
+    const r=ROM['to'+sd].x; J_['to'+sd].rotation.set(Math.max(r[0],Math.min(r[1],-Math.max(0,pitch)*w))*D,0,0);
+  }
+  // 本人の目線：目の位置から、顔の向きへ。頭の部品は目線を描く間だけ隠す
+  const headParts=[]; J_.head.children.forEach(o=>{if(o.isMesh)headParts.push(o);});
+  const eye=new THREE.Object3D(); eye.position.set(0,hh*0.56,hh*0.3); J_.head.add(eye);
+  function eyeCamera(cam,target){
+    root.updateMatrixWorld(true);
+    const p=new THREE.Vector3(); eye.getWorldPosition(p);
+    const q=new THREE.Quaternion(); eye.getWorldQuaternion(q);
+    cam.position.copy(p); cam.up.copy(v3(0,1,0).applyQuaternion(q));
+    if(target) cam.lookAt(target);                                          // 目で目標を見る（頭が向ききらない分は目が動く）
+    else cam.lookAt(p.clone().add(v3(0,-0.25,1).normalize().applyQuaternion(q))); // 目標がなければ少し下（人の視線の目安）
+    cam.updateProjectionMatrix();
+  }
+  function aimHead(target,k){ // 目標の方へ頭を k の割合だけ向ける（残りは目で見る）。首・頭の可動域で止める
+    if(!target||k<=0) return;
+    root.updateMatrixWorld(true);
+    const p=new THREE.Vector3(); eye.getWorldPosition(p);
+    const q=new THREE.Quaternion(); J_.head.getWorldQuaternion(q);
+    const fwd=v3(0,-0.25,1).normalize().applyQuaternion(q), want=target.clone().sub(p).normalize();
+    const full=new THREE.Quaternion().setFromUnitVectors(fwd,want), part=new THREE.Quaternion().slerp(full,k*0.5);
+    ['neck','head'].forEach(n=>{const j=J_[n]; const pq=new THREE.Quaternion(); j.parent.getWorldQuaternion(pq); const wq=new THREE.Quaternion(); j.getWorldQuaternion(wq);
+      const nw=part.clone().multiply(wq); j.quaternion.copy(pq.invert().multiply(nw));
+      const e=new THREE.Euler().setFromQuaternion(j.quaternion,'YXZ'), r=ROM[n], c=(v,[a,b])=>Math.max(a*D,Math.min(b*D,v));
+      j.rotation.set(c(e.x,r.x),c(e.y,r.y),c(e.z,r.z),'YXZ'); j.updateMatrixWorld(true);});
+  }
+  function showHead(on){ headParts.forEach(o=>{ o.userData.hid=!on; o.visible=on&&!(o.userData.wireOnly&&!wireOn)&&!(wireOn&&paints.includes(o)); }); }
+  let wireOn=false; const _setSkin=setSkin;
+  function setSkin2(k){ wireOn=k==='wire'; _setSkin(k); paints.forEach(o=>{o.visible=!wireOn&&!o.userData.hid;}); }
+  const dims={L1:ARM1,L2:ARM2,T1:hipY-L(R.knee),T2:L(R.knee-R.ankle),hipY,chestH,ankleH:hipY-(hipY-L(R.knee))-L(R.knee-R.ankle),ball:L(R.footL)*0.55,footH:L(R.ankle)};
+  // 腕・脚が体の中心線を越えて交差しないように、目標点を自分の側へ寄せる（世界の座標で受けて返す）
+  function noCross(sd,target,kind){
+    const sx=sd==='R'?-1:1, ref=kind==='leg'?J_.pelvis:J_.chest, min=kind==='leg'?L(R.hipJW/2)*0.5:G(.03);
+    root.updateMatrixWorld(true); const p=ref.worldToLocal(target.clone());
+    if(p.x*sx<min) p.x=sx*min; return ref.localToWorld(p);
+  }
+  // 体の重心（体節ごとの重さの割合：Winter『Biomechanics and Motor Control of Human Movement』の表。体節の中点で近似）
+  const MASS=[['head',null,.081],['pelvis','neck',.497],['shL','elL',.028],['shR','elR',.028],['elL','wrL',.016],['elR','wrR',.016],['wrL',null,.006],['wrR',null,.006],
+              ['hpL','knL',.1],['hpR','knR',.1],['knL','anL',.0465],['knR','anR',.0465],['anL',null,.0145],['anR',null,.0145]];
+  function com(){ root.updateMatrixWorld(true); const c=v3(0,0,0); let m=0; const a=new THREE.Vector3(), b=new THREE.Vector3();
+    MASS.forEach(([p,q,w])=>{ if(p==='head') headMesh.getWorldPosition(a); else J_[p].getWorldPosition(a); if(q){J_[q].getWorldPosition(b); a.add(b).multiplyScalar(0.5);} c.add(a.multiplyScalar(w)); m+=w; });
+    return c.multiplyScalar(1/m); }
+  return {root,body,J_,handC,palmC,fingers,headMesh,setSkin:setSkin2,com,noCross,eyeCamera,showHead,aimHead,ROM,bendSpine,solve2,armIK,applyRhythm,distributeTwist,toeFlat,dims};
+}
+
+// 体育館（本人の目線で、どちらを向いているか分かる目印つき）。opts.center:[x,z] 中心、opts.yaw 向き、opts.target:[x,z] 相手の位置（体育館の中の座標）
+function buildGym(THREE, opts){
+  opts=opts||{}; const g=new THREE.Group(); const [gx,gz]=opts.center||[0,0]; const cx=0, cz=0;
+  g.position.set(gx,0,gz); g.rotation.y=opts.yaw||0;   // 体育館の中心と向き（yaw=π/2 で「前」が +X）。target は体育館の中での位置
+  const lam=c=>new THREE.MeshLambertMaterial({color:c});
+  const floorM=lam('#d9b98c');
+  const fl=new THREE.Mesh(new THREE.PlaneGeometry(28,28),floorM); fl.rotation.x=-Math.PI/2; fl.position.set(cx,-0.002,cz); g.add(fl);
+  const line=(x1,z1,x2,z2,c)=>{const l=Math.hypot(x2-x1,z2-z1);const m=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.004,l),new THREE.MeshBasicMaterial({color:c||0xffffff}));
+    m.position.set(cx+(x1+x2)/2,0.001,cz+(z1+z2)/2); m.rotation.y=Math.atan2(x2-x1,z2-z1); g.add(m);};
+  // コートの線と中央の円
+  line(-7,-12,-7,12); line(7,-12,7,12); line(-7,-12,7,-12); line(-7,12,7,12); line(-7,0,7,0);
+  for(let i=0;i<32;i++){const a=i/32*Math.PI*2,b=(i+1)/32*Math.PI*2; line(Math.sin(a)*1.8,Math.cos(a)*1.8,Math.sin(b)*1.8,Math.cos(b)*1.8);}
+  // 壁：前（+Z）は青に白い丸、後ろは白、左右は薄い緑と薄い橙。高い所に窓の帯
+  const wall=(w,h,x,z,ry,c)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),lam(c)); m.position.set(cx+x,h/2,cz+z); m.rotation.y=ry; g.add(m); return m;};
+  wall(28,7,0,14,Math.PI,'#7aa6d6'); wall(28,7,0,-14,0,'#eef0ec'); wall(28,7,14,0,-Math.PI/2,'#b8d8b0'); wall(28,7,-14,0,Math.PI/2,'#f0c9a0');
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(1.4,40),lam('#ffffff')); disc.position.set(cx,3.2,cz+13.98); disc.rotation.y=Math.PI; g.add(disc);
+  [[0,13.97,Math.PI],[0,-13.97,0],[13.97,0,-Math.PI/2],[-13.97,0,Math.PI/2]].forEach(([x,z,ry])=>{const b=new THREE.Mesh(new THREE.PlaneGeometry(26,0.9),lam('#f7fbff'));b.position.set(cx+x,5.8,cz+z);b.rotation.y=ry;g.add(b);});
+  // 大きな文字（前・後・右・左・天井）。前を向いた時の右は −X 側
+  const label=(txt,w,x,y,z,rx,ry,col)=>{const c=document.createElement('canvas');c.width=c.height=256;const x2=c.getContext('2d');
+    x2.fillStyle=col||'#1d2a33';x2.font='bold '+(txt.length>1?110:200)+'px "Zen Maru Gothic","Hiragino Maru Gothic ProN",sans-serif';x2.textAlign='center';x2.textBaseline='middle';x2.fillText(txt,128,138);
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
+    m.position.set(cx+x,y,cz+z);m.rotation.set(rx,ry,0,'YXZ');g.add(m);};
+  label('前',2.4,0,3.2,13.95,0,Math.PI);
+  label('後',3.4,0,3.2,-13.95,0,0);
+  label('右',3.4,-13.95,3.2,0,0,Math.PI/2);
+  label('左',3.4,13.95,3.2,0,0,-Math.PI/2);
+  const ceil=new THREE.Mesh(new THREE.PlaneGeometry(28,28),new THREE.MeshBasicMaterial({color:0xe9edf1})); // 下からの光がないので、照明に頼らない色 ceil.position.set(cx,7,cz); ceil.rotation.x=Math.PI/2; g.add(ceil);
+  [[0,0],[0,7],[0,-7],[7,0],[-7,0]].forEach(([x,z])=>label('天井',4,x,6.98,z,Math.PI/2,Math.PI)); // 見上げた角度でも見えるよう5か所
+  // 相手（パスを受ける人の目印）
+  if(opts.target){const [tx,tz]=opts.target; const m=lam('#e0761c');
+    const body=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.2,1.2,16),m); body.position.set(tx,0.6,tz); g.add(body);
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.13,16,12),m); hd.position.set(tx,1.36,tz); g.add(hd);
+    [-1,1].forEach(sx=>{const a=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.55,8),m);a.position.set(tx+sx*0.2,1.1,tz-0.15);a.rotation.x=-1.2;g.add(a);});}
+  return g;
+}
+// ---- lib/mannequin.js ここまで
+// ---- lib/child.js ここから（tools/build.py が埋め込み。直す時は元のファイルを）
+// 子どもの人形（小3くらい）。docs/child-model.md が仕様。lib/mannequin.js の後に読む。
+// buildMannequin と同じ口（J_・armIK・solve2・dims など）を返すので、動きのページは作り方を変えずに差し替えられる。
+// 骨組み・動き・可動域は1つ。見た目だけを 'use'（実用版）／'ref'（基準：体操服）／'bone'（骨）／'muscle'（骨と筋肉）で替える。
+function buildChild(THREE, css, opts){
+  opts=opts||{}; const DATA=opts.data||window.CHILD9, REF=opts.ref||window.CHILD9_REF, M=DATA.meta, D=Math.PI/180;
+  const MQ=buildMannequin(THREE,css), J_=MQ.J_, root=MQ.root;
+  // 今の人形の形を外し、関節の位置を子どもの値にする
+  const drop=[]; root.traverse(o=>{ if(o.isMesh) drop.push(o); }); drop.forEach(o=>o.parent.remove(o));
+  const at=(o,n)=>o.position.set(...M.joints[n]);
+  Object.keys(J_).forEach(n=>{ if(M.joints[n]) at(J_[n],n); });
+  const bones={}; Object.keys(J_).forEach(n=>bones[n]=J_[n]);
+  ['R','L'].forEach(sd=>{ const F=MQ.fingers[sd], sx=sd==='R'?-1:1;
+    at(F.thumb.tb,'f0a'+sd); at(F.thumb.tj,'f0b'+sd); bones['f0a'+sd]=F.thumb.tb; bones['f0b'+sd]=F.thumb.tj;
+    F.forEach((f,i)=>{ at(f.base,`f${i+1}a${sd}`); at(f.j2,`f${i+1}b${sd}`); bones[`f${i+1}a${sd}`]=f.base; bones[`f${i+1}b${sd}`]=f.j2; });
+    F.forEach((f,i)=>{ if(f.tip&&M.tips) f.tip.position.set(0,-M.tips['f'+(i+1)],0); }); if(F.thumb.tip&&M.tips) F.thumb.tip.position.set(0,-M.tips.f0,0);
+    F.thumb.tb.rotation.set(-0.3,0,F.thumb.sx*35*D);   // 親指は開いておく（動きのページが向きを決め直す）
+    const palm=-M.joints['f2a'+sd][1]; MQ.handC[sd].position.set(0,-palm*0.9,0); MQ.palmC[sd].position.set(0,-palm*0.5,0.018);
+    // ひねりを分ける補助の骨：肩・股関節・前腕の付け根では、ひねりを一部だけ皮膚に伝える（雑巾をしぼったような形を防ぐ）
+    [['shT','sh'],['hpT','hp'],['frT','fr']].forEach(([h,src])=>{ const g=new THREE.Group(); at(g,h+sd); J_[src+sd].parent.add(g); bones[h+sd]=g; }); });
+  const TW=[['shT','sh',0.35],['hpT','hp',0.5],['frT','fr',0.5]], qt=new THREE.Quaternion(), qi=new THREE.Quaternion();
+  function helpers(){ ['R','L'].forEach(sd=>TW.forEach(([h,s,k])=>{ const q=J_[s+sd].quaternion; let a=2*Math.atan2(q.y,q.w); a=Math.atan2(Math.sin(a),Math.cos(a));
+    // q＝向き×ひねり。ひねりのうち (1−k) を取り除く
+    qt.set(0,Math.sin(-a*(1-k)/2),0,Math.cos(a*(1-k)/2)); bones[h+sd].quaternion.copy(q).multiply(qt); })); }
+  const _umw=root.updateMatrixWorld; root.updateMatrixWorld=function(f){ helpers(); _umw.call(root,f); };
+  // ---- 形（骨組みに結びつけた面） ----
+  const list=M.names.map(n=>bones[n]), rest=[];
+  M.names.forEach((n,i)=>{ const p=M.parent[i], q=new THREE.Vector3(...M.joints[n]); if(p>=0) q.add(rest[p]); rest.push(q); });
+  const skel=new THREE.Skeleton(list, rest.map(p=>new THREE.Matrix4().makeTranslation(-p.x,-p.y,-p.z)));
+  const bytes=s=>{const b=atob(s),a=new Uint8Array(b.length);for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;};
+  function geom(d,pal){ const g=new THREE.BufferGeometry(), q=new Int16Array(bytes(d.p).buffer), p=new Float32Array(q.length); for(let i=0;i<q.length;i++)p[i]=q[i]/32767*2.5;
+    g.setAttribute('position',new THREE.BufferAttribute(p,3)); const ib=bytes(d.i).buffer; g.setIndex(new THREE.BufferAttribute(d.big?new Uint32Array(ib):new Uint16Array(ib),1));
+    g.setAttribute('skinIndex',new THREE.BufferAttribute(bytes(d.j),4)); g.setAttribute('skinWeight',new THREE.BufferAttribute(bytes(d.w),4,true));
+    if(d.nr) g.setAttribute('normal',new THREE.BufferAttribute(new Int8Array(bytes(d.nr).buffer),3,true)); else g.computeVertexNormals();
+    if(pal&&d.c){ const c=bytes(d.c), P=pal.map(h=>new THREE.Color(h)), a=new Float32Array(c.length*3); c.forEach((k,i)=>P[k].toArray(a,i*3)); g.setAttribute('color',new THREE.BufferAttribute(a,3)); }
+    return g; }
+  const sets={use:[],ref:[],bone:[],muscle:[]};
+  function skin(d,mat,kinds,pal){ const m=new THREE.SkinnedMesh(geom(d,pal),mat); m.frustumCulled=false; root.add(m); m.bind(skel,new THREE.Matrix4()); kinds.forEach(k=>sets[k].push(m)); return m; }
+  const vc=()=>new THREE.MeshLambertMaterial({vertexColors:true,skinning:true}), pl=(c,o)=>new THREE.MeshLambertMaterial(Object.assign({color:c,skinning:true},o||{}));
+  // 実用版の色は今のドール型と同じ約束：右＝濃い青灰、左＝明るい灰、腕の裏＝濃い、手のひら・顔の正面＝肌色
+  const body=skin(DATA.use.body,vc(),['use'],['#c9d1da','#d4dbe2','#4f6f9a','#dce5ee','#243f66','#8fa6bf','#e8c4a0','#8e9aa7','#e8b98e','#75818d']);
+  // 筋肉の色：3つの濃さ（隣どうしを見分ける）×5段（筋→腱の白さ）
+  const MUS=[]; ['#a8433b','#b9524a','#97382f'].forEach(h=>{ for(let i=0;i<5;i++) MUS.push('#'+new THREE.Color(h).lerp(new THREE.Color('#e6ddd0'),i/4*.92).getHexString()); });
+  const made={}; // 基準の形は、使う時に初めて組み立てる
+  function need(k){ if(!REF||made[k]) return; made[k]=1;
+    if(k==='ref'){ skin(REF.skin,vc(),['ref'],['#eec3a0','#fbfcfd','#2b4775','#3a302c','#f4f5f7']); skin(REF.eyes,vc(),['ref'],['#ffffff','#2a2320']); }
+    if(k==='bone'||k==='muscle'){ if(!made.B){ made.B=1; skin(REF.bone,vc(),['bone','muscle'],['#e9dfc6','#c3d3da','#5f9fc4','#fbfaf4']); skin(REF.shell||REF.skin,pl('#7fa8cf',{transparent:true,opacity:0.16,depthWrite:false}),['bone','muscle']); }
+      if(k==='muscle') skin(REF.muscle,vc(),['muscle'],MUS); } }
+  let kind='use';
+  function setSkin(k){ kind=sets[k]&&(k==='use'||REF)?k:'use'; need(kind); const on=new Set(sets[kind]); Object.values(sets).forEach(a=>a.forEach(m=>{m.visible=on.has(m);})); }
+  setSkin(opts.kind||'use');
+  // ---- 寸法と逆運動学（子どもの長さ） ----
+  const ln=n=>-M.joints[n][1], A1=ln('elR'), A2=ln('wrR'), T1=ln('knR'), T2=ln('anR'), hipY=M.joints.pelvis[1], ankleH=hipY-T1-T2;
+  const dims={L1:A1,L2:A2,T1,T2,hipY,chestH:M.joints.neck[1],ankleH,ball:M.joints.toR[2],footH:ankleH};
+  const headMesh=MQ.headMesh; J_.head.add(headMesh); headMesh.material=new THREE.MeshBasicMaterial({visible:false}); headMesh.scale.set(...M.headR); headMesh.position.set(...M.headC); // 頭の大きさの目安（描かない。転がり・重心の計算用）
+  function armIK(sd,target,pole){ J_['cl'+sd].rotation.set(0,0,0); J_['fr'+sd].quaternion.set(0,0,0,1);
+    for(let it=0;it<3;it++){ root.updateMatrixWorld(true); MQ.solve2(J_['sh'+sd],J_['el'+sd],J_['cl'+sd].worldToLocal(target.clone()),pole,A1,A2,-1); if(it<2) MQ.applyRhythm(sd); }
+    root.updateMatrixWorld(true); }
+  // ---- 可動域（度）。出典と年齢は docs/child-model.md。背骨・首・鎖骨・指は子どもの値が見つからず、今の人形の一般値のまま ----
+  const LIM={hipFlex:136,hipExt:23,hipAbd:41,hipRot:45,knee:146,ankleUp:20,ankleLoad:50,ankleDown:58,shoulder:175,elbow:151,pron:81,sup:90,
+    hipStraight:77, hipPerKnee:0.5};   // 太ももの裏（ハムストリングス）：股関節の曲げ ≦ 77°＋ひざの曲げ×0.5
+  const ROM=Object.assign({},MQ.ROM,{knR:{x:[0,LIM.knee]},knL:{x:[0,LIM.knee]},elR:{x:[-LIM.elbow,0]},elL:{x:[-LIM.elbow,0]},
+    // 手のひらが前（回外しきった形）が0。回内の向きへ 回内＋回外 の全範囲、反対へはほとんど回らない
+    frR:{x:[0,0],y:[-5,LIM.pron+LIM.sup],z:[0,0]},frL:{x:[0,0],y:[-LIM.pron-LIM.sup,5],z:[0,0]}});
+  MQ.ROM.frR=ROM.frR; MQ.ROM.frL=ROM.frL;   // distributeTwist が見る表も同じにする
+  // 床についた足：足首が体重をかけた時の限り（50°）まで曲がったら、母指球を床に残してかかとを浮かせる
+  const lift={R:0,L:0}, v_=()=>new THREE.Vector3(), q_=()=>new THREE.Quaternion();
+  const dorsi=sd=>Math.asin(Math.max(-1,Math.min(1,v_().set(0,0,1).applyQuaternion(J_['an'+sd].quaternion).y)))/D;
+  function toeFlat(sd,w){ lift[sd]=0; root.updateMatrixWorld(true); const an=J_['an'+sd], kn=J_['kn'+sd], hp=J_['hp'+sd], lim=LIM.ankleUp+(LIM.ankleLoad-LIM.ankleUp)*w;
+    if(w>0.02&&dorsi(sd)>lim){ const A0=an.getWorldPosition(v_()), B=J_['to'+sd].getWorldPosition(v_()), Q0=an.getWorldQuaternion(q_()), ax=v_().set(1,0,0).applyQuaternion(Q0);
+      const kp=hp.parent.worldToLocal(kn.getWorldPosition(v_())), ap=hp.parent.worldToLocal(A0.clone()), pole=kp.sub(hp.position.clone().lerp(ap,T1/(T1+T2))); if(pole.lengthSq()<1e-6) pole.set(0,0,1); pole.normalize();
+      const put=f=>{ const r=q_().setFromAxisAngle(ax,f*D), A=A0.clone().sub(B).applyQuaternion(r).add(B); MQ.solve2(hp,kn,hp.parent.worldToLocal(A),pole,T1,T2,1); root.updateMatrixWorld(true);
+        an.quaternion.copy(kn.getWorldQuaternion(q_()).invert().multiply(r.multiply(Q0))); an.updateMatrixWorld(true); return dorsi(sd)-lim; };
+      let lo=0, hi=75; for(let i=0;i<9;i++){ const m=(lo+hi)/2; if(put(m)>0) lo=m; else hi=m; } put(hi); lift[sd]=hi; root.updateMatrixWorld(true); }
+    MQ.toeFlat(sd,w); }
+  const hipMax=knee=>Math.min(LIM.hipFlex,LIM.hipStraight+LIM.hipPerKnee*knee);
+  // 今の姿勢の角度と、範囲を超えた分を返す
+  function angles(){ const o={}; const v=new THREE.Vector3(); ['R','L'].forEach(sd=>{ v.set(0,-1,0).applyQuaternion(J_['hp'+sd].quaternion); o['hip'+sd]=Math.atan2(v.z,-v.y)/D; o['abd'+sd]=Math.asin(Math.max(-1,Math.min(1,v.x*(sd==='R'?-1:1))))/D;
+      o['knee'+sd]=J_['kn'+sd].rotation.x/D; o['elbow'+sd]=-J_['el'+sd].rotation.x/D; v.set(0,0,1).applyQuaternion(J_['an'+sd].quaternion); o['ankle'+sd]=Math.asin(Math.max(-1,Math.min(1,-v.y)))/D; }); return o; }
+  function over(){ const a=angles(), r=[], t=(n,v,m)=>{ if(v>m+1) r.push({name:n,value:v,limit:m}); }; ['R','L'].forEach(sd=>{ const s=sd==='R'?'右':'左', hip=((a['hip'+sd]%360)+360)%360, h=hip>250?hip-360:hip;
+      t(s+'股関節の曲げ',h,hipMax(a['knee'+sd])); t(s+'股関節の反り',-h,LIM.hipExt); t(s+'ひざの曲げ',a['knee'+sd],LIM.knee); t(s+'ひじの曲げ',a['elbow'+sd],LIM.elbow); t(s+'足首を反らす',-a['ankle'+sd],LIM.ankleLoad); t(s+'足首を伸ばす',a['ankle'+sd],LIM.ankleDown); }); return r; }
+  root.updateMatrixWorld(true);
+  return Object.assign({},MQ,{setSkin,dims,armIK,ROM,LIM,hipMax,angles,over,toeFlat,heelLift:lift,rollR:M.rollR,meshes:sets,skel,body0:body,showHead(){}});
+}
+// ---- lib/child.js ここまで
+const D=Math.PI/180, $=id=>document.getElementById(id), stage=$('stage'), css=()=>'';
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5)); renderer.setScissorTest(true); renderer.setClearColor(0xdfe8ee); stage.prepend(renderer.domElement);
+const figs=[buildMannequin(THREE,css),buildChild(THREE,css),buildChild(THREE,css,{kind:'ref'})];
+const L=figs[1].LIM;
+const grounds=[], scenes=figs.map(f=>{ const s=new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff,0x8899aa,.75)); const l=new THREE.DirectionalLight(0xffffff,.6); l.position.set(2,4,3); s.add(l); s.add(f.root);
+  const g=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshLambertMaterial({color:0xb9c4cc})); g.rotation.x=-Math.PI/2; s.add(g); grounds.push(g); return s; });
+const cam=new THREE.PerspectiveCamera(20,1,.1,60);
+// 関節の差し替え：指も名前で引けるようにする
+const joints=figs.map(G=>{ const J=Object.assign({},G.J_); ['R','L'].forEach(s=>{ const F=G.fingers[s]; J['f0a'+s]=F.thumb.tb; J['f0b'+s]=F.thumb.tj; F.forEach((f,i)=>{ J[`f${i+1}a${s}`]=f.base; J[`f${i+1}b${s}`]=f.j2; }); }); return J; });
+const rest=joints.map((J,i)=>({q:Object.keys(J).map(n=>[J[n],J[n].quaternion.clone()]),p:figs[i].body.position.clone(),r:figs[i].body.quaternion.clone()}));
+const dec=(s,k)=>{ const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return Float32Array.from(new Int16Array(u.buffer),x=>x/k); };
+const clips={}; Object.entries(window.CHILD9_MOTION.clips).forEach(([id,c])=>{ clips[id]={name:c.name}; ['now','child'].forEach(k=>clips[id][k]=Object.assign({},c[k],{q:dec(c[k].q,32767),p:dec(c[k].p,8192)})); });
+const A=new THREE.Quaternion(), B=new THREE.Quaternion();
+// 1コマで90°を超えて回る関節がある所は、間を補わず近い方のコマを出す（補うと、実際には無い途中の向きが見える）
+function jumps(c,a,b,m){ c.jump=c.jump||{}; if(c.jump[a]==null){ let r=false; for(let j=0;j<m-1&&!r;j++){ if(c.names[j][0]==='f'&&c.names[j][1]!=='r') continue; A.fromArray(c.q,(a*m+j)*4).normalize(); B.fromArray(c.q,(b*m+j)*4).normalize(); r=A.angleTo(B)>Math.PI/2; } c.jump[a]=r; } return c.jump[a]; }
+function clipPose(i,c,t){ const f=Math.min(c.n-1,t*window.CHILD9_MOTION.fps), a=Math.floor(f), b=Math.min(c.n-1,a+1), m=c.names.length+1, w=jumps(c,a,b,m)?Math.round(f-a):f-a;
+  const q=(o,j)=>{ A.fromArray(c.q,(a*m+j)*4).normalize(); B.fromArray(c.q,(b*m+j)*4).normalize(); o.quaternion.copy(A.slerp(B,w)); };
+  c.names.forEach((n,j)=>q(joints[i][n],j)); q(figs[i].body,m-1); const p=k=>c.p[a*3+k]*(1-w)+c.p[b*3+k]*w; figs[i].body.position.set(p(0),p(1),p(2)); grounds[i].position.y=c.floor; }
+// 可動域：1つの関節だけを、端から端まで動かす（上限は lib/child.js の LIM）
+const RANGE=[
+ ['股関節を前に曲げる',0,L.hipFlex,(J,a)=>{J.hpR.rotation.x=-a*D;J.knR.rotation.x=Math.max(0,(a-L.hipStraight)/L.hipPerKnee)*D;}],
+ ['股関節を後ろに反らす',0,L.hipExt,(J,a)=>{J.hpR.rotation.x=a*D;}],
+ ['股関節を横に開く',0,L.hipAbd,(J,a)=>{J.hpR.rotation.z=-a*D;}],
+ ['ひざを曲げる',0,L.knee,(J,a)=>{J.knR.rotation.x=a*D;}],
+ ['足首を反らす（体重なし）',0,L.ankleUp,(J,a)=>{J.anR.rotation.x=-a*D;}],
+ ['足首を伸ばす',0,L.ankleDown,(J,a)=>{J.anR.rotation.x=a*D;}],
+ ['ひじを曲げる',0,L.elbow,(J,a)=>{J.elR.rotation.x=-a*D;}]];
+RANGE.forEach((r,i)=>$('joint').add(new Option(r[0],i)));
+const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,sokuten:0,range:0},play:false};
+const dur=()=>S.clip==='range'?2.5:clips[S.clip].child.dur;
+const C=new THREE.Vector3();
+function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x); grounds[i].position.y=0; }
+    else clipPose(i,clips[S.clip][i?'child':'now'],S.x*dur()); f.root.updateMatrixWorld(true); }); }
+function draw(only){ const w=stage.clientWidth, h=stage.clientHeight, cw=w/3, a=(S.base[S.clip]-S.az)*D, hg=2.2, d=hg/2/Math.tan(10*D); cam.aspect=cw/h; cam.updateProjectionMatrix();
+  figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C);
+    cam.position.set(C.x+Math.sin(a)*d,.9+.1*d,C.z+Math.cos(a)*d); cam.lookAt(C.x,.9,C.z); const x0=Math.floor(i*cw), x1=Math.ceil((i+1)*cw); renderer.setViewport(x0,0,x1-x0,h); renderer.setScissor(x0,0,x1-x0+1,h); renderer.render(scenes[i],cam); }); }
+function label(){ $('now').textContent=S.clip==='range'?(r=>`${r[0]}　${Math.round(r[1]+(r[2]-r[1])*S.x)}°（範囲 ${r[1]}〜${r[2]}°）`)(RANGE[+$('joint').value]):`${clips[S.clip].name}　${(S.x*dur()).toFixed(1)}秒／${dur().toFixed(1)}秒`; }
+function show(){ pose(); draw(); label(); $('t').value=Math.round(S.x*1000); }
+function press(){ [['clip',S.clip],['look',S.look],['view',String(S.az)]].forEach(([id,v])=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))); $('joint').disabled=S.clip!=='range'; $('play').textContent=S.play?'停止':'再生'; }
+let last=0; function tick(now){ if(!S.play) return; const dt=Math.min(.1,(now-last)/1000); last=now; S.x+=dt/dur(); if(S.x>=1){ S.x=1; S.play=false; press(); } show(); requestAnimationFrame(tick); }
+const seg=(id,f)=>$(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; f(b.dataset.v); press(); show(); });
+seg('clip',v=>{ S.clip=v; S.x=0; S.play=false; }); seg('look',v=>{ S.look=v; figs[2].setSkin(v); }); seg('view',v=>{ S.az=+v; });
+$('joint').onchange=()=>{ S.x=0; show(); }; $('t').oninput=()=>{ S.play=false; press(); S.x=$('t').value/1000; pose(); draw(); label(); };
+$('play').onclick=()=>{ S.play=!S.play; if(S.play&&S.x>=1) S.x=0; press(); last=performance.now(); if(S.play) requestAnimationFrame(tick); };
+let drag=null; stage.addEventListener('pointerdown',e=>{ drag=[e.clientX,S.az]; stage.setPointerCapture(e.pointerId); }); stage.addEventListener('pointermove',e=>{ if(!drag) return; S.az=Math.round(drag[1]+(e.clientX-drag[0])*.5); press(); draw(); }); ['pointerup','pointercancel'].forEach(n=>stage.addEventListener(n,()=>drag=null));
+// 速さ：1体ずつ60回描き、描き終わり（画素の読み出し）まで待った時間の平均
+$('measure').onclick=()=>{ S.play=false; press(); const gl=renderer.getContext(), px=new Uint8Array(4), x0=S.x, out=figs.map((f,i)=>{ const go=k=>{ S.x=(k%60)/60; pose(i); draw(i); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px); }; go(0); const t=performance.now(); let n=0; while(n<60&&performance.now()-t<3000) go(n++); return (performance.now()-t)/n; }); S.x=x0; show();
+  $('ms').textContent=`1コマの時間（16.7ミリ秒以下で毎秒60コマ）：今の人形 ${out[0].toFixed(1)}／実用版 ${out[1].toFixed(1)}／精巧版 ${out[2].toFixed(1)} ミリ秒`; };
+function size(){ renderer.setSize(stage.clientWidth,stage.clientHeight,false); draw(); }
+addEventListener('resize',size); press(); show(); size();
+window.__compare={S,show,press,figs,renderer,draw,pose};
+})();
+</script>
+</body>
+</html>

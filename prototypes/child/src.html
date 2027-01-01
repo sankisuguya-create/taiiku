@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 読み手・操作者＝教師（人形を採用するかを判断する確認用の画面）。寸法の導出は docs/child-model.md -->
+<meta name="ui-layout" content="target=52; unit=8; reader=teacher">
+<title>子どもの人形の比較</title>
+<style>
+:root{--target:52px;--unit:8px;--ink:#1A1A1A;--ink-sub:#616870;--solid-on:#0F5EA8;--line:#C3CCD3;--bg:#F3F5F6;--stage:#DFE8EE;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 "BIZ UDPGothic","Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+main{max-width:1334px;margin:0 auto;display:grid;gap:16px}
+h1{font-size:20px;line-height:24px;margin:0}
+.stage{position:relative;height:440px;background:var(--stage);border-radius:8px;overflow:hidden;touch-action:pan-y;cursor:grab}
+.stage canvas{display:block;width:100%;height:100%}
+.names{position:absolute;inset:0 0 auto 0;display:grid;grid-template-columns:repeat(3,1fr);pointer-events:none;text-align:center;font-weight:700;padding-top:8px}
+.names span{display:block;font-weight:400;font-size:14px;color:var(--ink-sub)}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.field{border:0;padding:0;margin:0;min-width:0}
+.field legend,.field label{display:block;padding:0;margin:0 0 8px;font-size:14px;line-height:16px;color:var(--ink-sub)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button,select{font:inherit;height:var(--target);width:100%;border:2px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);padding:0 8px;cursor:pointer}
+button[aria-pressed=true]{background:var(--solid-on);border-color:var(--solid-on);color:#fff;font-weight:700}
+button:active{background:#D7E8F8;color:var(--ink)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--solid-on);outline-offset:2px}
+.play{display:grid;grid-template-columns:160px 320px 1fr;gap:16px;align-items:end}
+.play input{display:block;width:100%;height:var(--target);margin:0;accent-color:var(--solid-on)}
+.play output{display:block;height:24px;font-weight:700}
+#joint:disabled{opacity:.5;cursor:default}
+details{border-top:1px solid var(--line)}
+summary{min-height:var(--target);display:flex;align-items:center;cursor:pointer}
+summary::before{content:"▶";font-size:12px;margin-right:8px}
+details[open] summary::before{content:"▼"}
+details p{margin:0 0 16px;max-width:60em}
+.speed{display:grid;grid-template-columns:160px 1fr;gap:16px;align-items:center;margin-bottom:16px}
+@media(max-width:900px){.play{grid-template-columns:1fr}.controls{grid-template-columns:1fr}.stage{height:320px}}
+</style>
+</head>
+<body>
+<main>
+<h1>子どもの人形の比較（8歳平均の体格）</h1>
+<div class="stage" id="stage"><div class="names"><div>今の人形<span>公開中のページ</span></div><div>実用版<span>児童の端末用</span></div><div>精巧版<span>映像用</span></div></div></div>
+<div class="controls" id="controls">
+  <fieldset class="field"><legend>動き</legend><div class="seg" id="clip"><button data-v="zenten">前転</button><button data-v="sokuten">側転</button><button data-v="range">可動域</button></div></fieldset>
+  <fieldset class="field"><legend>精巧版の表示</legend><div class="seg" id="look"><button data-v="ref">体操服</button><button data-v="muscle">筋</button><button data-v="bone">骨</button></div></fieldset>
+  <fieldset class="field"><legend>見る向き（図の上を横になぞっても回る）</legend><div class="seg" id="view"><button data-v="0">正面</button><button data-v="90">横</button><button data-v="180">後ろ</button></div></fieldset>
+</div>
+<div class="play">
+  <button id="play" aria-pressed="false">再生</button>
+  <select id="joint" aria-label="可動域で動かす関節"></select>
+  <div><output id="now"></output><input id="t" type="range" min="0" max="1000" value="0" aria-label="時刻または角度"></div>
+</div>
+<details id="speed"><summary>この端末での描画の速さ</summary><div class="speed"><button id="measure">計測</button><output id="ms">未計測</output></div></details>
+<details><summary>出典と、正確でない部分</summary>
+<p>体形：Anny（NAVER、Apache License 2.0）。骨と筋：BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International を、子どもの体形に合わせて変形。</p>
+<p>骨と筋は成人男性の形をもとにした近似で、子どもの実測ではない。広背筋・腹直筋・白線は作図。青い線は骨端線の目安。背骨・首の可動域は子どもの実測値ではなく、今の人形の値。</p></details>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="../../models/child9/practical.js"></script>
+<script src="../../models/child9/motions.js"></script>
+<script src="../../models/child9/reference.js"></script>
+<script>
+(function(){
+//@include lib/mannequin.js
+//@include lib/child.js
+const D=Math.PI/180, $=id=>document.getElementById(id), stage=$('stage'), css=()=>'';
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5)); renderer.setScissorTest(true); renderer.setClearColor(0xdfe8ee); stage.prepend(renderer.domElement);
+const figs=[buildMannequin(THREE,css),buildChild(THREE,css),buildChild(THREE,css,{kind:'ref'})];
+const L=figs[1].LIM;
+const grounds=[], scenes=figs.map(f=>{ const s=new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff,0x8899aa,.75)); const l=new THREE.DirectionalLight(0xffffff,.6); l.position.set(2,4,3); s.add(l); s.add(f.root);
+  const g=new THREE.Mesh(new THREE.PlaneGeometry(30,30),new THREE.MeshLambertMaterial({color:0xb9c4cc})); g.rotation.x=-Math.PI/2; s.add(g); grounds.push(g); return s; });
+const cam=new THREE.PerspectiveCamera(20,1,.1,60);
+// 関節の差し替え：指も名前で引けるようにする
+const joints=figs.map(G=>{ const J=Object.assign({},G.J_); ['R','L'].forEach(s=>{ const F=G.fingers[s]; J['f0a'+s]=F.thumb.tb; J['f0b'+s]=F.thumb.tj; F.forEach((f,i)=>{ J[`f${i+1}a${s}`]=f.base; J[`f${i+1}b${s}`]=f.j2; }); }); return J; });
+const rest=joints.map((J,i)=>({q:Object.keys(J).map(n=>[J[n],J[n].quaternion.clone()]),p:figs[i].body.position.clone(),r:figs[i].body.quaternion.clone()}));
+const dec=(s,k)=>{ const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return Float32Array.from(new Int16Array(u.buffer),x=>x/k); };
+const clips={}; Object.entries(window.CHILD9_MOTION.clips).forEach(([id,c])=>{ clips[id]={name:c.name}; ['now','child'].forEach(k=>clips[id][k]=Object.assign({},c[k],{q:dec(c[k].q,32767),p:dec(c[k].p,8192)})); });
+const A=new THREE.Quaternion(), B=new THREE.Quaternion();
+// 1コマで90°を超えて回る関節がある所は、間を補わず近い方のコマを出す（補うと、実際には無い途中の向きが見える）
+function jumps(c,a,b,m){ c.jump=c.jump||{}; if(c.jump[a]==null){ let r=false; for(let j=0;j<m-1&&!r;j++){ if(c.names[j][0]==='f'&&c.names[j][1]!=='r') continue; A.fromArray(c.q,(a*m+j)*4).normalize(); B.fromArray(c.q,(b*m+j)*4).normalize(); r=A.angleTo(B)>Math.PI/2; } c.jump[a]=r; } return c.jump[a]; }
+function clipPose(i,c,t){ const f=Math.min(c.n-1,t*window.CHILD9_MOTION.fps), a=Math.floor(f), b=Math.min(c.n-1,a+1), m=c.names.length+1, w=jumps(c,a,b,m)?Math.round(f-a):f-a;
+  const q=(o,j)=>{ A.fromArray(c.q,(a*m+j)*4).normalize(); B.fromArray(c.q,(b*m+j)*4).normalize(); o.quaternion.copy(A.slerp(B,w)); };
+  c.names.forEach((n,j)=>q(joints[i][n],j)); q(figs[i].body,m-1); const p=k=>c.p[a*3+k]*(1-w)+c.p[b*3+k]*w; figs[i].body.position.set(p(0),p(1),p(2)); grounds[i].position.y=c.floor; }
+// 可動域：1つの関節だけを、端から端まで動かす（上限は lib/child.js の LIM）
+const RANGE=[
+ ['股関節を前に曲げる',0,L.hipFlex,(J,a)=>{J.hpR.rotation.x=-a*D;J.knR.rotation.x=Math.max(0,(a-L.hipStraight)/L.hipPerKnee)*D;}],
+ ['股関節を後ろに反らす',0,L.hipExt,(J,a)=>{J.hpR.rotation.x=a*D;}],
+ ['股関節を横に開く',0,L.hipAbd,(J,a)=>{J.hpR.rotation.z=-a*D;}],
+ ['ひざを曲げる',0,L.knee,(J,a)=>{J.knR.rotation.x=a*D;}],
+ ['足首を反らす（体重なし）',0,L.ankleUp,(J,a)=>{J.anR.rotation.x=-a*D;}],
+ ['足首を伸ばす',0,L.ankleDown,(J,a)=>{J.anR.rotation.x=a*D;}],
+ ['ひじを曲げる',0,L.elbow,(J,a)=>{J.elR.rotation.x=-a*D;}]];
+RANGE.forEach((r,i)=>$('joint').add(new Option(r[0],i)));
+const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,sokuten:0,range:0},play:false};
+const dur=()=>S.clip==='range'?2.5:clips[S.clip].child.dur;
+const C=new THREE.Vector3();
+function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x); grounds[i].position.y=0; }
+    else clipPose(i,clips[S.clip][i?'child':'now'],S.x*dur()); f.root.updateMatrixWorld(true); }); }
+function draw(only){ const w=stage.clientWidth, h=stage.clientHeight, cw=w/3, a=(S.base[S.clip]-S.az)*D, hg=2.2, d=hg/2/Math.tan(10*D); cam.aspect=cw/h; cam.updateProjectionMatrix();
+  figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C);
+    cam.position.set(C.x+Math.sin(a)*d,.9+.1*d,C.z+Math.cos(a)*d); cam.lookAt(C.x,.9,C.z); const x0=Math.floor(i*cw), x1=Math.ceil((i+1)*cw); renderer.setViewport(x0,0,x1-x0,h); renderer.setScissor(x0,0,x1-x0+1,h); renderer.render(scenes[i],cam); }); }
+function label(){ $('now').textContent=S.clip==='range'?(r=>`${r[0]}　${Math.round(r[1]+(r[2]-r[1])*S.x)}°（範囲 ${r[1]}〜${r[2]}°）`)(RANGE[+$('joint').value]):`${clips[S.clip].name}　${(S.x*dur()).toFixed(1)}秒／${dur().toFixed(1)}秒`; }
+function show(){ pose(); draw(); label(); $('t').value=Math.round(S.x*1000); }
+function press(){ [['clip',S.clip],['look',S.look],['view',String(S.az)]].forEach(([id,v])=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))); $('joint').disabled=S.clip!=='range'; $('play').textContent=S.play?'停止':'再生'; }
+let last=0; function tick(now){ if(!S.play) return; const dt=Math.min(.1,(now-last)/1000); last=now; S.x+=dt/dur(); if(S.x>=1){ S.x=1; S.play=false; press(); } show(); requestAnimationFrame(tick); }
+const seg=(id,f)=>$(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; f(b.dataset.v); press(); show(); });
+seg('clip',v=>{ S.clip=v; S.x=0; S.play=false; }); seg('look',v=>{ S.look=v; figs[2].setSkin(v); }); seg('view',v=>{ S.az=+v; });
+$('joint').onchange=()=>{ S.x=0; show(); }; $('t').oninput=()=>{ S.play=false; press(); S.x=$('t').value/1000; pose(); draw(); label(); };
+$('play').onclick=()=>{ S.play=!S.play; if(S.play&&S.x>=1) S.x=0; press(); last=performance.now(); if(S.play) requestAnimationFrame(tick); };
+let drag=null; stage.addEventListener('pointerdown',e=>{ drag=[e.clientX,S.az]; stage.setPointerCapture(e.pointerId); }); stage.addEventListener('pointermove',e=>{ if(!drag) return; S.az=Math.round(drag[1]+(e.clientX-drag[0])*.5); press(); draw(); }); ['pointerup','pointercancel'].forEach(n=>stage.addEventListener(n,()=>drag=null));
+// 速さ：1体ずつ60回描き、描き終わり（画素の読み出し）まで待った時間の平均
+$('measure').onclick=()=>{ S.play=false; press(); const gl=renderer.getContext(), px=new Uint8Array(4), x0=S.x, out=figs.map((f,i)=>{ const go=k=>{ S.x=(k%60)/60; pose(i); draw(i); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px); }; go(0); const t=performance.now(); let n=0; while(n<60&&performance.now()-t<3000) go(n++); return (performance.now()-t)/n; }); S.x=x0; show();
+  $('ms').textContent=`1コマの時間（16.7ミリ秒以下で毎秒60コマ）：今の人形 ${out[0].toFixed(1)}／実用版 ${out[1].toFixed(1)}／精巧版 ${out[2].toFixed(1)} ミリ秒`; };
+function size(){ renderer.setSize(stage.clientWidth,stage.clientHeight,false); draw(); }
+addEventListener('resize',size); press(); show(); size();
+window.__compare={S,show,press,figs,renderer,draw,pose};
+})();
+</script>
+</body>
+</html>

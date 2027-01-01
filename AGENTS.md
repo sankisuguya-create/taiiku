@@ -28,7 +28,10 @@ app/pages/<名前>.html       動きのページ（tools/build.py が lib/ を�
 app/src/<名前>.notes.md     手本の出典・読み取った時刻表・こつ・推定した部分・未確認
 docs/methodology/           作り方の正本
 docs/mannequin.md           人形の仕様
+docs/child-model.md         子どもの人形（試作）の仕様・出典・利用条件・測定
 lib/mannequin.js            人形の組み立て（見た目の切り替え・関節）
+lib/child.js                子どもの人形の組み立て（mannequin.js と同じ使い方）
+models/child9/              子どもの人形のデータ（tools/child/ で作る生成物）
 prototypes/                 過去の試作（参照用。改修しない）。prototypes/joints/ は関節の確認ページ（src.html から組み立て）
 tools/verify/               検証の道具（接点・加速度・可動域・干渉・腕の伸び）。coach.js は利用者の指摘を検査にしたもの
 ```

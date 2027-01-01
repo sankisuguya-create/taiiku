@@ -8,10 +8,12 @@ const rd=f=>fs.readFileSync(path.join(R,f),'utf8');
 function pageOf(name,kind){ return rd(`app/src/${name}.html`).replace(/^\s*\/\/@include\s+(\S+)/gm,(m,f)=>rd(f))
   .replace(/=\s*buildMannequin\(THREE,\s*css\)/,()=>kind==='now'?'=window.__fig=buildMannequin(THREE,css)':'=window.__fig=buildChild(THREE,css)')
   .replace(/\[J_\.(neck|chest|spine2|spine|pelvis),(0\.\d+)\]/g,(m,j,v)=>kind==='now'?m:`[J_.${j},MQ.rollR.${j}]`); }
+// 前転の足の向き：元の式は骨盤の前向きを床へ落とすので、腰が頭より上がるとつま先が後ろを向く（app/src/roll.html にも同じ問題がある）。左右の軸から前を決めて避ける
+const TOEFIX=h=>{ const a='const pf=v3(0,0,1).transformDirection(J_.pelvis.matrixWorld); pf.y=0;'; if(!h.includes(a)) throw new Error('足の向きの式が見つからない'); return h.replace(a,()=>'const pf=v3(1,0,0).transformDirection(J_.pelvis.matrixWorld).cross(v3(0,1,0)); pf.y=0;'); };
 (async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}), out={fps:30,clips:{}};
   const one=async(c,kind)=>{ const p=await b.newPage(); p.on('pageerror',e=>console.log('ページのエラー',c.id,kind,e.message)); if(three) await p.route('**/three.min.js',r=>r.fulfill({path:path.resolve(three),contentType:'text/javascript'}));
     if(kind==='child') for(const f of ['models/child9/practical.js']) await p.addInitScript({content:rd(f)});
-    let html=pageOf(c.page,kind); if(kind==='child') html=html.replace('function buildMannequin',()=>rd('lib/child.js')+'\nfunction buildMannequin');
+    let html=pageOf(c.page,kind); if(kind==='child'&&c.page==='roll') html=TOEFIX(html); if(kind==='child') html=html.replace('function buildMannequin',()=>rd('lib/child.js')+'\nfunction buildMannequin');
     const f=path.join(require('os').tmpdir(),`bake_${process.pid}_${c.id}_${kind}.html`); fs.writeFileSync(f,html); await p.goto('file://'+f); await p.waitForFunction(()=>window.__motion);
     const r=await p.evaluate(({c,kind})=>{ if(c.tech) window.__motion.tech(c.tech); const M=window.__motion, G=window.__fig, D=Math.PI/180, V=()=>new THREE.Vector3(), fps=30, N=Math.round(M.DUR*fps)+1;
       const J={}; Object.keys(M.J).forEach(n=>J[n]=M.J[n]); ['R','L'].forEach(s=>{ const F=G.fingers[s]; J['f0a'+s]=F.thumb.tb; J['f0b'+s]=F.thumb.tj; F.forEach((f,i)=>{J[`f${i+1}a${s}`]=f.base;J[`f${i+1}b${s}`]=f.j2;}); });

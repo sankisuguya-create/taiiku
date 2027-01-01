@@ -4,18 +4,18 @@
   "mass": 27.6
  },
  "shape_mm": {
-  "mean": 0.96,
-  "p95": 3.33,
-  "max": 10.57
+  "mean": 0.95,
+  "p95": 3.31,
+  "max": 10.71
  },
  "triangles": {
   "reference_skin": 24818,
-  "reference_bone": 127498,
+  "reference_bone": 130758,
   "reference_muscle": 88912,
-  "practical": 4374
+  "practical": 4392
  },
  "outside_pct": {
-  "bone": 2.36,
-  "muscle": 0.1
+  "bone": 1.37,
+  "muscle": 0.06
  }
 }
