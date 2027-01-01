@@ -6,6 +6,7 @@
 """
 import sys,math,warnings,numpy as np,torch
 from physics import Body,G,MU,analyse
+import os; MU=float(os.environ.get('MU',MU)); TS=float(os.environ.get('TS',1))   # 摩擦と筋力の上限を変えて、解が仮定に左右されるかを調べる時に使う
 D=math.pi/180; warnings.filterwarnings('ignore')
 # 自由度：名前 → (関節, 軸, 左の向き, 右の向き, 下限, 上限, 力の上限 Nm)。角度は度で、曲げを正とする。力の上限は8歳の脚・腕のおよその値（仮定）
 DOF={'spine':('spine','x',1,1,-12,33,70),'spine2':('spine2','x',1,1,-16,25,60),'chest':('chest','x',1,1,-13,12,50),'neck':('neck','x',1,1,-51,48,12),'head':('head','x',1,1,-30,22,8),
@@ -32,7 +33,7 @@ class Model:
             b=c[:-1] if c[-1] in 'RL' and c not in DOF else c; j,a,l,r,lo,hi,t=DOF[b]
             if b==c: s.map+=[(i,j+'L',a,l),(i,j+'R',a,r)]
             else: s.map.append((i,j+c[-1],a,l if c[-1]=='L' else r))
-        base=[DOF[c if c in DOF else c[:-1]] for c in cols]; s.lo=torch.tensor([b[4]*D for b in base]); s.hi=torch.tensor([b[5]*D for b in base]); s.tm=torch.tensor([float(b[6]) for b in base])
+        base=[DOF[c if c in DOF else c[:-1]] for c in cols]; s.lo=torch.tensor([b[4]*D for b in base]); s.hi=torch.tensor([b[5]*D for b in base]); s.tm=torch.tensor([float(b[6])*TS for b in base])
     def R(s,q):
         r={}; 
         for i,j,a,sg in s.map: r.setdefault(j,{})[a]=sg*q[:,i]
@@ -72,7 +73,9 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
         v=[]; last={c:0. for c in m.cols}
         for t,p in d: last={**last,**p}; v.append((t,[last[c] for c in m.cols]))
         return v
-    g=full(task['pose']); q0=track(g,tk,nd)*D; b0=np.c_[track(task['pos'],tk,3),track(task['ori'],tk,3)*D]
+    g=full(task['pose']); nz=float(os.environ.get('JIT',0))
+    if nz: rg=np.random.default_rng(seed+7); g=[(t,v if i in(0,1,len(g)-1,len(g)-2) else list(np.array(v)+rg.normal(0,nz,nd))) for i,(t,v) in enumerate(g)]   # 出発点の姿勢をずらす試験（度）
+    q0=track(g,tk,nd)*D; b0=np.c_[track(task['pos'],tk,3),track(task['ori'],tk,3)*D]
     q=torch.tensor(q0,dtype=torch.float32); b=torch.tensor(b0,dtype=torch.float32); P=len(B.pt); F=torch.zeros(T,P,3)
     if init is not None: q,b,F=[torch.tensor(init[k]) for k in('q','b','F')]
     guess=torch.tensor(track(g,tt,nd)*D,dtype=torch.float32); gb=torch.tensor(np.c_[track(task['pos'],tt,3),track(task['ori'],tt,3)*D],dtype=torch.float32)
@@ -124,10 +127,29 @@ def torque(B,m,Rw,pw,r,acc,dH,X,f):
     return o.index_add(1,torch.tensor([i for i,*_ in m.map]),t*sg)/n
 def report(B,Rw,pw,dt,B2=None):
     B2=B2 or Body(600); r=analyse(B2,torch.tensor(Rw),torch.tensor(pw),dt,smooth=.03); u=r['unsup']; return r,'床で出せない力 平均%.2f 最大%.2f 0.1超%d%% 沈み%.1fcm'%(u.mean(),u.max(),100*(u>.1).mean(),r['pen'].max()*100)
+def grip(g,sp,sx,sd):
+    """手の形。g 0＝開いて床をおさえる手, 0.35＝力の抜けた手, 1＝軽いこぶし。sp＝指の開き（度）。小指ほど深く曲がり、親指は握ると人さし指の側へ寄る"""
+    R={}; z=lambda a:torch.zeros_like(g)+a
+    for i in range(1,5):
+        k=.82+.09*i; R[f'f{i}a{sd}']=rot('z',sx*(2.5-i)*sp*D)@rot('x',-g*72*k*D); R[f'f{i}b{sd}']=rot('x',-(g*(118-28*g)*k).clamp(max=100)*D)
+    R['f0a'+sd]=rot('x',-(12+26*g)*D)@rot('z',sx*(38-42*g)*D)@rot('y',sx*(-58*g)*D); R['f0b'+sd]=rot('x',-(4+62*g)*D); return R
+def hands(task,B,m,Q,R,bp,bR,fps,dur):
+    """手の演技：手の形・手のひらの向き・手首。task['hand']＝[(時刻, 握り, 指の開き, 前腕のひねりの足し分, 手首の曲げの足し分)]。
+    手は体重の約1%なので力学の解には含めず、解いた後に重ねる（重ねた後に床の力を検査し直す）。床をおさえている間は、解いた向きのまま手を開く"""
+    from scipy.ndimage import gaussian_filter1d as gf; from scipy.interpolate import PchipInterpolator as P
+    T=len(Q); t=np.arange(T)/fps; Rw,pw=B.fk(R,bp,bR); hh=B.points(Rw,pw)[:,:,1].numpy(); R=dict(R); ten=lambda a:torch.tensor(np.asarray(a),dtype=torch.float32)
+    for sd,sx,lag,amp in(('L',1,0,1),('R',-1,.03,.9)):     # 右手はわずかに遅れ、握りも少し浅い（左右がそろいすぎると作り物に見える）
+        K=task.get('hand'+sd) or task['hand']; f=P([k[0] for k in K],np.array([k[1:] for k in K],float)); v=f(np.clip(t-lag,0,dur))
+        on=[i for i,n in enumerate(B.ptn) if n[-1]==sd and(n[:-1]=='wr' or(n[0]=='f' and n[:2]!='fr'))]; w=gf(np.clip((hh[:,on].min(1)-.012)/.10,0,1),1.5)
+        R.update(grip(ten(v[:,0]*amp*w),ten(v[:,1]*w+9*(1-w)),sx,sd))
+        for b,c in(('fr',2),('wr',3)):
+            q_=next(i for i,j,a,_ in m.map if j==b+sd and a==DOF[b][1]); lo,hi=DOF[b][4],DOF[b][5]; q=Q[:,q_]/D; R[b+sd]=rot(DOF[b][1],DOF[b][2 if sd=='L' else 3]*(torch.where(ten(w)>.02,(q+ten(v[:,c]*w)).clamp(lo,hi),q))*D)
+    return R
 def export(task,path,o,name,fps=30):
     """人形の座標（実物の scale 倍）で、全関節の向きと体の原点を JSON に書く。重心・床の力も添える（比較ページで表示する）"""
     import json; from scipy.spatial.transform import Rotation as Ro
-    B=Body(600); m=Model(B,task['cols']); dur=task['dur']; T=int(round(dur*fps))+1; K=len(o['q']); bas=basis(T,K); Q,S=bas@torch.tensor(o['q']),bas@torch.tensor(o['b']); R=m.R(Q); bR=rot('y',S[:,4])@rot('x',S[:,3])@rot('z',S[:,5]); bp=S[:,:3]-bR@B.off[0]; Rw,pw=B.fk(R,bp,bR); r=analyse(B,Rw,pw,1/fps)
+    B=Body(600); m=Model(B,task['cols']); dur=task['dur']; T=int(round(dur*fps))+1; K=len(o['q']); bas=basis(T,K); Q,S=bas@torch.tensor(o['q']),bas@torch.tensor(o['b']); R=m.R(Q); bR=rot('y',S[:,4])@rot('x',S[:,3])@rot('z',S[:,5]); bp=S[:,:3]-bR@B.off[0]; Rw,pw=B.fk(R,bp,bR)
+    R=hands(task,B,m,Q,R,bp,bR,fps,dur); Rw,pw=B.fk(R,bp,bR); r=analyse(B,Rw,pw,1/fps)
     quat=lambda M:Ro.from_matrix(M.numpy()).as_quat(); qs={n:quat(M) for n,M in R.items()}; names=list(qs); q=np.stack([qs[n] for n in names]+[quat(bR)],1)
     for t in range(1,T): f=(q[t]*q[t-1]).sum(-1)<0; q[t][f]*=-1
     json.dump(dict(name=name,n=T,dur=dur,fps=fps,names=names,q=np.round(q,4).reshape(-1).tolist(),p=np.round(bp.numpy()*B.k,4).reshape(-1).tolist(),com=np.round(r['c']*B.k,3).tolist(),cop=[None if np.isnan(c[0]) else np.round(c*B.k,3).tolist() for c in r['cop']],F=np.round(r['F'],2).tolist(),unsup=np.round(r['unsup'],2).tolist()),open(path,'w'),ensure_ascii=False,separators=(',',':'))
