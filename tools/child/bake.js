@@ -3,11 +3,11 @@
 // 使い方: node tools/child/bake.js [three.min.js のパス]  → models/child9/motions.js
 const {chromium}=require('playwright'), fs=require('fs'), path=require('path');
 const R=path.resolve(__dirname,'../..'), three=process.argv[2];
-const CLIPS=[{id:'zenten',page:'roll',tech:'zenten',name:'前転',floor:.04},{id:'koten',name:'後転'},{id:'sokuten',page:'cartwheel',name:'側転',floor:.016},{id:'jump',name:'その場ジャンプ'}];
+const CLIPS=[{id:'zenten',page:'roll',tech:'zenten',name:'前転',floor:.04},{id:'koten',name:'後転'},{id:'sokuten',page:'cartwheel',name:'側転',floor:.016},{id:'jump',name:'その場ジャンプ'},{id:'nawa',name:'縄跳び（前とび）'},{id:'kaikyaku',name:'開脚跳び'}];
 const rd=f=>fs.readFileSync(path.join(R,f),'utf8');
 const pageOf=name=>rd(`app/src/${name}.html`).replace(/^\s*\/\/@include\s+(\S+)/gm,(m,f)=>rd(f)).replace(/=\s*buildMannequin\(THREE,\s*css\)/,()=>'=window.__fig=buildMannequin(THREE,css)');
 const enc=(a,k)=>Buffer.from(new Int16Array(a.map(x=>Math.round(x*k))).buffer).toString('base64');
-function solved(id){ const c=JSON.parse(rd(`models/child9/solved/${id}.json`)); return {n:c.n,dur:c.dur,fps:c.fps,floor:0,names:c.names,q:enc(c.q,32767),p:enc(c.p,8192),cop:c.cop,F:c.F}; }
+function solved(id){ const c=JSON.parse(rd(`models/child9/solved/${id}.json`)); return {n:c.n,dur:c.dur,fps:c.fps,floor:0,names:c.names,q:enc(c.q,32767),p:enc(c.p,8192),cop:c.cop,F:c.F,scene:c.scene,rope:c.rope}; }
 (async()=>{ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}), out={fps:30,clips:{}};
   const one=async c=>{ const p=await b.newPage(); p.on('pageerror',e=>console.log('ページのエラー',c.id,e.message)); if(three) await p.route('**/three.min.js',r=>r.fulfill({path:path.resolve(three),contentType:'text/javascript'}));
     const f=path.join(require('os').tmpdir(),`bake_${process.pid}_${c.id}.html`); fs.writeFileSync(f,pageOf(c.page)); await p.goto('file://'+f); await p.waitForFunction(()=>window.__motion);
