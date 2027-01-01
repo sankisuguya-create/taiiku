@@ -36,6 +36,8 @@ def generate():
             w=(lo+hi)/2; v,_b=run(h,w); lo,hi=(w,hi) if abs(volume(v,f))*1030<MASS_KG else (lo,w)
     v,b=run(h,w); conv=lambda a:np.stack([a[:,0],a[:,2],-a[:,1]],1)
     info=dict(height=float(np.ptp(v[:,2])),mass=abs(volume(v,f))*1030)
+    from anny.face_segmentation import get_face_segmentation_mask as seg
+    info['cavity']=np.asarray(seg(m,['mouth_cavity','eye_cavity.R','eye_cavity.L','tongue']))
     lab=list(m.bone_labels); return conv(v),f.astype(int),{n:conv(b)[i] for i,n in enumerate(lab)},lab,m.vertex_bone_indices.numpy(),m.vertex_bone_weights.numpy(),info
 
 def jmap(n):

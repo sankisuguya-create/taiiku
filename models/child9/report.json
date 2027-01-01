@@ -1,21 +1,21 @@
 {
- "realHeight": {
-  "height": 1.2799998340778862,
-  "mass": 27.60000047721344
+ "real": {
+  "height": 1.28,
+  "mass": 27.6
  },
  "shape_mm": {
-  "mean": 1.09,
-  "p95": 3.65,
-  "max": 18.68
+  "mean": 1.23,
+  "p95": 3.68,
+  "max": 19.22
  },
  "triangles": {
-  "reference_skin": 26692,
-  "reference_bone": 49917,
-  "reference_muscle": 48590,
-  "practical": 3000
+  "reference_skin": 24724,
+  "reference_bone": 126986,
+  "reference_muscle": 88912,
+  "practical": 3198
  },
- "outside": {
-  "bone": 7.2,
-  "muscle": 6.0
+ "outside_pct": {
+  "bone": 2.43,
+  "muscle": 0.1
  }
 }

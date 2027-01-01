@@ -13,7 +13,8 @@ class Atlas:
         V,F,n=[],[],0
         for p in s.by[name]:
             b=s.b[p['chunk']]; V.append(np.frombuffer(b,'<f4',p['vertexCount']*3,p['positions']).reshape(-1,3).astype(float)); F.append(np.frombuffer(b,'<u4',p['indexCount'],p['indices']).reshape(-1,3).astype(int)+n); n+=len(V[-1])
-        return np.concatenate(V),np.concatenate(F)
+        V,F=np.concatenate(V),np.concatenate(F); _,i,j=np.unique(np.round(V,6),axis=0,return_index=True,return_inverse=True); F=j.ravel()[F]; F=F[(F[:,0]!=F[:,1])&(F[:,1]!=F[:,2])&(F[:,0]!=F[:,2])]   # 法線のために割れた頂点を溶接する
+        return V[i],F
 
 def sphere(p):
     A=np.c_[2*p,np.ones(len(p))]; x=np.linalg.lstsq(A,(p**2).sum(1),rcond=None)[0]; return x[:3]
@@ -24,9 +25,9 @@ disk=lambda s:f'Intervertebral disk of {s.lower()}'
 FING=['thumb','index finger','middle finger','ring finger','little finger']
 
 def bones_of():
-    S={'pelvis':['Left hip bone','Sacrum'],'spine':[Lb(i) for i in range(1,6)],'spine2':[T(i) for i in range(8,13)],
-       'chest':[T(i) for i in range(1,8)]+['Manubrium','Body of sternum','Xiphoid process']+[f'Left {o.lower()} rib' for o in ORD]+[f'Left {o.lower()} costal cartilage' for o in ORD[:7]],
-       'neck':[C(i) for i in range(2,8)],'head':['Atlas','Frontal bone','Occipital bone','Sphenoid bone','Ethmoid','Mandible','Vomer']+[f'Left {n}' for n in ('temporal bone','parietal bone','maxilla','zygomatic bone','nasal bone','palatine bone')],
+    S={'pelvis':['Left hip bone','Sacrum'],'spine':[Lb(i) for i in range(1,6)]+[disk(Lb(i)) for i in range(1,6)],'spine2':[T(i) for i in range(8,13)]+[disk(T(i)) for i in range(8,13)],
+       'chest':[T(i) for i in range(1,8)]+[disk(T(i)) for i in range(1,8)]+['Manubrium','Body of sternum','Xiphoid process']+[f'Left {o.lower()} rib' for o in ORD]+[f'Left {o.lower()} costal cartilage' for o in ORD[:7]],
+       'neck':[C(i) for i in range(2,8)]+[disk(C(i)) for i in range(3,8)]+[disk('Axis')],'head':['Atlas','Frontal bone','Occipital bone','Sphenoid bone','Ethmoid','Mandible','Vomer']+[f'Left {n}' for n in ('temporal bone','parietal bone','maxilla','zygomatic bone','nasal bone','palatine bone')]+[f'Left {a} {b}' for a in('upper','lower') for b in('central secondary incisor tooth','lateral secondary incisor tooth','secondary canine tooth','first secondary premolar tooth','second secondary premolar tooth','first secondary molar tooth')],
        'clL':['Left clavicle','Left scapula'],'shL':['Left humerus'],'elL':['Left ulna'],'frL':['Left radius'],
        'wrL':[f'Left {n}' for n in('scaphoid','lunate','triquetral','pisiform','trapezium','trapezoid','capitate','hamate')]+[f'Left {o.lower()} metacarpal bone' for o in ORD[:5]],
        'hpL':['Left femur'],'knL':['Left tibia','Left fibula','Left patella'],
@@ -41,14 +42,15 @@ MUS=[(['Left gluteus maximus'],'大殿筋',['pelvis','hpL']),(['Left gluteus med
  (['Left sartorius'],'縫工筋',['pelvis','hpL','knL']),(['Left gracilis'],'薄筋',['pelvis','hpL','knL']),(['Left adductor longus'],'長内転筋',['pelvis','hpL']),(['Left adductor magnus'],'大内転筋',['pelvis','hpL']),
  (['Left psoas major'],'大腰筋',['spine','pelvis','hpL']),(['Left iliacus'],'腸骨筋',['pelvis','hpL']),
  (['Long head of left biceps femoris'],'大腿二頭筋',['pelvis','hpL','knL']),(['Left semitendinosus'],'半腱様筋',['pelvis','hpL','knL']),(['Left semimembranosus'],'半膜様筋',['pelvis','hpL','knL']),
- (['Medial head of left gastrocnemius'],'腓腹筋内側頭',['hpL','knL','anL']),(['Lateral head of left gastrocnemius'],'腓腹筋外側頭',['hpL','knL','anL']),(['Left soleus'],'ヒラメ筋',['knL','anL']),(['Left tibialis anterior'],'前脛骨筋',['knL','anL']),(['Left fibularis longus'],'長腓骨筋',['knL','anL']),(['Left extensor digitorum longus'],'長趾伸筋',['knL','anL']),
- (['Clavicular part of left deltoid','Acromial part of left deltoid'],'三角筋',['clL','shL']),
- (['Clavicular part of left pectoralis major','Abdominal part of left pectoralis major'],'大胸筋',['chest','clL','shL']),
+ (['Medial head of left gastrocnemius'],'腓腹筋内側頭',['hpL','knL','anL']),(['Lateral head of left gastrocnemius'],'腓腹筋外側頭',['hpL','knL','anL']),(['Left soleus'],'ヒラメ筋',['knL','anL']),(['Left tibialis anterior'],'前脛骨筋',['knL','anL']),(['Left fibularis longus'],'長腓骨筋',['knL','anL']),(['Left extensor digitorum longus'],'長趾伸筋',['knL','anL','toL']),
+ (['Clavicular part of left deltoid','Acromial part of left deltoid','Spinal part of left deltoid'],'三角筋',['clL','shL']),
+ (['Clavicular part of left pectoralis major','Sternocostal part of left pectoralis major','Abdominal part of left pectoralis major'],'大胸筋',['chest','clL','shL']),
  (['Long head of left biceps brachii'],'上腕二頭筋',['clL','shL','elL','frL']),(['Left brachialis'],'上腕筋',['shL','elL']),
  (['Long head of left triceps brachii'],'上腕三頭筋長頭',['clL','shL','elL']),(['Lateral head of left triceps brachii'],'上腕三頭筋外側頭',['shL','elL']),(['Medial head of left triceps brachii'],'上腕三頭筋内側頭',['shL','elL']),
- (['Left brachioradialis'],'腕橈骨筋',['shL','elL','frL']),(['Left flexor carpi radialis'],'橈側手根屈筋',['shL','elL','frL','wrL']),(['Left flexor digitorum superficialis'],'浅指屈筋',['shL','elL','frL','wrL']),(['Left extensor digitorum'],'総指伸筋',['shL','elL','frL','wrL']),(['Left extensor carpi ulnaris'],'尺側手根伸筋',['shL','elL','frL','wrL']),
- (['Descending part of left trapezius','Ascending part of left trapezius'],'僧帽筋',['spine2','chest','neck','head','clL']),
+ (['Left brachioradialis'],'腕橈骨筋',['shL','elL','frL']),(['Left flexor carpi radialis'],'橈側手根屈筋',['shL','elL','frL','wrL']),(['Left flexor digitorum superficialis'],'浅指屈筋',['shL','elL','frL','wrL']+[f'f{i}{c}L' for i in range(1,5) for c in 'ab']),(['Left extensor digitorum'],'総指伸筋',['shL','elL','frL','wrL']+[f'f{i}{c}L' for i in range(1,5) for c in 'ab']),(['Left extensor carpi ulnaris'],'尺側手根伸筋',['shL','elL','frL','wrL']),
+ (['Descending part of left trapezius','Transverse part of left trapezius','Ascending part of left trapezius'],'僧帽筋',['spine2','chest','neck','head','clL']),
  (['Left infraspinatus muscle'],'棘下筋',['clL','shL']),(['Left teres major'],'大円筋',['clL','shL']),(['Left rhomboid major'],'菱形筋',['chest','clL']),
+ (['Left tensor fasciae latae'],'大腿筋膜張筋',['pelvis','hpL']),(['Left calcaneal tendon'],'アキレス腱',['knL','anL']),
  (['Left external oblique'],'外腹斜筋',['pelvis']+TR),(['Left serratus anterior'],'前鋸筋',['chest','clL']),
  (['Left longissimus thoracis'],'最長筋',['pelvis']+TR),(['Left iliocostalis lumborum'],'腸肋筋',['pelvis']+TR),
  (['Left sternocleidomastoid'],'胸鎖乳突筋',['chest','clL','head']),(['Left splenius capitis'],'頭板状筋',['chest','neck','head'])]
@@ -86,3 +88,33 @@ def section(loc,L,ts):
     for t in ts:
         k=np.abs(-loc[:,1]/L-t)<.06; q=loc[k][:,[0,2]]; lo,hi=q.min(0),q.max(0); out.append(np.r_[(lo+hi)/2,(hi-lo)/2])
     return np.array(out)
+
+# 骨端線（子どもの骨が伸びる所）。骨の長さに対する端からの割合は目安
+PHYSIS={'Left femur':[('lo',.085)],'Left tibia':[('hi',.06),('lo',.05)],'Left fibula':[('hi',.055),('lo',.07)],'Left humerus':[('hi',.085),('lo',.045)],'Left radius':[('hi',.05),('lo',.07)],'Left ulna':[('lo',.05)]}
+def split_physis(A,name,V,F,Pa,width=.0026):
+    """骨を骨端線の上下の面で切り、色の番号（0=骨 2=骨端線）を付ける"""
+    import trimesh
+    a,b={'Left femur':('hpL','knL'),'Left tibia':('knL','anL'),'Left fibula':('knL','anL'),'Left humerus':('shL','elL'),'Left radius':('elL','wrL'),'Left ulna':('elL','wrL')}[name]; ax=nrm(Pa[a]-Pa[b]); t=V@ax; lo,hi=t.min(),t.max(); cuts=[]
+    for e,r in PHYSIS[name]: c=(lo+(hi-lo)*r) if e=='lo' else hi-(hi-lo)*r; cuts.append((ax,c))
+    if name=='Left femur': h=Pa['hpL']; d=nrm(np.array([.78,-.60,0])); cuts.append((d,(h@d)+.010))
+    def cut(m,n,c): return [trimesh.intersections.slice_mesh_plane(m,s_*n,n*c) for s_ in(1,-1)]
+    rest=trimesh.Trimesh(V,F,process=False); out=[]
+    for n,c in cuts:
+        hi_,r1=cut(rest,n,c+width/2); mid,lo_=cut(r1,n,c-width/2)
+        if name=='Left femur' and n[0]>.5:   # 骨頭のまわりだけ（骨幹は切らない）
+            keep=lambda m:np.linalg.norm(m.triangles_center-Pa['hpL'],axis=1)<.034; k=keep(mid); out.append((mid.vertices,mid.faces[k],2)); rest=trimesh.util.concatenate([hi_,lo_,trimesh.Trimesh(mid.vertices,mid.faces[~k],process=False)])
+        else: out.append((mid.vertices,mid.faces,2)); rest=trimesh.util.concatenate([hi_,lo_])
+    out.append((rest.vertices,rest.faces,0)); V2,F2,c2,n_=[],[],[],0
+    for v_,f_,c_ in out: v_=np.asarray(v_); V2.append(v_);F2.append(np.asarray(f_)+n_);c2.append(np.full(len(v_),c_)); n_+=len(v_)
+    return np.concatenate(V2),np.concatenate(F2),np.concatenate(c2)
+def tendon(V):
+    """筋の両端の細い所（腱）ほど1に近い値。長い軸に沿って輪切りの面積を測る"""
+    from scipy.spatial import ConvexHull
+    c=V.mean(0); ax=np.linalg.svd(V-c,full_matrices=False)[2]; q=(V-c)@ax.T; t=(q[:,0]-q[:,0].min())/np.ptp(q[:,0]); N=24; ar=np.zeros(N)
+    for i in range(N):
+        k=np.abs(t-(i+.5)/N)<.9/N
+        if k.sum()>6:
+            try: ar[i]=ConvexHull(q[k][:,1:]).volume
+            except Exception: pass
+    r=np.convolve(np.r_[ar[0],ar,ar[-1]],[.25,.5,.25],'valid')/ar.max(); b=int(r.argmax()); r[:b]=np.minimum.accumulate(r[:b][::-1])[::-1] if b else r[:b]; r[b:]=np.minimum.accumulate(r[b:])
+    x=np.interp(t,(np.arange(N)+.5)/N,r); e=np.minimum(t,1-t); return (1-np.clip((x-.07)/.20,0,1))*np.clip((.38-e)/.12,0,1)
