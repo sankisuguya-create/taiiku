@@ -84,7 +84,8 @@ def clip(B,c,fps):
     dec=lambda t,k:np.frombuffer(base64.b64decode(t),np.int16)/k; n=c['n']; q=torch.tensor(dec(c['q'],32767).reshape(n,-1,4),dtype=torch.float32); q=q/q.norm(dim=-1,keepdim=True); p=torch.tensor(dec(c['p'],8192).reshape(n,3),dtype=torch.float32)/B.k
     R=quatR(q); return B.fk({m:R[:,i] for i,m in enumerate(c['names'])},p,R[:,-1])
 if __name__=='__main__':
-    B=Body(600); M=load('motions.js','window.CHILD9_MOTION')
-    for id_,c in M['clips'].items():
-        Rw,pw=clip(B,c['child'],c['child']['fps']); r=analyse(B,Rw,pw,1/c['child']['fps'],c['child'].get('scene')); u=r['unsup']
-        print(c['name'],'重心の高さ(最初)',r['c'][0].round(3),'床で出せない力(体重比) 平均%.2f 最大%.2f 0.1超%d%%'%(u.mean(),u.max(),100*(u>.1).mean()),'沈み%.1fcm'%(r['pen'].max()*100)); print('  ',' '.join('%.1f:%.2f'%(i/c['child']['fps'],x) for i,x in enumerate(u) if i%3==0))
+    import tasks; B=Body(600); M=load('motions.js','window.CHILD9_MOTION')
+    for id_,c in M['clips'].items():   # ならし方と、動いている両端（速さが決まらない）を見ない決まりは、解く時と同じ
+        k=c['child']; T=tasks.TASKS[id_]; Rw,pw=clip(B,k,k['fps']); r=analyse(B,Rw,pw,1/k['fps'],k.get('scene'),smooth=T.get('asm',.03)); e=4 if T.get('cyc') or T.get('free') else 0; u=r['unsup'][e:len(r['unsup'])-e]
+        ax=[pw[:,B.ix[j+'L'],0].numpy()-pw[:,B.ix[j+'R'],0].numpy() for j in('an','kn')]
+        print(c['name'],'床で出せない力(体重比) 平均%.2f 最大%.2f 0.1超%d%%'%(u.mean(),u.max(),100*(u>.1).mean()),'沈み%.1fcm'%(r['pen'].max()*100),'左右の間の最小 足首%.1fcm ひざ%.1fcm'%(ax[0].min()*100,ax[1].min()*100)); print('  ',' '.join('%.1f:%.2f'%((i+e)/k['fps'],x) for i,x in enumerate(u) if i%3==0))

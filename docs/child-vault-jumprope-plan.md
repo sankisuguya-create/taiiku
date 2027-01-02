@@ -106,6 +106,7 @@
    - 跳び箱：`kakaekomi`（かかえ込み跳び）、`daijou`（台上前転）
    - 縄跳び：`kakeashi`（駆け足跳び）、`nijuu`（二重跳び）
    - 各技で `solve.py` → `physics.py` → `bake.js` → `tools/build.py` の順に流し、`prototypes/child/` で並列比較できるようにする。
+   - **1・2の結果（2027-01-02）**：課題A 0.74→0.11、課題B 88.5°→86°、側面めり込み0cm。追加4技は実装済み。二重跳びの離れる瞬間だけ0.50が残る。計画から変えた点（二重跳びの高さ）と理由は `docs/child-model.md`。
 3. **本ページ採用時の統合（利用者の採用判断後のみ）**
    - `app/src/vault.html`・`app/src/jumprope.html` への反映と `node tools/verify/check.js`・`node tools/verify/coach.js` の全項目合格。
    - 数値で測れる改善点は `tools/verify/coach.js` の `CHECKS` に1行追加する。

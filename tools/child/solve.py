@@ -118,7 +118,7 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
         with torch.no_grad(): Q,S=bas@q,bas@b; Rw,pw=m.fk(Q,S[:,:3],S[:,3:]); h=B.points(Rw,pw); h=h[:,:,1]-support(h,SC); e=torch.exp(-h.clamp(0)/.02)+.01; F[:,:,1]=(e/e.sum(1,keepdim=True)).sqrt(); F=F[2:-2].clone() if cyc else F
     q.requires_grad_(); b.requires_grad_(); F.requires_grad_(); W=B.M*G
     opt=torch.optim.Adam([dict(params=[q],lr=.012),dict(params=[b],lr=.006),dict(params=[F],lr=.02)]); lr0=[g_['lr']*(1 if init is None else .3) for g_ in opt.param_groups]   # 続きから解く時は歩幅を小さく
-    ptn=np.array([n.rstrip('RL') if n not in('spine',) else n for n in B.ptn]); hand=torch.tensor([n=='wr' or (n[0]=='f' and n!='fr') for n in ptn]); foot=torch.tensor([n in('an','to') for n in ptn]); headp=torch.tensor([n=='head' for n in ptn]); bh=torch.tensor([n=='head' and B.V[i,2]<B.restp[B.ix['head'],2]-.02 for n,i in zip(ptn,B.pt)]); ctx=dict(tq=torch.tensor(tq_,dtype=torch.float32),bh=bh,B=B,tm=tm,dt=dt,hand=hand,foot=foot,head=headp,names=B.ptn,D=D,W=W,m=m,cols=m.cols)
+    ptn=np.array([n.rstrip('RL') if n not in('spine',) else n for n in B.ptn]); hand=torch.tensor([n=='wr' or (n[0]=='f' and n!='fr') for n in ptn]); foot=torch.tensor([n in('an','to') for n in ptn]); headp=torch.tensor([n=='head' for n in ptn]); bh=torch.tensor([n=='head' and B.V[i,2]<B.restp[B.ix['head'],2]-.02 for n,i in zip(ptn,B.pt)]); ctx=dict(task=task,tq=torch.tensor(tq_,dtype=torch.float32),bh=bh,B=B,tm=tm,dt=dt,hand=hand,foot=foot,head=headp,names=B.ptn,D=D,W=W,m=m,cols=m.cols)
     if 'wrlo' in task:   # 体重をかけた手首は、自分で反らす時より深く反る（仮定）
         for i,c in enumerate(m.cols):
             if c.startswith('wr'): m.lo[i]=task['wrlo']*D
@@ -129,12 +129,12 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
         u=it/iters if init is None else .5+.5*it/iters; ph=min(1,u/.5); sc=.5*(1+math.cos(math.pi*max(0,(u-.35)/.65)))*.95+.05
         for g_,l in zip(opt.param_groups,lr0): g_['lr']=l*sc
         Q,S=bas@q,bas@b; Rw,pw=m.fk(Q,S[:,:3],S[:,3:]); X=B.points(Rw,pw); c,r,v,w,Iw,Ls=B.dyn(Rw,pw,dt)
-        fn=F[:,:,1]**2; ft=F[:,:,[0,2]]; fw=torch.stack([ft[:,:,0],fn,ft[:,:,1]],-1)   # 体重比
+        fn=F[:,:,1]**2; fr_=F[:,:,[0,2]]; ft=fr_*(MU*fn/(fr_.norm(dim=-1)+1e-6)).clamp(max=1)[:,:,None]; fw=torch.stack([ft[:,:,0],fn,ft[:,:,1]],-1)   # 体重比
         a=torch.zeros_like(c); a=torch.cat([c[1:2]-c[:1],c[2:]-2*c[1:-1]+c[:-2],c[-2:-1]-c[-1:]])/dt**2; L=Ls.sum(1); dL=torch.cat([L[:1],L[1:]-L[:-1],-L[-1:]])/dt
         Xs=B.points2(Rw,pw); rf=a/G+torch.tensor([0,1.,0])-fw.sum(1); rm=dL/W-torch.cross(X-c[:,None],fw,dim=-1).sum(1)
         h=X[:,:,1]-support(X,SC); hs=Xs[:,:,1]-support(Xs,SC); vp=torch.cat([X[1:2]-X[:1],(X[2:]-X[:-2])/2,X[-1:]-X[-2:-1]])/dt; l={}
-        l['力']=((rf**2).sum(-1)*mk).mean()*(4+40*ph); l['回転']=((rm**2).sum(-1)*mk).mean()*(60+900*ph)
-        l['床']=(torch.relu(-h-.002)**2).sum(1).mean()*3e3+(torch.relu(-hs-.003)**2).sum(1).mean()*2e3+((inbox(X,SC)**2).sum(1).mean()+(inbox(Xs,SC)**2).sum(1).mean()*.5)*2e3; l['離れ']=(fn*torch.relu(h-.003)**2).sum(1).mean()*(600+12000*ph)+(fn*torch.relu(h-.003)).sum(1).mean()*(2+20*ph); l['すべり']=(fn*(vp[:,:,[0,2]]**2).sum(-1)).sum(1).mean()*(.3+6*ph); l['摩擦']=(torch.relu(ft.norm(dim=-1)-MU*fn)**2).sum(1).mean()*200
+        l['力']=((rf**2).sum(-1)*mk).mean()*task.get('wf',1.)*(4+40*ph); l['回転']=((rm**2).sum(-1)*mk).mean()*task.get('wf',1.)*(60+900*ph)
+        l['床']=(torch.relu(-h-.002)**2).sum(1).mean()*3e3+(torch.relu(-hs-.003)**2).sum(1).mean()*2e3+((inbox(X,SC)**2).sum(1).mean()+(inbox(Xs,SC)**2).sum(1).mean()*.5)*2e3; l['離れ']=(fn*torch.relu(h-.003)**2).sum(1).mean()*(600+12000*ph)+(fn*torch.relu(h-.003)).sum(1).mean()*(2+20*ph); l['すべり']=(fn*(vp[:,:,[0,2]]**2).sum(-1)).sum(1).mean()*(.3+6*ph); l['摩擦']=(torch.relu(fr_.norm(dim=-1)-MU*fn)**2).sum(1).mean()*200
         l['力の大きさ']=(fn**2).sum(1).mean()*.05+((F[1:]-F[:-1])**2).sum((1,2)).mean()*.02
         l['範囲']=(torch.relu(m.lo-Q)**2+torch.relu(Q-m.hi)**2).sum(1).mean()*300
         for i,j in zip(hp,kn): l['範囲']=l['範囲']+(torch.relu(Q[:,i]-79*D-.42*Q[:,j])**2).mean()*200
@@ -143,7 +143,7 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
         rs=(r-c[:,None]); acc=torch.cat([r[1:2]-r[:1],r[2:]-2*r[1:-1]+r[:-2],r[-2:-1]-r[-1:]])/dt**2+torch.tensor([0,G,0.]); Hs=torch.einsum('tsab,tsb->tsa',Iw,w); dH=torch.cat([Hs[:1],Hs[1:]-Hs[:-1],-Hs[-1:]])/dt
         tq=torque(B,m,Rw,pw,r,acc,dH,X,fw*W)*mk[:,None]; l['関節']=((tq/m.tm)**2).sum(1).mean()*task.get('tq',.06)+(torch.relu(tq.abs()/m.tm-1)**2).sum(1).mean()*1.5
         qe=torch.cat([q,q[:2]]) if cyc else q; be=torch.cat([b,b[:2]]) if cyc else b; ddq=(qe[2:]-2*qe[1:-1]+qe[:-2]); ddb=(be[2:]-2*be[1:-1]+be[:-2]); l['滑らか']=(ddq**2).sum(1).mean()*task.get('smooth',1.2)+(ddb[:,3:]**2).sum(1).mean()*task.get('smb',0.)
-        l['手がかり']=(((Q-guess)*wg)**2).sum(1).mean()*(.5*(1-u)+task.get('keep',.05))+((S-gb)[:,3:]**2).sum(1).mean()*(1*(1-ph)+.02)+((S-gb)[:,:3]**2).sum(1).mean()*(3*(1-ph)+.02)
+        l['手がかり']=(((Q-guess)*wg)**2).sum(1).mean()*(.5*(1-u)+task.get('keep',.05))+((S-gb)[:,3:]**2).sum(1).mean()*(1*(1-ph)+.02)+((S-gb)[:,:3]**2).sum(1).mean()*(task.get('tie',3.)*(1-ph)+.02)
         ctx.update(Q=Q,S=S,X=X,h=h,fn=fn,ft=ft,vp=vp,c=c,pw=pw,Rw=Rw,u=u,ph=ph,a=a,guess=guess); l.update(task['goal'](ctx))
         loss=sum(l.values()); opt.zero_grad(); loss.backward(); torch.nn.utils.clip_grad_norm_([q,b],5.); opt.step()
         if log and(it%500==0 or it==iters-1): print(it,round(float(loss),3),' '.join(f'{k}:{float(x.detach()):.3f}' for k,x in l.items()),flush=True)
