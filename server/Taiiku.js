@@ -37,10 +37,13 @@ function doGet(e) {
 function taiikuFilesLazy_() { return true; }
 
 // 動きのページ：小さな枠だけを返し、中身（app/pages/<名前>.html。人形のデータを含み1枚24〜38万字）は端末のブラウザが jsDelivr から版（コミット）で固定して読む。
-// 2回目からは端末に保存した分を使う。1つ目の配信網が5秒返らない時は、次の配信網を試す
+// 2回目からは端末に保存した分を使う。1つ目の配信網が5秒返らない時は、次の配信網を試す。
+// 学習BASE が枠に足したプログラム（提出など）は、置き換えた後の文書に付け直す（tail）。
+// 提出のお知らせ（web/submit.js）は LB_SUBMIT が立っていると動かない作りなので、枠の間は止めておき、置き換えた後で1回だけ動かす
 function taiikuShell_(key, pg, sc) {
   var path = '/gh/' + LB_APP_REPO + '@' + LB_APP_COMMIT + '/app/pages/' + key + '.html';
   var run = function (path, sc) {
+    window.LB_SUBMIT = 1;
     var hosts = ['cdn', 'fastly', 'gcore'];
     function get(i) {
       if (i >= hosts.length) return Promise.reject(new Error('all'));
@@ -50,9 +53,9 @@ function taiikuShell_(key, pg, sc) {
     }
     var ready = new Promise(function (ok) { if (document.readyState !== 'loading') ok(); else document.addEventListener('DOMContentLoaded', ok); });
     Promise.all([get(0), ready]).then(function (a) {
-      // 学習BASE が枠に足したプログラム（提出など）は、置き換えた後の文書にも付け直す
       var tail = [].slice.call(document.querySelectorAll('script[src]')).map(function (s) { return s.outerHTML; }).join('');
       if (sc) window.__SCENE = sc;
+      window.LB_SUBMIT = 0;
       document.open(); document.write(a[0] + tail); document.close();
     }).catch(function () { var d = document.getElementById('tkMsg'); if (d) d.textContent = 'いま ひらけません。すこし まってから、ページを ひらきなおしてね。'; });
   };
