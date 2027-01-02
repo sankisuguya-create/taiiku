@@ -23,9 +23,9 @@ URL（学習BASE が渡す）か、ページの # の後ろで指定する。`te
 | 単元 | 動き | page | tech |
 |---|---|---|---|
 | 跳び箱 | 開脚跳び・かかえ込み跳び・台上前転 | `vault` | `kaikyaku`・`kakaekomi`・`daijou` |
-| マット | 体育座り・前転の姿勢・前転 | `roll` | `sit`・`tuck`・`zenten` |
+| マット | 体育座り・前転の姿勢・前転・後転 | `roll` | `sit`・`tuck`・`zenten`・`koten` |
 | マット | 側方倒立回転 | `cartwheel` | （なし） |
 | ボール運動 | チェストパス | `chestpass` | （なし） |
-| 縄跳び | 前回し・駆け足跳び・キック跳び・交差跳び・あや跳び・二重跳び | `jumprope` | `mae`・`kake`・`kick`・`kousa`・`aya`・`niju` |
+| 縄跳び | 前回し・駆け足跳び・キック跳び・交差跳び・あや跳び・二重跳び・三重跳び | `jumprope` | `mae`・`kake`・`kick`・`kousa`・`aya`・`niju`・`sanju` |
 
 技を足す時は、`server/Taiiku.js` の `TAIIKU_PAGES` の `techs` と、学習BASE の目録の両方に足す。

@@ -46,7 +46,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="row" id="skins"><p class="label">見た目</p></div>
   <div class="row" id="fpv"><p class="label">本人の目線（どんな景色が見えるか）</p></div>
   <div class="row" id="views"><p class="label">見る向き（指でドラッグしても回せます）</p></div>
-  <p class="note">跳び箱の技（台上前転・かかえ込み跳び）の土台として作った基本の形。作り方は接点駆動法（足・手・おしりはマット、前転は「転がる点」に体のいちばん低い所を合わせる）。前転のこつは指導記事の要点（あごを引く・肩幅に手をつく・頭の後ろ→背中→腰・かかとを引き寄せて起き上がる）。手本動画からは読んでいない。</p>
+  <p class="note">手首と足首のバンドは、赤が右、青が左。人形は小学3年生くらいの平均の体つき。前転・後転は、体の重さ・重心と、マットが押し返す力がつり合うように計算したもの。体育座りと前転の姿勢は、足・手・おしりをマットにつける条件から体を計算したもの。体の形：Anny（NAVER, Apache-2.0）。関節の位置：BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -61,9 +61,14 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,0.75));
 const sun=new THREE.DirectionalLight(0xffffff,0.6); sun.position.set(2,4,3); scene.add(sun);
 const cam=new THREE.PerspectiveCamera(30,1.6,0.1,50);
 const M=c=>new THREE.MeshLambertMaterial({color:c});
+//@include models/child9/practical.js
+//@include models/child9/clips/roll.js
 //@include lib/mannequin.js
+//@include lib/child.js
+//@include lib/childprops.js
+//@include lib/childclip.js
 const GYM=buildGym(THREE,{center:[0.4,0],yaw:Math.PI/2}); scene.add(GYM); // 進む方向を「前」に
-const MQ=buildMannequin(THREE,css); const fig=MQ; scene.add(fig.root);
+const MQ=buildChild(THREE,css,{kind:'gym'}); const fig=MQ; scene.add(fig.root);
 const J_=fig.J_, body=fig.body, handC=MQ.handC, palmC=MQ.palmC, fingers=MQ.fingers;
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(8,8),new THREE.MeshBasicMaterial({color:0,transparent:true,opacity:0.05}));
 floor.rotation.x=-Math.PI/2; scene.add(floor); floor.visible=false; // 体育館の床を使う
@@ -139,16 +144,13 @@ const TECHS={
   armL:[[0,[.24,-.3,.44]],[.4,[.26,-.25,.46]],[.8,[.34,-.12,.55]],[1.3,TUCK.arm],[2.4,TUCK.arm]],
   feet:[[-1,.7,.26]], footW:.06, kneeIn:true, hands:null, gaze:[[0,0],[2.4,0]], tuckAfter:.5, point:[.8,9], seatOn:true,
   phases:[[0,'体育座り','ひざを立てて座る。'],[.5,'小さくなる','太ももとひざをおなかと胸につけ、頭をうつむかせておへそを見る。'],[1.0,'つま先を伸ばす','足首を伸ばしてつま先をぴんと伸ばす。これが前転で回っている時の形。']]},
- zenten:{name:'前転', straightArms:false, dur:2.4,
-  pel:[[0,[0.000,0.80,0]],[.3,[0.064,0.52,0]],[.55,[0.192,0.55,0]],[.75,[0.448,0.74,0]],[.95,[0.704,0.62,0]],[1.1,[0.960,0.46,0]],[1.25,[1.750,0.34,0]],[1.4,[1.950,0.42,0]],[1.7,[2.030,0.5,0]],[2.1,[2.080,0.80,0]],[2.4,[2.080,0.80,0]]],
-  ori:[[0,[90,0,0]],[.3,[90,30,0]],[.55,[90,62,0]],[.75,[90,125,0]],[.95,[90,205,0]],[1.1,[90,262,0]],[1.25,[90,322,0]],[1.4,[90,382,0]],[1.7,[90,390,0]],[2.1,[90,362,0]],[2.4,[90,360,0]]],
-  bend:[[0,[0,0,0]],[.55,[10,10,10]],[.75,TUCK.bend],[1.1,TUCK.bend],[1.4,[25,15,12]],[1.8,[5,0,0]],[2.4,[0,0,0]]],
-  legL:[[0,[.06,-1,0]],[2.4,[.06,-1,0]]], legFK:[[0,[0,0,0]],[.3,[80,110,0]],[.75,[55,45,2]],[.9,[60,45,2]],[1.05,[118,140,2]],[1.22,[120,140,2]],[1.35,[105,130,2]],[1.5,[95,120,3]],[1.8,[70,90,3]],[2.4,[0,0,3]]],
-  armL:[[0,[.22,-.5,.1]],[.35,[.18,0,.5]],[1.05,[.3,.15,.5]],[1.6,[.25,.1,.5]],[2.1,[.22,.6,.05]],[2.4,[.22,.6,.05]]],
-  feet:[[-1,.78,0.0],[1.38,99,2.02]], hands:[.5,.95,.5], roll:[.72], rollK:1.6, rollSig:1.5, headOn:[.74,1.3],
-  gaze:[[0,0],[.3,1],[.7,1]], tuckAfter:.7, point:[.82,1.3], sepOff:true,
-  phases:[[0,'立つ','前を向いて立つ。'],[.3,'しゃがんで手をつく','しゃがんで、肩幅に開いた両手を足の少し前につく。'],[.65,'あごを引く','あごを引いておへそをのぞき込み、腰を上げる。'],
-          [.85,'回る','頭の後ろ→背中→腰の順にマットにつけて、丸くなって回る。おなかと太ももを離さない。'],[1.3,'起き上がる','かかとをおしりに引き寄せ、その勢いで起き上がって立つ。立ったら両手を上げる。']]},
+ // 前転・後転は力学から解いた動き（作り方は docs/child-model.md）
+ zenten:{name:'前転', clip:'zenten',
+  phases:[[0,'立つ','前を向いて立つ。'],[.25,'しゃがんで手をつく','しゃがんで、肩幅に開いた両手を足の少し前につく。'],[.80,'あごを引く','あごを引いておへそをのぞき込み、腰を上げる。'],
+          [1.05,'回る','頭の後ろ→背中→腰の順にマットにつけて、丸くなって回る。おなかと太ももを離さない。'],[1.70,'起き上がる','かかとをおしりに引き寄せ、その勢いで起き上がって立つ。']]},
+ koten:{name:'後転', clip:'koten',
+  phases:[[0,'立つ','マットに背中を向けて立つ。'],[.25,'しゃがむ','あごを引き、背中を丸めてしゃがむ。'],[.75,'後ろへ転がる','おしり→背中の順にマットにつけて、丸くなって転がる。'],
+          [1.15,'手をつく','両手を耳の横につき、手のひらでマットを押す。'],[1.50,'押して起きる','両手で強く押して腰を上げ、足のうらで着く。'],[2.10,'立つ','手をはなして立つ。']]},
 };
 let TECH, TR, CON, PHASES, DUR;
 function loadTechData(key){
@@ -360,7 +362,9 @@ function precomputeFlight(){ // 空中の区間ごとに、両端の重心を結
   FLIGHT=off;
 }
 function flightAt(t){const a=FLIGHT,x=Math.min(a.length-1.001,Math.max(0,t*SMHZ)),i=Math.floor(x),f=x-i;return [a[i][0]+(a[i+1][0]-a[i][0])*f,a[i][1]+(a[i+1][1]-a[i][1])*f];}
+const clips=childClips(THREE,fig,window.CHILD9_CLIPS,{yaw:Math.PI/2,at:[0,BOX_H,0]});
 function rebuild(key){ // 技を読み込み、先に計算する
+  clips.rest(); if(TECHS[key].clip){ TECH=TECHS[key]; clips.use(TECH.clip); clips.shift=key==='koten'?1.8:0; DUR=clips.dur; PHASES=TECH.phases.map(([t,name,tip])=>({t,name,tip})); return; }
   loadTechData(key);
   Object.keys(SM).forEach(k=>delete SM[k]); Object.keys(TR).forEach(smoothTrack);
   LIMBS=[{sd:'L',sx:1,kind:'leg',tk:'legL',cn:CON.footL},{sd:'R',sx:-1,kind:'leg',tk:'legR',cn:CON.footR},
@@ -375,6 +379,7 @@ function tgtAt(k,t){const a=TGT[k], x=Math.min(a.length-1.001,Math.max(0,t*SMHZ)
 var headMesh=MQ.headMesh;
 var GAZE=null; const LEGPOLE={}; let KNEE_OUT=-0.05; // 体育座りのひざ：ひざの間約12cm・太ももの中ほど約13cm（太さぶん離れて触れる）
 function setPose(t){
+  if(TECH.clip){ clips.pose(t); body.position.x+=clips.shift; fig.root.updateMatrixWorld(true); GAZE=null; const c=MQ.com(); bodyShadow.position.set(c.x,BOX_H+0.004,c.z); return; } // 後転はマットの先の方から始める
   const px=bodyPose(t);
   LIMBS.forEach((L,k)=>{
     const [x,y,z,w]=tgtAt(k,t), sd=L.sd, sx=L.sx;
@@ -433,9 +438,10 @@ function setPose(t){
     const segd=(a,b,c,d)=>{let m=9;for(let i=0;i<=6;i++){const p=a.clone().lerp(b,i/6);for(let j=0;j<=6;j++){m=Math.min(m,p.distanceTo(c.clone().lerp(d,j/6)));}}return m;};
     for(let it=0;it<5;it++){ const sh=wp('sh'+sd),el=wp('el'+sd),wr=wp('wr'+sd),hp=wp('hp'+sd),kn=wp('kn'+sd),an=wp('an'+sd);
       const pen=Math.max(0.035+0.05-segd(sh,el,hp,kn),0.028+0.05-segd(el,wr,hp,kn),0.028+0.038-segd(el,wr,kn,an),0.035+0.038-segd(sh,el,kn,an));
-      if(pen<=0.002) break;
-      const lt=J_.pelvis.worldToLocal(an.clone()); lt.x-=sx*(pen+0.01); lt.x=sx>0?Math.max(lt.x,0.03):Math.min(lt.x,-0.03);
-      solve2(J_['hp'+sd],J_['kn'+sd],lt,LEGPOLE[sd]||v3(sx*0.1,0,1),T1,T2,1); fig.root.updateMatrixWorld(true); } });
+      if(pen<=0.0005) break;
+      const lt=J_.pelvis.worldToLocal(an.clone()); lt.x-=sx*pen; lt.x=sx>0?Math.max(lt.x,0.03):Math.min(lt.x,-0.03);
+      const h0=J_.pelvis.worldToLocal(hp.clone()), pole=J_.pelvis.worldToLocal(kn.clone()).sub(h0.clone().lerp(J_.pelvis.worldToLocal(an.clone()),T1/(T1+T2))); // ひざの向きは今のまま（向きを決め直すと、重なりが出た時だけひざが跳ねる）
+      solve2(J_['hp'+sd],J_['kn'+sd],lt,pole.lengthSq()>1e-6?pole.normalize():LEGPOLE[sd],T1,T2,1); fig.root.updateMatrixWorld(true); } });
   // 空中（手足がどこにもついていない間）は、体の重心が放物線（重力加速度 9.8m/s²、水平は等速）を通るように体全体をずらす
   if(FLIGHT){ const q=flightAt(t); if(q[0]||q[1]){ body.position.x+=q[0]; body.position.y+=q[1]; fig.root.updateMatrixWorld(true);} }
   bodyShadow.position.set(px,0.002,0.06);
@@ -474,7 +480,7 @@ const viewRow=document.getElementById('views');
 [['手本と同じ向き（横から）',0,0.12],['ななめ前',1.0,0.2],['進む方向から',Math.PI/2,0.1],['反対の横から',Math.PI,0.12],['上から',0.01,1.35]].forEach(([n,a,e])=>{
   const b=document.createElement('button');b.textContent=n;b.onclick=()=>{az=a;el=e;dirty=true;};viewRow.appendChild(b);});
 const skinRow=document.getElementById('skins');
-[['doll','なめらか'],['wire','針金（透けて奥が見える）']].forEach(([k,n],i)=>{const b=document.createElement('button');b.textContent=n;b.id='skin-'+k;
+[['gym','体操服'],['stick','骨組み（透けて奥が見える）']].forEach(([k,n],i)=>{const b=document.createElement('button');b.textContent=n;b.id='skin-'+k;
   b.setAttribute('aria-pressed',String(i===0));b.onclick=()=>{MQ.setSkin(k);[...skinRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));dirty=true;};skinRow.appendChild(b);});
 let zoom=1;
 function setZoom(z){zoom=Math.max(0.25,Math.min(2.5,z));dirty=true;}

@@ -48,7 +48,7 @@ button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
   <div class="row" id="zooms"><p class="label">大きさ（2本指でつまんでも変えられます）</p></div>
   <div class="row" id="skins"><p class="label">見た目</p></div>
   <div class="row" id="views"><p class="label">見る向き（指でドラッグしても回せます）</p></div>
-  <p class="note">人形は人体寸法の実測比から作った中間案（約6頭身、身長約1.45m）。縄は物理計算ではなく、形を決めて描いたもの：両手の持ち手の付け根から出て、手の高さの軸のまわりを回る輪（床では平らに滑り、体に当たらない大きさ）。手首は「わきを締め、前腕のひねりと手首の小さな円で回す」動きを与え、親指は持ち手の上、付け根は地面側の斜め外向き。跳ぶ高さ・回数とこつ（頭を動かさない・速く回す・かかとを上げる）は二重跳びの練習動画の要点に合わせました。手首の角度は動画から測れないため推定です。</p>
+  <p class="note">手首と足首のバンドは、赤が右、青が左。人形は小学3年生くらいの平均の体つき。前回し・駆け足跳び・二重跳び・三重跳びは、体の重さ・重心と床が押し返す力がつり合うように計算したもの。三重跳びは高さを測った研究が見つからず、「空中で縄を3回通す」ことから逆算した。ほかの技は、足と手首の位置から体を計算したもの。縄は形を決めて描いている（縄の物理計算ではない）。体の形：Anny（NAVER, Apache-2.0）。関節の位置：BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International</p>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
 <script>
@@ -63,9 +63,14 @@ scene.add(new THREE.HemisphereLight(0xffffff,0x8899aa,0.75));
 const sun=new THREE.DirectionalLight(0xffffff,0.6); sun.position.set(2,4,3); scene.add(sun);
 const cam=new THREE.PerspectiveCamera(30,1.6,0.1,50);
 const M=c=>new THREE.MeshLambertMaterial({color:c});
+//@include models/child9/practical.js
+//@include models/child9/clips/jumprope.js
 //@include lib/mannequin.js
+//@include lib/child.js
+//@include lib/childprops.js
+//@include lib/childclip.js
 const GYM=buildGym(THREE,{center:[0,3],target:[0,4]}); scene.add(GYM);
-const MQ=buildMannequin(THREE,css); const fig=MQ; scene.add(fig.root);
+const MQ=buildChild(THREE,css,{kind:'gym'}); const fig=MQ; scene.add(fig.root);
 const J_=fig.J_, body=fig.body, fingers=MQ.fingers;
 const D=Math.PI/180, TAU=Math.PI*2;
 const v3=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -84,12 +89,13 @@ const bell=u=>u<=0||u>=1?0:Math.sin(Math.PI*u)**2;
 // r：手首が描く円の半径、hMin・hLift：かかとの上がり（床についている間の最小・踏み切りの瞬間）、knee：ひざの曲げの目安
 // tuck：空中で足を後ろへたたむ量（二重跳びの2回目を通すため）
 const TECHS={
- mae:{name:'前回し', P:0.48, Tc:0.26, turns:1, be:0.03, rad:1.15, r:0.025, hMin:12, hLift:32, tuck:0.00, lean:4,
+ // clip のある技：力学から解いた動き（作り方は docs/child-model.md）。P：1回の秒数、PR：縄が1回まわる秒数。ほかの技は、このページで接点から計算する
+ mae:{name:'前回し', clip:'mae', P:0.48, PR:0.48,
   phases:[[0,'着地','つま先から静かに着く。かかとは床につけない（かかとを上げる）。ひざは軽く曲げるだけ。'],
-          [0.06,'縄が頭の上','床についている間に、縄が後ろから頭の上を越えて前へ。ひじは脇につけたまま、手首で小さな円を描く。腕全体は回さない。'],
-          [0.17,'踏み切り','縄が体の前に下りてくるのに合わせて、つま先で小さく跳ぶ。'],
-          [0.28,'縄が足の下','縄が足の下を通る。跳ぶのは縄が床を滑って通る高さで足りる（約6cm）。頭は動かさない。']]},
- kake:{name:'駆け足跳び', P:0.84, Tc:0.22, steps:2, alt:true, turns:2, be:0.03, r:0.025, hMin:14, hLift:30, tuck:0.00, knee:0.11, lean:5,
+          [0.07,'縄が頭の上','床についている間に、縄が後ろから頭の上を越えて前へ。ひじは脇につけたまま、手首で小さな円を描く。腕全体は回さない。'],
+          [0.20,'踏み切り','縄が体の前に下りてくるのに合わせて、つま先で小さく跳ぶ。'],
+          [0.30,'縄が足の下','縄が足の下を通る。跳ぶのは縄が床を滑って通る高さで足りる（約5cm）。頭は動かさない。']]},
+ kake:{name:'駆け足跳び', clip:'kake', P:0.84, PR:0.42,
   phases:[[0,'左足で着く','左足のつま先で着き、右ひざは前へ少し上がっている。縄は頭の上を前へ。'],
           [0.22,'縄が足の下（1歩目）','左足で小さく跳ぶ間に縄が足の下を通る。速いケンケン跳びのつもりで。'],
           [0.42,'右足で着く','足を入れ替えて右足で着く。左ひざが前へ上がる。腕と手首の回し方は変えない。'],
@@ -109,16 +115,22 @@ const TECHS={
           [0.40,'腕を交差する','縄が足の下を通ったら、縄が頭の上へ来るまでに腕を交差する（右腕が上）。'],
           [0.56,'交差で着地','2回目は腕を交差したまま跳ぶ。手は反対側の腰の外まで出す。'],
           [0.96,'腕を開く','縄が足の下を通ったら、頭の上へ来るまでに腕を開いて前回しにもどす。']]},
- niju:{name:'二重跳び', P:0.62, Tc:0.18, turns:2, be:0.02, r:0.030, hMin:8, hLift:36, tuck:0.06, lean:6,
-  phases:[[0,'着地','つま先で着き、すぐ次の踏み切りへ。かかとを上げたまま、ひざで少しだけ受ける。'],
-          [0.12,'踏み切り（強く）','前回しより高く跳ぶ（約24cm）。跳び上がるのと同時に手首を速く回す。'],
-          [0.19,'1回目が足の下','跳び上がってすぐ1回目が足の下を通る。手首の円は小さく、速く。'],
-          [0.30,'空中で回す','体はまっすぐのまま、手首だけで縄を頭の上へ送る。頭は動かさない。'],
-          [0.48,'2回目が足の下','足を少し後ろへたたんで2回目を通す。通ったらつま先で着地。']]},
+ niju:{name:'二重跳び', clip:'niju', P:0.62, PR:0.31,
+  phases:[[0,'着地','つま先で着き、すぐ次の踏み切りへ。ひざで少しだけ受ける。'],
+          [0.13,'踏み切り（強く）','前回しより高く跳ぶ。跳び上がるのと同時に手首を速く回す。'],
+          [0.23,'1回目が足の下','跳び上がってすぐ1回目が足の下を通る。手首の円は小さく、速く。'],
+          [0.33,'空中で回す','体はまっすぐのまま、手首だけで縄を頭の上へ送る。頭は動かさない。'],
+          [0.48,'2回目が足の下','2回目を通す。通ったらつま先で着地。']]},
+ sanju:{name:'三重跳び', clip:'sanju', P:0.68, PR:0.2267,
+  phases:[[0,'着地','つま先で着き、ひざで受けて、すぐ次の踏み切りへ。縄は床の上ではゆっくり回る。'],
+          [0.12,'踏み切り（強く高く）','二重跳びより高く跳ぶ（約25cm）。跳び上がるのと同時に手首を速く回す。'],
+          [0.23,'1回目が足の下','跳び上がってすぐ1回目が通る。足をそろえる（開くと縄の横が足に当たる）。'],
+          [0.33,'2回目が足の下','いちばん高い所で2回目が通る。体はまっすぐ、手首だけで回し続ける。'],
+          [0.52,'3回目が足の下','下りながら3回目を通す。通ったらつま先で着地。']]},
 };
 let TECH=TECHS.mae, STEP=0, P=0, TC=0, TF=0, PR=0, VUP=0, DIP=0, YL=0, AY=0;
 function setTechParams(k){
-  TECH=TECHS[k]; P=TECH.P; STEP=P/(TECH.steps||1); TC=TECH.Tc; TF=STEP-TC; PR=P/TECH.turns;
+  TECH=TECHS[k]; P=TECH.P; if(TECH.clip){ PR=TECH.PR; return; } STEP=P/(TECH.steps||1); TC=TECH.Tc; TF=STEP-TC; PR=P/TECH.turns;
   VUP=G*TF/2; DIP=VUP*TC/Math.PI; // 床についている間は正弦の形で沈んで戻る（着地と踏み切りの速さが空中の放物線とつながる）
   AY=ankleH+Math.sin(TECH.hLift*D)*BALL; YL=AY+(T1+T2)*0.985; // 踏み切りの瞬間の腰の高さ：つま先立ちで脚はほぼ伸びている
 }
@@ -381,7 +393,18 @@ function setPose(t){
   MQ.aimHead(v3(0,0.55,4),0.6); // 目線は前の少し下（約10°）
   bodyShadow.position.set(0,0.002,0.05); bodyShadow.scale.setScalar(1-0.6*Math.min(1,lift/0.3));
 }
+// 力学から解いた技：姿勢・縄・持ち手は lib/childclip.js。手首の通り道は、1回分をはじめに写しておく
+const clips=childClips(THREE,fig,window.CHILD9_CLIPS); scene.add(clips.props.group); const PATHN=96; let PATH=null, LIFTK=0.05;
+function useClip(k){ clips.rest(); const on=!!TECH.clip; rope.visible=!on; Object.values(HANDLES).forEach(h=>h.visible=!on); if(!on) return;
+  clips.use(TECH.clip); PATH={R:[],L:[]}; for(let i=0;i<PATHN;i++){ clips.pose(P*i/PATHN); ['R','L'].forEach(sd=>{ const p=J_['wr'+sd].getWorldPosition(new THREE.Vector3()); p.y-=body.position.y; PATH[sd].push(p); }); } }
+const pathAt=(sd,t)=>{ const x=ph(t)/P*PATHN, i=Math.floor(x)%PATHN; return PATH[sd][i].clone().lerp(PATH[sd][(i+1)%PATHN],x-Math.floor(x)); };
+function clipFrame(t){ clips.pose(t);
+  GHOSTS.forEach((l,g)=>{ l.visible=showGhost; if(!showGhost) return; const a=l.geometry.attributes.position, R=clips.props.ropeAt(ph(t)-(g+1)/150); for(let i=0;i<RN;i++){ const x=i/(RN-1)*(R.length-1), j=Math.min(R.length-2,Math.floor(x)), f=x-j, A=R[j], B=R[j+1]; a.array[i*3]=A.x+(B.x-A.x)*f; a.array[i*3+1]=A.y+(B.y-A.y)*f; a.array[i*3+2]=A.z+(B.z-A.z)*f; } a.needsUpdate=true; });
+  Object.values(TRAILS).forEach(l=>l.visible=showTrail); Object.values(DOTS).forEach(d=>d.visible=showTrail);
+  if(showTrail) ['R','L'].forEach(sd=>{ const pts=[]; for(let i=0;i<TRN;i++){ const p=pathAt(sd,t-PR+PR*i/TRN); p.y+=body.position.y; pts.push(p); } setLoopTube(TRAILS['line'+sd],pts); J_['wr'+sd].getWorldPosition(DOTS[sd].position); });
+  const c=MQ.com(), low=Math.min(J_.toL.getWorldPosition(v3(0,0,0)).y,J_.toR.getWorldPosition(v3(0,0,0)).y); bodyShadow.position.set(c.x,0.002,c.z); bodyShadow.scale.setScalar(1-0.6*Math.min(1,Math.max(0,low-LIFTK)/0.3)); }
 function frameAt(t){
+  if(TECH.clip) return clipFrame(t);
   setPose(t);
   updateTube(rope,ropeAt(t,RBUF),RRAD);
   GHOSTS.forEach((l,g)=>{l.visible=showGhost; if(!showGhost) return; const a=l.geometry.attributes.position; ropeAt(t-(g+1)/150,GBUF); a.array.set(GBUF); a.needsUpdate=true;});
@@ -410,7 +433,7 @@ const busy=document.getElementById('busy');
 function useTech(k){
   techKey=k; setTechParams(k);
   busy.style.display='flex';
-  setTimeout(()=>{ solveRope(k); DUR_S=P*2; window.__motion.DUR=DUR_S; busy.style.display='none'; buildPhases(); setT(0);
+  setTimeout(()=>{ useClip(k); if(!TECH.clip) solveRope(k); DUR_S=P*2; window.__motion.DUR=DUR_S; busy.style.display='none'; buildPhases(); setT(0);
     [...techRow.querySelectorAll('button')].forEach(b=>b.setAttribute('aria-pressed',String(b.id==='tech-'+k))); },30);
 }
 const techRow=document.getElementById('techs');
@@ -426,7 +449,7 @@ const viewRow=document.getElementById('views');
 [['横から',Math.PI/2,0.08,'body'],['ななめ前',0.7,0.12,'body'],['正面',0,0.06,'body'],['うしろ',Math.PI,0.12,'body'],['手首を大きく',1.25,0.1,'hand']].forEach(([n,a,e,f])=>{
   const b=document.createElement('button');b.textContent=n;b.onclick=()=>{az=a;el=e;focus=f;setZoom(f==='hand'?0.32:1);dirty=true;};viewRow.appendChild(b);});
 const skinRow=document.getElementById('skins');
-[['doll','なめらか'],['wire','針金（透けて奥が見える）']].forEach(([k,n],i)=>{const b=document.createElement('button');b.textContent=n;b.id='skin-'+k;
+[['gym','体操服'],['stick','骨組み（透けて奥が見える）']].forEach(([k,n],i)=>{const b=document.createElement('button');b.textContent=n;b.id='skin-'+k;
   b.setAttribute('aria-pressed',String(i===0));b.onclick=()=>{MQ.setSkin(k);[...skinRow.querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));dirty=true;};skinRow.appendChild(b);});
 let zoom=1;
 function setZoom(z){zoom=Math.max(0.2,Math.min(2.5,z));dirty=true;}
@@ -448,7 +471,7 @@ function frame(now){
   if(playing){const dt=Math.min(0.1,(now-last)/1000);last=now;setT(t+dt*speed);}
   if(dirty&&W){dirty=false;
     const dist=4.6*zoom; let cx=0, cy=0.85, cz=0.1;
-    if(focus==='hand'){const p=wristPos('R',t); cx=p.x*0.6; cy=p.y; cz=p.z;}
+    if(focus==='hand'){const p=TECH.clip?J_.wrR.getWorldPosition(v3(0,0,0)):wristPos('R',t); cx=p.x*0.6; cy=p.y; cz=p.z;}
     cam.aspect=W/Hh;cam.position.set(cx+Math.sin(az)*Math.cos(el)*dist,cy+Math.sin(el)*dist,cz+Math.cos(az)*Math.cos(el)*dist);
     cam.lookAt(cx,cy,cz);cam.updateProjectionMatrix();
     renderer.setClearColor(new THREE.Color(css('--stage')));renderer.render(scene,cam);}
@@ -456,9 +479,9 @@ function frame(now){
 }
 // 検証用
 window.__motion={MQ,HANDLES,HANDLE,HG,QBASE,WP,rom:MQ.ROM,DUR:1,setPose:t=>frameAt(t),J:J_,headMesh:MQ.headMesh,armLen:L1+L2,legLen:T1+T2,
-  rope:t=>Array.from(ropeAt(t,new Float32Array(RN*3))), tech:()=>techKey, info:()=>({P,TC,TF,PR,YL,DIP,log:SIMLOG,bottoms:REC?bottomTimes(REC):[],target:targetBottoms()}),
+  rope:t=>TECH.clip?clips.props.ropeAt(t).flatMap(p=>[p.x,p.y,p.z]):Array.from(ropeAt(t,new Float32Array(RN*3))), tech:()=>techKey, info:()=>TECH.clip?{P,PR,clip:true}:({P,TC,TF,PR,YL,DIP,log:SIMLOG,bottoms:REC?bottomTimes(REC):[],target:targetBottoms()}),
   useTech, view:(a,e,z,f)=>{az=a;el=e;zoom=z;focus=f||"body";dirty=true;},
-  contacts:[['footL','anL','hpL','L'],['footR','anR','hpR','R']].map(([name,joint,root,sd])=>({name,joint,root,reach:T1+T2,at:t=>ph(t)<TC?Object.assign({w:1},footTgt(sd,t)):null})),
+  contacts:[['footL','anL','hpL','L'],['footR','anR','hpR','R']].map(([name,joint,root,sd])=>({name,joint,root,reach:T1+T2,at:t=>!TECH.clip&&ph(t)<TC?Object.assign({w:1},footTgt(sd,t)):null})),
   support:()=>[]}; // 腕で体を支える場面はない
 resize(); useTech('mae'); requestAnimationFrame(frame);
 })();

@@ -10,14 +10,18 @@ const MEASURE = String.raw`
 (function(){
 const M=window.__motion, J=M.J, D=180/Math.PI, V=()=>new THREE.Vector3();
 const wp=n=>J[n].getWorldPosition(V());
-const meshes=names=>{const a=[];names.forEach(n=>J[n]&&J[n].children.forEach(o=>{if(o.isMesh&&o.visible)a.push(o);}));return a;};
-const lowY=names=>{let m=9;const v=V();meshes(names).forEach(o=>{o.updateMatrixWorld(true);const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);if(v.y<m)m=v.y;}});return m;};
-function ropeGap(R,names){let mn=9;const v=V();const pts=[];for(let n=0;n<40;n++)for(let s=0;s<4;s++){const u=s/4;pts.push([R[n*3]+(R[n*3+3]-R[n*3])*u,R[n*3+1]+(R[n*3+4]-R[n*3+1])*u,R[n*3+2]+(R[n*3+5]-R[n*3+2])*u]);}
-  meshes(names).forEach(o=>{o.updateMatrixWorld(true);const p=o.geometry.attributes.position;for(let i=0;i<p.count;i+=2){v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);for(const q of pts){const d=Math.hypot(q[0]-v.x,q[1]-v.y,q[2]-v.z);if(d<mn)mn=d;}}});return mn-0.006;}
+// 体の表面の点：子どもの人形は1枚の皮膚なので、いちばん強くつく関節が names に入る点を、曲がった後の位置で測る。点が1つも無ければ「測れない」にする（測れていないのに通るのを防ぐ）
+let root=J.pelvis; while(root.parent&&!root.parent.isScene) root=root.parent;
+const cache={};
+function surf(names){ const key=names.join(), L=cache[key]=cache[key]||(()=>{ const r=[]; root.traverse(o=>{ if(!o.isSkinnedMesh||!o.visible) return; const B=names.map(n=>o.skeleton.bones.indexOf(J[n])), si=o.geometry.attributes.skinIndex, sw=o.geometry.attributes.skinWeight; for(let i=0;i<si.count;i++){ let b=0; for(let k=1;k<4;k++) if(sw.array[i*4+k]>sw.array[i*4+b]) b=k; if(B.includes(si.array[i*4+b])) r.push([o,i]); } }); return r; })();
+  root.updateMatrixWorld(true); return L.map(([o,i])=>{ const v=V().fromBufferAttribute(o.geometry.attributes.position,i); o.boneTransform(i,v); return v.applyMatrix4(o.matrixWorld); }); }
+const lowY=names=>{const P=surf(names); return P.length?Math.min(...P.map(v=>v.y)):undefined;};
+function ropeGap(R,names){let mn=9;const pts=[],n3=R.length/3;for(let n=0;n<n3-1;n++)for(let s=0;s<4;s++){const u=s/4;pts.push([R[n*3]+(R[n*3+3]-R[n*3])*u,R[n*3+1]+(R[n*3+4]-R[n*3+1])*u,R[n*3+2]+(R[n*3+5]-R[n*3+2])*u]);}
+  const P=surf(names); if(!P.length) return undefined; for(const v of P) for(const q of pts){const d=Math.hypot(q[0]-v.x,q[1]-v.y,q[2]-v.z);if(d<mn)mn=d;} return mn-0.003;} // 縄の太さの半分を引く
 function segd(a,b,c,d){let mn=9;for(let i=0;i<=16;i++){const p=a.clone().lerp(b,i/16);for(let j=0;j<=16;j++)mn=Math.min(mn,p.distanceTo(c.clone().lerp(d,j/16)));}return mn;}
 window.__coach=function(page,tech){
   const dur=(M.info?M.info().P:M.DUR), N=60, out={};
-  const mx=(k,v)=>{if(out[k]===undefined||v>out[k])out[k]=v;}, mn=(k,v)=>{if(out[k]===undefined||v<out[k])out[k]=v;};
+  const mx=(k,v)=>{if(v===undefined)return;if(out[k]===undefined||v>out[k])out[k]=v;}, mn=(k,v)=>{if(v===undefined)return;if(out[k]===undefined||v<out[k])out[k]=v;};
   const elR=[];
   for(let i=0;i<N;i++){const t=dur*i/N; M.setPose(t);
     if(page==='jumprope'){
@@ -47,18 +51,18 @@ window.__coach=function(page,tech){
 })();`;
 
 // 項目：[ページ, 技, 量, 'min'|'max', 値, 由来]
-const ROPE = ['mae', 'kake', 'kick', 'kousa', 'aya', 'niju'];
+const ROPE = ['mae', 'kake', 'kick', 'kousa', 'aya', 'niju', 'sanju'];
 const CHECKS = [
   ...ROPE.map(t => ['jumprope', t, '縄と足', 'min', 0.0, '縄が体を通り抜けない（2026-11-23）']),
   ...ROPE.map(t => ['jumprope', t, '縄と頭', 'min', 0.0, '同上']),
   ...ROPE.map(t => ['jumprope', t, '縄と胴', 'min', 0.0, '同上']),
   ...ROPE.map(t => ['jumprope', t, '手首の曲げ', 'max', 30, '「手首が反りすぎだ」（2026-11-23）→ 前腕を基準に、手首の曲げは小さく']),
-  ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, '前腕の内側が正中線を向く', 'min', 0.5, '「前腕白色部分は正中線向きやや上向き」（2026-11-23）']),
-  ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, '前腕の内側の上向き', 'min', -0.15, '同上（下を向かない）']),
-  ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, 'ひじの曲げ（最小）', 'min', 60, '「肘の曲げ伸ばしが目立つ」（2026-11-23）→ 腕を伸ばしきらない']),
-  ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, 'ひじの曲げの幅', 'max', 25, '同上']),
-  ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, 'ひじと胴の中心の左右', 'max', 0.24, '「わきはせばめる」「もっとわきを閉じて」（2026-11-23）']),
-  ...['mae', 'kake', 'kick', 'niju'].map(t => ['jumprope', t, '付け根が外を向く', 'min', 0.0, '「付け根はやや外側を向く（縄が体にあたらないように）」（2026-11-23）']),
+  ...['mae', 'kake', 'kick', 'niju', 'sanju'].map(t => ['jumprope', t, '前腕の内側が正中線を向く', 'min', 0.5, '「前腕白色部分は正中線向きやや上向き」（2026-11-23）']),
+  ...['mae', 'kake', 'kick', 'niju', 'sanju'].map(t => ['jumprope', t, '前腕の内側の上向き', 'min', -0.15, '同上（下を向かない）']),
+  ...['mae', 'kake', 'kick', 'niju', 'sanju'].map(t => ['jumprope', t, 'ひじの曲げ（最小）', 'min', 60, '「肘の曲げ伸ばしが目立つ」（2026-11-23）→ 腕を伸ばしきらない']),
+  ...['mae', 'kake', 'kick', 'niju', 'sanju'].map(t => ['jumprope', t, 'ひじの曲げの幅', 'max', 25, '同上']),
+  ...['mae', 'kake', 'kick', 'niju', 'sanju'].map(t => ['jumprope', t, 'ひじと胴の中心の左右', 'max', 0.24, '「わきはせばめる」「もっとわきを閉じて」（2026-11-23）']),
+  ...['mae', 'kake', 'kick', 'niju', 'sanju'].map(t => ['jumprope', t, '付け根が外を向く', 'min', 0.0, '「付け根はやや外側を向く（縄が体にあたらないように）」（2026-11-23）']),
   ['jumprope', 'kousa', '交差：右手首が左より上', 'min', 0.05, '「右腕が上のパターンで」（2026-11-23）'],
   ['jumprope', 'kousa', '交差：前腕どうし', 'min', 0.0, '交差した腕どうしが重ならない'],
   ['jumprope', 'kake', '頭の左右の揺れ', 'min', 0.03, '「重心移動による頭部のわずかな左右ゆれ」（2026-11-23）'],

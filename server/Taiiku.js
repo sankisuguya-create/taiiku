@@ -10,10 +10,10 @@
 var TAIIKU_PAGES = {
   board:     { file: 'taiiku/board',     title: 'ラインポートボール 作戦ボード' },
   vault:     { file: 'taiiku/vault',     title: '跳び箱の動き',   techs: ['kaikyaku', 'kakaekomi', 'daijou'] },
-  roll:      { file: 'taiiku/roll',      title: 'マットの動き',   techs: ['sit', 'tuck', 'zenten'] },
+  roll:      { file: 'taiiku/roll',      title: 'マットの動き',   techs: ['sit', 'tuck', 'zenten', 'koten'] },
   cartwheel: { file: 'taiiku/cartwheel', title: '側方倒立回転の動き' },
   chestpass: { file: 'taiiku/chestpass', title: 'チェストパスの動き' },
-  jumprope:  { file: 'taiiku/jumprope',  title: '縄跳びの動き',   techs: ['mae', 'kake', 'kick', 'kousa', 'aya', 'niju'] },
+  jumprope:  { file: 'taiiku/jumprope',  title: '縄跳びの動き',   techs: ['mae', 'kake', 'kick', 'kousa', 'aya', 'niju', 'sanju'] },
   longrope:  { file: 'taiiku/longrope',  title: '大なわ 八の字とび', techs: ['jumper', 'turner'] }
 };
 
