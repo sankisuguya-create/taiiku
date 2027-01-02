@@ -34,6 +34,7 @@ def fk(names,q,p):
 def crew(o,nm,Q,P,d,src):
     """大なわ（大勢）用：指は持たない。体の位置は重心の通り道からのずれにし、足首の位置と足の傾き（かかとの上がり、度）を別に持つ（lib/childcrew.js の crewClips が使う）"""
     n=len(Q); A=fk(nm,Q,P); c=np.array(d['com'])[:,2]; cz=np.interp(np.arange(n)/o['fps'],np.arange(len(c))/d['fps'],c) if src.startswith('onawa') else np.zeros(n)
+    cy=np.interp(np.arange(n)/o['fps'],np.arange(len(c))/d['fps'],np.array(d['com'])[:,1])   # 重心の高さ（浮く高さを縮める時に使う）
     nx=[j for j in range(len(nm)) if not(nm[j][0]=='f' and nm[j][1].isdigit())]; P=P.copy(); P[:,2]-=cz; par={a:(META['names'][k] if k>=0 else None) for a,k in zip(META['names'],META['parent'])}
     f=[]
     for s in 'LR':
@@ -43,7 +44,7 @@ def crew(o,nm,Q,P,d,src):
         for k in ch:
             if k in nm: g=qm(g,Q[:,nm.index(k)])
         z=rot(g,np.broadcast_to([0.,0.,1.],(n,3))); a=A['an'+s].copy(); a[:,2]-=cz; f.append(np.c_[a*4096,np.degrees(np.arctan2(-z[:,1],np.hypot(z[:,0],z[:,2])))*100])
-    o.update(names=[nm[j] for j in nx],q=b64(np.round(Q[:,nx+[len(nm)]]*32767).astype('<i2')),p=b64(np.round(P*4096).astype('<i2')),foot=b64(np.round(np.concatenate(f,1)).astype('<i2')),still={})
+    o.update(names=[nm[j] for j in nx],q=b64(np.round(Q[:,nx+[len(nm)]]*32767).astype('<i2')),p=b64(np.round(np.c_[P,cy]*4096).astype('<i2')),foot=b64(np.round(np.concatenate(f,1)).astype('<i2')),still={})
 def clip(src):
     d=json.loads((C/'solved'/f'{src}.json').read_text()); n,f,nm=d['n'],d['fps'],d['names']; q=np.array(d['q'],float).reshape(n,-1,4); p=np.array(d['p'],float).reshape(n,3)
     for i in range(1,n): q[i]*=np.where((q[i]*q[i-1]).sum(-1,keepdims=True)<0,-1,1)

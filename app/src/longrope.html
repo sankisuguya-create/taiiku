@@ -418,7 +418,8 @@ function ropePts(psi, slack, out, wide, fast, shift) {
 const CREW = childCrew(THREE, (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim(), { height: 1.34 }), DIM = CREW.dims;
 // 力学から解いた動き（入って跳んで抜ける・小走り・回し手）。CLIP_T0＝動きの中で縄が足の下を通る時刻
 const CLIPS = crewClips(window.CHILD9_CLIPS), CLIP_T0 = 1.90, STAND = CLIPS.get('same', 0).at(0.05);
-function crewPose(f, o) { for (const n in o.q) if (f.J_[n]) f.J_[n].quaternion.fromArray(o.q[n]); f.body.quaternion.fromArray(o.body); f.body.position.set(o.p[0], o.p[1], o.p[2]); }
+const RUN_Y = (() => { let a = 0; for (let i = 0; i < 24; i++) a += CLIPS.get('same', 0).at(CLIP_T0 + 0.79 + i * 0.74 / 24, null, 1).p[3] / 24; return a; })(); // 小走りの間の重心の高さ（平均）
+function crewPose(f, o) { for (const n in f.J_) if (!o.q[n]) f.J_[n].quaternion.identity(); for (const n in o.q) if (f.J_[n]) f.J_[n].quaternion.fromArray(o.q[n]); f.body.quaternion.fromArray(o.body); f.body.position.set(o.p[0], o.p[1], o.p[2]); }
 
 function poseTurner(f, side, rs, lookAt) {
   const J_ = f.J_, K = DIM.K, par = f.root.parent;
@@ -494,6 +495,7 @@ function gaitOf(plan, j) {
         while (n < e && P[n].v < 0.12) n++; if (n >= e) break;
         const s = n; while (n < e && (P[n].v >= 0.12 || P.slice(n, Math.min(e, n + 10)).some((p) => p.v >= 0.12))) n++;
         const go = first && s - ix(from) < 6, m0 = go ? from : t0 + s * DT, thru = nx1 && t0 + n * DT > nx1.on - 0.42, m1 = thru ? nx1.on : t0 + n * DT, T = m1 - m0; if (thru) n = Math.max(s + 2, ix(m1)); let L = 0; for (let i = s; i < n; i++) L += P[i].v * DT;
+        if (!thru && !go && n >= e && L < 0.04 && to < tb) return; // すぐ後に縄へ入る時の、わずかな動き出しでは足をふみかえない
         const v = L / T, cad = (x) => 2.1 + 0.55 * x, ph = [0]; for (let i = s; i < n; i++) ph.push(ph[ph.length - 1] + cad(P[i].v) * DT); // 歩数：速い所ほど足を速く回す
         let f = go ? first : 'L', k = Math.max(1, Math.round(ph[ph.length - 1]));
         if (thru) { if (go) { const odd = nx1.foot === first ? 1 : 0; if (k % 2 !== odd) k += k > ph[ph.length - 1] && k > 1 ? -1 : 1; } else f = k % 2 ? nx1.foot : other(nx1.foot); } const kn = thru ? k - 1 : k, when = (i) => { const q = i / k * ph[ph.length - 1]; let a = 0; while (a < ph.length - 2 && ph[a + 1] < q) a++; return m0 + (a + (q - ph[a]) / Math.max(1e-9, ph[a + 1] - ph[a])) / (ph.length - 1) * T; }, end = at(m1 + 0.1);
@@ -501,7 +503,7 @@ function gaitOf(plan, j) {
         for (let i = 1; i <= kn; i++) { const on = when(i), nx = i < k ? when(i + 1) : on + 0.26, Ts = nx - on, vi = at(on).v, run = Math.max(0, Math.min(1, (vi - 0.9) / 1)), ds = Math.max(-0.045, Math.min(0.06, 0.05 - 0.07 * (vi - 1.2))), c = i === k ? end : at(on + (Ts + ds) * 0.5);
           put(f, on, c, i === k ? WID : WID * (1 - 0.35 * run), { off: i === k ? 20 : 25 + 20 * run, land: -10 * run - 3, ds, kick: run, part: q }); f = other(f); }
         if (thru) return;
-        { const on = Math.min(m1 + 0.24, tb - 0.02); if (on > m1 + 0.1) put(f, on, end, WID, { off: 20, land: -3, ds: 0.06, kick: 0, part: q }); } // 止まる：もう一方の足をそろえる
+        { const on = Math.min(m1 + 0.24, tb - 0.05); if (on > m1 + 0.1) put(f, on, end, WID, { off: 20, land: -3, ds: 0.06, kick: 0, part: q }); } // 止まる：もう一方の足をそろえる
         first = null;
       } };
     xs.forEach((c) => {
@@ -518,51 +520,62 @@ function gaitOf(plan, j) {
   }
   // 解いた動きの、どの時刻の姿勢を使うか。足をつく時刻どうしを合わせる（右足をつく＝0.79秒、左足をつく＝1.16秒の小走りをくり返す。渡る間は「入って跳んで抜ける」）
   steps.sort((a, b) => a.on - b.on); const S0 = CLIP_T0, segs = [], seg = (a, b, id, mir, c0, c1) => { if (b > a + 1e-4) segs.push({ a, b, clip: CLIPS.get(id, mir), c0: c0 + S0, r: (c1 - c0) / (b - a) }); }, cf = (f) => (f === 'R' ? 0.79 : 1.16);
-  const XC = X0.filter((c) => c.pre), inX = (t) => XC.find((c) => t > c.dep - 1e-3 && t < c.tExit - 1e-3), jog = steps.filter((k) => k.on > t0 - 2 && !inX(k.on));
+  const XC = X0.filter((c) => c.pre), inX = (t) => XC.find((c) => t > c.dep - 1e-3 && t < c.tExit - 1e-3), jog = steps.filter((k) => k.on > t0 - 10 && !inX(k.on));
   jog.forEach((k, i) => { const n = jog[i + 1], cr = XC.find((c) => c.dep >= k.on - 1e-3 && (!n || c.dep <= n.on)), end = cr ? cr.dep : n ? n.on : Infinity, alt = XC.find((c) => c.alt && Math.abs(c.tExit - k.on) < 1e-3);
     if (i === 0) seg(k.on - 9, k.on, 'same', 0, cf(k.foot) - 9, cf(k.foot));
-    if (alt) seg(k.on, end, 'alt', alt.H === 'L', 0.42, 0.79); else if (end - k.on > 0.6 || end === Infinity) { const T = end === Infinity ? 99 : end - k.on; seg(k.on, k.on + Math.min(T, 0.5), 'same', 0, cf(k.foot), cf(k.foot) + Math.min(T, 0.5)); if (T > 0.5) { const L = n && !cr ? cf(n.foot) : 0; seg(k.on + 0.5, Math.max(k.on + 0.5, end - 0.37), 'same', 0, 0, 0); if (L) seg(end - 0.37, end, 'same', 0, L - 0.37, L); } } else seg(k.on, end, 'same', 0, cf(k.foot), cf(k.foot) + 0.37); });
-  XC.forEach((c) => { const id = c.alt ? 'alt' : 'same', mir = c.H === 'L', m = c.pre.length, k = [[c.dep, m > 1 ? -1.6 : -1.22]]; c.pre.forEach((q, i) => k.push([q.on, -0.83 - 0.39 * (m - 1 - i)])); if (m > 2) k.forEach((q) => { q[1] = Math.max(q[1], -1.6); }); k.push([c.tPlant, -0.435], [c.tTake, -0.235], [c.tLand, 0.165], [c.tExit, 0.42]); for (let i = 1; i < k.length; i++) seg(k[i - 1][0], k[i][0], id, mir, k[i - 1][1], k[i][1]); });
+    if (alt) seg(k.on, end, 'alt', alt.H === 'L', 0.42, 0.79); else if (end - k.on > 0.6 || end === Infinity) { const T = end === Infinity ? 99 : end - k.on, L = n && !cr ? cf(n.foot) : 0, e2 = L ? end - 0.37 : end, e1 = e2 - k.on < 0.8 ? e2 : k.on + 0.5; seg(k.on, e1, 'same', 0, cf(k.foot), cf(k.foot) + e1 - k.on); seg(e1, e2, 'same', 0, -1.85, -1.85); if (L) seg(e2, end, 'same', 0, L - 0.37, L); // 止まっている間が短い時は、立ち姿をはさまずに次の一歩へつなぐ
+    } else seg(k.on, end, 'same', 0, cf(k.foot), cf(k.foot) + (cr ? Math.min(0.37, end - k.on) : 0.37)); });
+  XC.forEach((c) => { const id = c.alt ? 'alt' : 'same', mir = c.H === 'L', m = c.pre.length, k = [[c.dep, m > 1 ? -1.6 : Math.max(-1.22, -0.83 - 1.6 * (c.pre[0].on - c.dep))]]; c.pre.forEach((q, i) => k.push([q.on, -0.83 - 0.39 * (m - 1 - i)])); if (m > 2) k.forEach((q) => { q[1] = Math.max(q[1], -1.6); }); k.push([c.tPlant, -0.435], [c.tTake, -0.235], [c.tLand, 0.165], [c.tExit, 0.42]); for (let i = 1; i < k.length; i++) seg(k[i - 1][0], k[i][0], id, mir, k[i - 1][1], k[i][1]); });
   if (!segs.length) seg(t0 - 20, t0 + N * DT + 20, 'same', 0, -1.85, -1.85); // ずっと立って待つ人
   segs.sort((a, b) => a.a - b.a);
   // その時刻の姿勢。止まっている時は立ち姿に近づけ、つなぎ目は 0.14秒かけて混ぜる。lite＝関節の角度はいらない時
-  const poseAt = (t, lite) => { let i = 0, hi = segs.length - 1; while (i < hi) { const m = (i + hi + 1) >> 1; if (segs[m].a <= t) i = m; else hi = m - 1; } const g = segs[i], b = segs[i - 1], o = g.clip.at(g.c0 + (t - g.a) * g.r, null, lite), u = (t - g.a) / 0.14;
-    if (b && u < 1 && (b.clip !== g.clip || Math.abs(b.c0 + (g.a - b.a) * b.r - g.c0) > 0.01)) crewMix(o, b.clip.at(b.c0 + (t - b.a) * b.r, null, lite), 1 - smooth(u));
+  const joined = (i) => { const g = segs[i], b = segs[i - 1]; return b && b.clip === g.clip && Math.abs(b.c0 + (g.a - b.a) * b.r - g.c0) < 0.01; };
+  const blend = (i, t, lite) => { const g = segs[i], o = g.clip.at(g.c0 + (t - g.a) * g.r, null, lite); let k = i; while (k > 0 && t - segs[k].a < 0.14 && joined(k)) k--; const u = (t - segs[k].a) / 0.14; return k > 0 && u < 1 && !joined(k) ? crewMix(o, blend(k - 1, t, lite), 1 - smooth(u)) : o; };
+  // 足を速く回す所では、体の上下動を小さくする（同じ上下動のまま r 倍速く動かすと、上下の加速度が r×r 倍になるため）
+  const rate = (t) => { let a = 0; for (const g of segs) { const d = Math.min(g.b, t + 0.15) - Math.max(g.a, t - 0.15); if (d > 0) a += d * g.r; } return Math.max(1, a / 0.3); };
+  const poseAt = (t, lite) => { let i = 0, hi = segs.length - 1; while (i < hi) { const m = (i + hi + 1) >> 1; if (segs[m].a <= t) i = m; else hi = m - 1; } const o = blend(i, t, lite);
     const c = XC.find((c) => t > c.dep && t < c.tExit + 0.3), v = at(t).v; let w = smooth(v / 1.1); if (c) w = Math.max(w, smooth((t - c.dep) / 0.3) * (1 - smooth((t - c.tExit) / 0.3))); if (w < 1) crewMix(o, STAND, 1 - w);
-    const f = XC.find((c) => t > c.tTake && t < c.tLand); if (f && f.jk < 1) { const k = (t - f.tTake) / (f.tLand - f.tTake), y0 = lerp(f.y0 === undefined ? (f.y0 = CLIPS.get('same', 0).at(S0 - 0.235, null, 1).p[1]) : f.y0, f.y1 === undefined ? (f.y1 = CLIPS.get('same', 0).at(S0 + 0.165, null, 1).p[1]) : f.y1, k); o.lift = (o.p[1] - y0) * (1 - f.jk * f.jk); ['p', 'L', 'R'].forEach((n) => { o[n][1] -= o.lift; }); }
-    o.air = !!f; return o; };
-  const hipAt = (t) => { const o = poseAt(t, 1); return { y: o.p[1] * DIM.K, air: o.air, o }; };
-  // 股関節の位置（骨盤の傾きは小さいので、向きだけで出す）
-  const hipJ = (foot, t) => { const p = at(t), o = poseAt(t, 1), s = foot === 'L' ? 1 : -1, x = s * DIM.hipX + o.p[0] * DIM.K, z = o.p[2] * DIM.K, sn = Math.sin(p.h), cs = Math.cos(p.h); return { x: p.x + cs * x + sn * z, y: DIM.hipY + o.p[1] * DIM.K, z: p.z - sn * x + cs * z }; };
+    { let k = w; for (const c of XC) if (t > c.tPlant - 0.1 && t < c.tLand + 0.35) k *= Math.max(smooth((c.tPlant - t) / 0.1), smooth((t - c.tLand - 0.2) / 0.15)); const r = k > 0 ? rate(t) : 1, d = r > 1.02 ? k * (o.p[3] - RUN_Y) * (1 - 1 / (r * r)) : 0; ['p', 'L', 'R'].forEach((n) => { o[n][1] -= d; }); o.p[3] -= d; }
+    const f = XC.find((c) => t > c.tTake && t < c.tLand); if (f && f.jk < 1) { const k = (t - f.tTake) / (f.tLand - f.tTake), y0 = lerp(f.y0 === undefined ? (f.y0 = CLIPS.get(f.alt ? 'alt' : 'same', 0).at(S0 - 0.235, null, 1).p[3]) : f.y0, f.y1 === undefined ? (f.y1 = CLIPS.get(f.alt ? 'alt' : 'same', 0).at(S0 + 0.165, null, 1).p[3]) : f.y1, k); o.lift = (o.p[3] - y0) * (1 - f.jk * f.jk); ['p', 'L', 'R'].forEach((n) => { o[n][1] -= o.lift; }); }
+    o.p[1] += (raw[ix(t)] && raw[ix(t)].readyBounce - 0.015 || 0) / DIM.K; o.air = !!f; return o; };
+  // 体（床の点を中心に傾く）にのった点の場所（世界）
+  const onBody = (t, o, a) => { const v = v3(a[0], a[1], a[2]).applyQuaternion(new THREE.Quaternion().fromArray(o.body)), p = at(t), x = (v.x + o.p[0]) * DIM.K, z = (v.z + o.p[2]) * DIM.K, sn = Math.sin(p.h), cs = Math.cos(p.h); return { x: p.x + cs * x + sn * z, y: (v.y + o.p[1]) * DIM.K, z: p.z - sn * x + cs * z }; };
+  const hipAt = (t) => { const o = poseAt(t, 1); return { y: onBody(t, o, DIM.hipAt.C).y - DIM.hipY, air: o.air }; }, hipJ = (foot, t) => onBody(t, poseAt(t, 1), DIM.hipAt[foot]);
   // 解いた動きの中の足首の場所（世界）と足の傾き
   const track = (f, t) => { const p = at(t), o = poseAt(t, 1)[f], x = o[0] * DIM.K, z = o[2] * DIM.K, sn = Math.sin(p.h), cs = Math.cos(p.h); return { x: p.x + cs * x + sn * z, y: o[1] * DIM.K, z: p.z - sn * x + cs * z, ph: o[3], h: p.h }; };
-  const LEG = (DIM.T1 + DIM.T2) * 0.985;
+  const LEG = (DIM.T1 + DIM.T2) * 0.993;
+  // すねの前へのたおれ（度）。足首の曲がりは、これと足の傾きの差
+  const tiltOf = (c, ph, h) => { const a = ankleOn(c, ph), fw = (h.x - a.x) * Math.sin(c.h) + (h.z - a.z) * Math.cos(c.h), up = h.y - a.y, d = Math.min(Math.hypot(fw, up), (DIM.T1 + DIM.T2) * 0.999); return (Math.atan2(fw, up) + Math.acos(Math.max(-1, Math.min(1, (DIM.T2 * DIM.T2 + d * d - DIM.T1 * DIM.T1) / (2 * DIM.T2 * d))))) / D; };
   // 床の足：足の傾きは解いた動きから（かかとから・足の裏全体・つま先で離れる）。脚がとどかない時は、とどくまでかかとを上げる
   const stance = (c, t) => { let ph = Math.max(-18, Math.min(58, track(c.foot, t).ph));
-    const h = hipJ(c.foot, t), far = (x) => { const a = ankleOn(c, x); return Math.hypot(a.x - h.x, a.y - h.y, a.z - h.z) - LEG; }; if (ph >= 0 && far(ph) > 0) { let lo = ph, hi = 62; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (far(m) > 0) lo = m; else hi = m; } ph = hi; }
+    const h = hipJ(c.foot, t), far = (x) => { const a = ankleOn(c, x); return Math.hypot(a.x - h.x, a.y - h.y, a.z - h.z) - LEG; }; if (far(ph) > 0) { let lo = Math.max(0, ph), hi = 62; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; if (far(m) > 0) lo = m; else hi = m; } ph = hi; }
     // すねが前へたおれすぎる時（足首が38度より曲がる時）は、かかとを上げて逃がす
-    if (ph >= 0) for (let i = 0; i < 2; i++) { const a = ankleOn(c, ph), fw = (h.x - a.x) * Math.sin(c.h) + (h.z - a.z) * Math.cos(c.h), up = h.y - a.y, d = Math.min(Math.hypot(fw, up), (DIM.T1 + DIM.T2) * 0.999), tilt = (Math.atan2(fw, up) + Math.acos(Math.max(-1, Math.min(1, (DIM.T2 * DIM.T2 + d * d - DIM.T1 * DIM.T1) / (2 * DIM.T2 * d))))) / D; ph = Math.max(ph, Math.min(60, tilt - 38)); }
+    for (let i = 0; i < 2; i++) { const T = tiltOf(c, ph, h); if (T > 38) ph = Math.max(ph, Math.min(60, T - 38)); }
     return ankleOn(c, ph); };
   const feet = { L: [], R: [] }; steps.forEach((s) => feet[s.foot].push(s));
   ['L', 'R'].forEach((f) => feet[f].forEach((c, i) => { const n = feet[f][i + 1]; if (!n || n.part !== c.part) { c.b = Infinity; c.cut = n ? n.on + 9 : Infinity; return; } if (c.b) return;
     const o = feet[other(f)].filter((s) => s.on > c.on && s.on < n.on)[0]; c.b = Math.max(c.on + 0.06, Math.min(n.on - 0.14, o ? o.on + c.ds : n.on - 0.34)); }));
+  // 足をつく場所：解いた動きで、足の裏が床につききった時の足の下。止まる所は決めた場所のまま
+  steps.forEach((c) => { if (c.b < Infinity && c.b - c.on < 0.6) { const k = track(c.foot, c.on + Math.min(0.11, (c.b - c.on) / 2)); c.x = k.x; c.z = k.z; } else { const d = STAND[c.foot][2] * DIM.K; c.x += Math.sin(c.h) * d; c.z += Math.cos(c.h) * d; } });
   // 脚がとどく時だけ床につく：早すぎる着地はおくらせ、後ろに残りすぎる足は早く離す
-  const gap = (c, t) => { const a = stance(c, t), h = hipJ(c.foot, t); return Math.hypot(a.x - h.x, a.y - h.y, a.z - h.z) - LEG - 0.006; };
+  const gap = (c, t) => { const a = stance(c, t), h = hipJ(c.foot, t), p = at(t), back = (h.x - a.x) * Math.sin(p.h) + (h.z - a.z) * Math.cos(p.h); return Math.max(Math.hypot(a.x - h.x, a.y - h.y, a.z - h.z) - LEG, t > c.on + 0.05 ? Math.max(back - 0.46 * LEG, (a.ph - tiltOf(c, a.ph, h) - 51) / 100) : -1) - 0.006; };
   // 跳んで着地する足は時刻を動かせないので、とどく所まで体の近くにつく
-  ['L', 'R'].forEach((f) => feet[f].forEach((c) => { if (c.air) for (let n = 0; n < 20; n++) { const h = hipJ(f, c.on), a = ankleOn(c, Math.max(c.land, 20)), d = Math.hypot(c.x - h.x, c.z - h.z); if (Math.hypot(a.x - h.x, a.y - h.y, a.z - h.z) < LEG) break; c.x -= (c.x - h.x) / d * 0.01; c.z -= (c.z - h.z) / d * 0.01; } }));
-  ['L', 'R'].forEach((f) => feet[f].forEach((c, i) => { const q = feet[f][i - 1]; if (q && q.part === c.part && !c.air) for (let n = 0; n < 8 && c.on < c.b - 0.14 && gap(c, c.on) > 0; n++) c.on += 0.02; if (c.b < Infinity) for (let n = 0; n < 14 && c.b > c.on + 0.10 && gap(c, c.b - 1e-4) > 0; n++) c.b -= 0.02; }));
+  ['L', 'R'].forEach((f) => feet[f].forEach((c) => { if (c.air) for (let n = 0; n < 20; n++) { const h = hipJ(f, c.on), a = ankleOn(c, Math.max(c.land, 20)), d = Math.hypot(c.x - h.x, c.z - h.z); if (Math.hypot(a.x - h.x, a.y - h.y, a.z - h.z) < LEG || d < 0.02) break; c.x -= (c.x - h.x) / d * 0.01; c.z -= (c.z - h.z) / d * 0.01; } }));
+  // 着地で足首がのびきる時（速く走って、足が前につきすぎる時）も、体の近くへ
+  steps.forEach((c) => { if (c.air) for (let n = 0; n < 20; n++) { const h = hipJ(c.foot, c.on), a = stance(c, c.on), d = Math.hypot(c.x - h.x, c.z - h.z); if (d < 0.02 || a.ph - tiltOf(c, a.ph, h) < 54) break; c.x -= (c.x - h.x) / d * 0.01; c.z -= (c.z - h.z) / d * 0.01; } });
+  ['L', 'R'].forEach((f) => feet[f].forEach((c, i) => { const q = feet[f][i - 1]; if (q && q.part === c.part && !c.air) for (let n = 0; n < 8 && c.on < c.b - 0.14 && c.on < t0 + part.lastIndexOf(c.part) * DT - 0.04 && gap(c, c.on) > 0; n++) c.on += 0.02; if (c.b < Infinity) for (let t = Math.max(c.on + 0.06, c.b - 0.5); t < c.b; t += 0.01) if (gap(c, t) > -0.004) { c.b = t; break; } }));
   ['L', 'R'].forEach((f) => feet[f].forEach((c, i) => { const n = feet[f][i + 1]; if (c.b === Infinity) return;
     c.n = n; }));
-  const footAt = (f, t) => { const a = feet[f]; let i = 0, hi = a.length - 1; while (i < hi) { const m = (i + hi + 1) >> 1; if (a[m].on <= t) i = m; else hi = m - 1; } const c = a[i]; if (t < c.b) return Object.assign(stance(c, t), { down: true, c }); if (!c.dA) { const n = c.n, A = stance(c, c.b - 1e-4), a = track(f, c.b), E = stance(n, n.on), e = track(f, n.on); c.dA = [A.x - a.x, A.y - a.y, A.z - a.z]; c.dE = [E.x - e.x, E.y - e.y, E.z - e.z]; c.dh = Math.atan2(Math.sin(n.h - c.h), Math.cos(n.h - c.h)); }
+  const footAt = (f, t) => { const a = feet[f]; let i = 0, hi = a.length - 1; while (i < hi) { const m = (i + hi + 1) >> 1; if (a[m].on <= t) i = m; else hi = m - 1; } const c = a[i]; if (t < c.b) return Object.assign(stance(c, t), { down: true, c }); if (!c.dA) { const n = c.n, A = stance(c, c.b - 1e-4), a = track(f, c.b), E = stance(n, n.on), e = track(f, n.on); c.dA = [A.x - a.x, A.y - a.y, A.z - a.z, A.ph - Math.min(58, a.ph)]; c.dE = [E.x - e.x, E.y - e.y, E.z - e.z, E.ph - Math.min(58, e.ph)]; c.dh = Math.atan2(Math.sin(n.h - c.h), Math.cos(n.h - c.h)); }
     // 空中の足：解いた動きの足に、離れる所とつく所のずれをなめらかに足す
-    const q = track(f, t), u = (t - c.b) / (c.n.on - c.b), w = smooth(u), v = [q.x + lerp(c.dA[0], c.dE[0], w), q.y + lerp(c.dA[1], c.dE[1], w), q.z + lerp(c.dA[2], c.dE[2], w), Math.min(58, q.ph), c.h + c.dh * w], h = hipJ(f, t), e = [v[0] - h.x, v[1] - h.y, v[2] - h.z], far = Math.hypot(...e), k = Math.min(1, (LEG + 0.004) / far); return { x: h.x + e[0] * k, y: Math.max(ankleOn(c, v[3]).y + 0.003, h.y + e[1] * k), z: h.z + e[2] * k, ph: v[3], h: v[4], down: false, c }; };
-  return (plan.gaits[j] = { at, hipAt, footAt, poseAt, cross: X0, feet, on: (t) => { const n = ix(t); return !!raw[n]; }, raw: (t) => raw[ix(t)] });
+    const q = track(f, t), u = (t - c.b) / (c.n.on - c.b), w = smooth(u), v = [q.x + lerp(c.dA[0], c.dE[0], w), q.y + lerp(c.dA[1], c.dE[1], w), q.z + lerp(c.dA[2], c.dE[2], w), Math.min(60, Math.min(58, q.ph) + lerp(c.dA[3], c.dE[3], w)), c.h + c.dh * w], h = hipJ(f, t), e = [v[0] - h.x, v[1] - h.y, v[2] - h.z], far = Math.hypot(...e), k = Math.min(1, (LEG + 0.004) / far); return { x: h.x + e[0] * k, y: Math.max(ankleOn(c, v[3]).y + 0.003, h.y + e[1] * k), z: h.z + e[2] * k, ph: v[3], h: v[4], down: false, c }; };
+  return (plan.gaits[j] = { at, hipAt, footAt, poseAt, segs, cross: X0, feet, on: (t) => { const n = ix(t); return !!raw[n]; }, raw: (t) => raw[ix(t)] });
 }
 
 function poseRunner(f, plan, j, t) {
   const J_ = f.J_, g = gaitOf(plan, j), p = g.at(t), o = g.poseAt(t), hp = { y: o.p[1] * DIM.K, air: o.air }, r = g.raw(t), L = g.footAt('L', t), R = g.footAt('R', t), run = Math.max(0, Math.min(1, p.v / 1.1));
   const idle = (1 - run) * Math.sin(TAU * Math.round(plan.DUR / 2.6) * (t - plan.T0) / plan.DUR + j * 1.7);
-  f.root.position.set(p.x, 0, p.z); f.root.rotation.y = p.h; crewPose(f, o); f.body.position.y += (r.readyBounce || 0) / DIM.K;
+  f.root.position.set(p.x, 0, p.z); f.root.rotation.y = p.h; crewPose(f, o);
   J_.spine.rotateX(idle * 0.9 * D); J_.spine2.rotateZ(idle * 0.6 * D); ['L', 'R'].forEach((s) => J_['sh' + s].rotateX(-idle * 1.5 * D)); // 待つ間のわずかなゆれ
   f.root.updateMatrix(); f.root.matrixWorld.multiplyMatrices(f.root.parent.matrixWorld, f.root.matrix);
   [['L', L, 1], ['R', R, -1]].forEach(([sd, a, s]) => {

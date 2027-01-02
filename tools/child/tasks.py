@@ -437,11 +437,11 @@ def cross_goal(c):
     R=c['Rw'][:,ix['head']]; l['頭を揺らさない']=(((R[1:]-R[:-1])/dt)**2).sum((1,2)).mean()*.02
     hp=lambda s:pw[:,ix['hp'+s],1]-pw[:,ix['kn'+s],1]   # 股関節からひざまでの下がり（小さいほど、ひざが高い）
     KN=.155; l['ふり上げるひざ']=((win(t,-.20,-.10,.02)*(hp(O)-KN)**2).mean()*300)
-    if G==O: l['おくれて上げるひざ']=(win(t,.10,.22,.02)*(hp(H)-KN)**2).mean()*300
+    if G==O: l['おくれて上げるひざ']=((win(t,.10,.22,.02)*(hp(H)-KN)**2).mean()+(win(t,-.12,-.03,.015)*(hp(O)-KN)**2).mean())*900+(win(t,.16,.265,.015)*relu(.185-pw[:,ix['an'+H],1])**2).mean()*900+(win(t,-.30,.40,.02)*sum(relu(KN-hp(k))**2 for k in 'LR')).mean()*900   # 2つのひざは同じ高さまで
     else: l['かかとを引きつける']=(win(t,-.10,.04,.02)*relu(70*D-Q[:,col('kn'+H)])**2).mean()*3
     l['やわらかく着地']=(relu(fn.sum(1)-2.9)**2).mean()*3; lk=win(t,.17,.40,.02); l['着地でつぶれない']=(lk*relu(Q[:,col('kn'+G)]-58*D)**2).mean()*8
     a=0
-    for s in 'LR': a=a+(relu(Q[:,col('el'+s)]-98*D)**2).mean()*4+(relu(pw[:,ix['sh'+s],0].abs()+.035-pw[:,ix['el'+s],0].abs())**2).mean()*60
+    for s in 'LR': a=a+(relu(Q[:,col('el'+s)]-116*D)**2).mean()*4+(relu(pw[:,ix['sh'+s],0].abs()+.035-pw[:,ix['el'+s],0].abs())**2).mean()*60
     l['腕']=a; return l
 def _cross(H,G,end):
     """H 踏み切る足、G 着地する足"""
@@ -449,12 +449,12 @@ def _cross(H,G,end):
     st=[(O,-9,-.86,s0),(H,-9,-1.52,s0),(H,-1.22,-.84,-1.13),(O,-.83,-.45,-.76),(H,-.435,-.235,-.37),(G,.165,.44,.40),(X,.42,.80,.84),(G,.79,1.17,1.40),(X,1.16,1.54,1.97),(G,1.53,9,2.54)]; st=sorted([(a,b,min(c_,9.),d) for a,b,c_,d in st if b<end-.05],key=lambda k:k[1])
     def leg(s,hp,kn,an,to=0): return {'hpF'+s:hp,'kn'+s:kn,'an'+s:an,'to'+s:to}
     con=lambda s:leg(s,28,18,-2); mid=lambda s:leg(s,12,30,-14); off=lambda s:leg(s,-14,16,20,18); ear=lambda s:leg(s,0,58,15); swi=lambda s:leg(s,30,66,2); lat=lambda s:leg(s,36,34,0)
-    arm=lambda fwd,a=22:dict([('shF'+fwd,a),('shF'+('L' if fwd=='R' else 'R'),-a-4),('el'+fwd,82),('el'+('L' if fwd=='R' else 'R'),66)])
+    arm=lambda fwd,a=22:dict([('shF'+fwd,a),('shF'+('L' if fwd=='R' else 'R'),-a-4),('el'+fwd,104),('el'+('L' if fwd=='R' else 'R'),88)])
     P=[(-1.95,dict(LR(hpF=0,kn=3,an=0,to=0,shF=0,shA=7,el=16,fr=75,hpA=1),spine=1)),(-1.66,dict(LR(hpF=5,kn=10,an=-6,shF=2,el=22),spine=2)),(-1.38,dict(**swi(H),**mid(O),**arm(O,10)))]; HO=dict(LR(shA=9,fr=80),spine=2)
     seq=[(H,O,-1.22,-.83),(O,H,-.83,-.435)]; Y=[(.42,X,G,.79),(.79,G,X,1.16),(1.16,X,G,1.53),(1.53,G,X,1.90)]
     def run(a,b,s,o): w=b-a; return [(a,dict(HO,**con(s),**ear(o),**arm(o,16))),(a+w*.35,dict(mid(s),**swi(o),**arm(o,3))),(a+w*.85,dict(off(s),**lat(o),**arm(s,20)))]
     for s,o,a,b in seq: P+=run(a,b,s,o)
-    P+=[(-.435,dict(con(H),**ear(O),**arm(O,14))),(-.335,dict(leg(H,8,36,-16),**leg(O,38,80,0))),(-.235,dict(leg(H,-14,6,36,24),**leg(O,74,88,4),shFL=30,shFR=30,elL=80,elR=80))]
+    P+=[(-.435,dict(con(H),**ear(O),**arm(O,14))),(-.335,dict(leg(H,8,36,-16),**leg(O,38,80,0))),(-.235,dict(leg(H,-14,6,36,24),**leg(O,74,88,4),shFL=32,shFR=32,elL=98,elR=98))]
     if G==H: P+=[(-.05,dict(leg(H,8,84,24),**leg(O,70,84,8))),(.10,dict(leg(H,34,40,10),**leg(O,50,66,8))),(.165,dict(leg(H,30,20,8),**leg(O,44,64,6)))]
     else: P+=[(-.05,dict(leg(H,20,84,22),**leg(O,66,70,10))),(.10,dict(leg(H,62,84,10),**leg(O,38,32,12))),(.165,dict(leg(H,74,88,6),**leg(O,28,18,10)))]
     P+=[(.27,dict(leg(G,24,40,-14),**leg(X,50 if G==H else 66,72,2),**arm(G,10)))]
