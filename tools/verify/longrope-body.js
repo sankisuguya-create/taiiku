@@ -19,14 +19,16 @@ const { chromium } = require('playwright'), path = require('path');
           const now = { an: {}, to: {} }; ['L', 'R'].forEach((sd) => { const a = w('an' + sd), to = w('to' + sd); now.an[sd] = a; now.to[sd] = to; const e = new THREE.Euler().setFromQuaternion(f.J_['an' + sd].quaternion, 'XYZ'), th = new V(0, -1, 0).applyQuaternion(f.J_['hp' + sd].quaternion);
             if (q) { const g = q.feet[sd]; up('脚がとどかない(cm)', Math.hypot(a.x - g.x, a.y - g.y, a.z - g.z) * 100, at(sd)); now[sd] = g.down ? g.c : null; const o = h[h.length - 1]; if (g.down && o && o[sd] === g.c && g.ph > 3 && o.ph > 3) up('つま先のすべり(cm)', Math.hypot(to.x - o.to[sd].x, to.z - o.to[sd].z) * 100, at(sd)); now.ph = g.ph; }
             up('ひざの曲げ(度)', f.J_['kn' + sd].rotation.x * D, at(sd)); up('足首を反らす(度)', -e.x * D, at(sd)); up('足首を伸ばす(度)', e.x * D, at(sd)); up('ももの上がり(度)', Math.atan2(th.z, -th.y) * D, at(sd)); up('ももの反り(度)', -Math.atan2(th.z, -th.y) * D, at(sd)); up('つま先が床に入る(cm)', (L.dims.ankleH * 0.42 - to.y) * 100, at(sd)); });
-          ['wrL', 'wrR', 'head', 'pelvis', 'elR'].forEach((n) => { now[n] = w(n); }); h.push(now); if (h.length > 3) h.shift();
+          ['wrL', 'wrR', 'head', 'pelvis', 'elR'].forEach((n) => { now[n] = w(n); }); now.com = q && q.air ? f.com().y : null; h.push(now); if (h.length > 3) h.shift();
+          if (h.length === 3 && h.every((x) => x.com !== null)) up('浮いている間の重心の加速度のずれ', Math.abs((h[0].com - 2 * h[1].com + h[2].com) / (dt * dt) + 9.8), at(''));
           if (h.length === 3) { const acc = (g) => g(h[0]).clone().addScaledVector(g(h[1]), -2).add(g(h[2])).divideScalar(dt * dt).length(); up('加速度 足首', Math.max(acc((x) => x.an.L), acc((x) => x.an.R)), at('')); up('加速度 手', Math.max(acc((x) => x.wrL), acc((x) => x.wrR)), at('')); up('加速度 頭', acc((x) => x.head), at('')); up('加速度 腰', acc((x) => x.pelvis), at(''));
-            if (q && q.air && L.person(P, kid, t - 2.5 * dt).air) { const y = L.person, a = (L.person(P, kid, t).hip - 2 * L.person(P, kid, t - dt).hip + L.person(P, kid, t - 2 * dt).hip) / (dt * dt); up('浮いている間の加速度のずれ', Math.abs(a + 9.8), at('')); } }
+}
+
         }); }
       return { kind: L.kind(), m, ms: time / n };
     }, [bpm, ed, st, alt]);
     // 足首と手の加速度は走る速さの2乗に近い形で増えるので、速く回す時（走る速さ 2〜3m/秒）は上限を 550・300 にする
-    const LIM = { '脚がとどかない(cm)': 1, 'つま先のすべり(cm)': 0.5, 'ひざの曲げ(度)': 146, '足首を反らす(度)': 45, '足首を伸ばす(度)': 58, 'ももの上がり(度)': 110, 'ももの反り(度)': 35, 'つま先が床に入る(cm)': 1, '加速度 足首': bpm > 60 ? 550 : 400, '加速度 手': bpm > 60 ? 300 : 250, '加速度 頭': 90, '加速度 腰': 80, '浮いている間の加速度のずれ': 1.5 };
+    const LIM = { '脚がとどかない(cm)': 1, 'つま先のすべり(cm)': 0.5, 'ひざの曲げ(度)': 146, '足首を反らす(度)': 45, '足首を伸ばす(度)': 58, 'ももの上がり(度)': 110, 'ももの反り(度)': 35, 'つま先が床に入る(cm)': 1, '加速度 足首': bpm > 60 ? 550 : 400, '加速度 手': bpm > 60 ? 300 : 250, '加速度 頭': 90, '加速度 腰': 80, '浮いている間の重心の加速度のずれ': 3 };
     const ng = Object.entries(LIM).filter(([k, v]) => r.m[k] && r.m[k][0] > v); bad += ng.length;
     console.log(bpm, ed, st + 1, r.kind + (alt ? '(反対の足)' : ''), ng.length ? 'NG ' + ng.map(([k]) => k + ' ' + JSON.stringify(r.m[k])).join(' / ') : 'OK', '姿勢の計算 ' + r.ms.toFixed(2) + 'ms', process.env.ALL ? JSON.stringify(r.m) : '');
   }

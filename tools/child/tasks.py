@@ -414,3 +414,77 @@ TASKS['chest']=dict(name='チェストパス',dur=2.6,even=1,fps=75,knot=.04,wf=
   pos=[(0,[0,.65,0]),(.28,[0,.635,.01]),(.42,[0,.61,.10]),(.55,[0,.60,.16]),(.85,[0,.57,.20]),(1.15,[0,.57,.205]),(1.30,[0,.585,.27]),(1.38,[0,.595,.33]),(1.5,[0,.60,.37]),(1.8,[0,.605,.37]),(2.6,[0,.605,.37])],
   ori=[(0,[4,0,0]),(.28,[5,0,0]),(.55,[12,0,0]),(.85,[18,0,0]),(1.15,[18,0,0]),(1.30,[12,0,0]),(1.38,[7,0,0]),(1.5,[3,0,0]),(2.6,[2,0,0])],
   hand=[(0,.10,8,0,0),(.3,.10,8,0,0),(1.28,.12,8,0,0),(1.345,.06,7,0,0),(1.40,.10,5,0,0),(1.6,.20,4,0,0),(2.0,.26,3,0,0),(2.6,.28,3,0,0)])
+# ---- 大なわ（八の字とび）。時刻0＝縄が足の下を通る時、位置0＝縄の真ん中。ページの縮尺（身長1.34m）では1.047倍
+def nawa_z(t,LH=1.49,T=1.6,V=1.53):
+    """体の進み方：立って待つ→1.6秒で真ん中へ、だんだん速く→同じ速さで抜ける（app/src/longrope.html の crossTimes と同じ式）"""
+    t=np.asarray(t,float); u=np.clip((t+T)/T,0,1); v0=max(.25,2*LH/T-V); return np.where(t>0,V*t,-LH+(v0*u+(LH/T*3-2*v0-V)*u*u+(v0+V-2*LH/T)*u**3)*T)
+def cross_goal(c):
+    """小走りで入る→片足で踏み切る→縄を越える→着地→小走りで抜ける"""
+    t,D,Q,S,pw,h,fn,C=c['tm'],c['D'],c['Q'],c['S'],c['pw'],c['h'],c['fn'],c['c']; T_=c['task']; ix=c['B'].ix; col=c['cols'].index; nm=c['names']; f=c['foot']; g=c['guess']; dt=c['dt']; l={}; e=z=p=0; H,G=T_['legs']; O='L' if H=='R' else 'R'
+    for s in 'LR':
+        F=torch.tensor([n in('an'+s,'to'+s) for n in nm]); W=[k for k in T_['steps'] if k[0]==s]; on=sum(win(t,a+.012,b-.012,.01) for _,a,b,_ in W).clamp(0,1); w2=sum(((t>a-.006)&(t<b+.006)).float() for _,a,b,_ in W).clamp(0,1)
+        e=e+(on*relu(h[:,F].min(1).values-.002)**2).mean()*5e3; z=z+((1-w2)[:,None]*fn[:,F]).sum(1).mean()*10; a_=pw[:,ix['an'+s]]
+        for _,a,b,zz in W: p=p+(win(t,a+.02,min(b-.10,9),.01)*((a_[:,2]-zz)**2+(a_[:,0]-(.045 if s=='L' else -.045))**2)).mean()*(120 if zz<-1.3 else 40)
+        for k,q in zip(W,W[1:]): z=z+(win(t,k[2]+.05,q[1]-.05,.012)[:,None]*relu(.022-h[:,F])**2).mean()*4000
+        ed=sum(((t>a-.018)&(t<a)).float() for _,a,b,_ in W); e=e+(ed*relu(h[:,F].min(1).values-.010)**2).mean()*4e3
+    l['足をつく']=e+fn[:,~f].sum(1).mean()*5; l['つかない足']=z; l['足の場所']=p; l['脚は交差しない']=apart(c)*.5
+    l['縄の分だけ上がる']=(win(t,-.05,.05,.012)*relu(.085-h.min(1).values)**2).mean()*6e3
+    Z=torch.tensor(nawa_z(t.numpy()),dtype=torch.float32); l['進む']=((C[:,2]-Z)**2).mean()*25+((C[2:,2]-2*C[1:-1,2]+C[:-2,2])**2).mean()/dt**4*2e-4
+    st=torch.sigmoid((-1.66-t)*60); v=(C[1:]-C[:-1])/dt; v=torch.cat([v,v[-1:]]); l['始めは立つ']=(st*((Q-g)**2).sum(1)).mean()*4+(st*(v**2).sum(1)).mean()*20
+    l['まっすぐ']=(S[:,0]**2).mean()*30+(S[:,5]**2).mean()*2+(S[:,4]**2).mean()*1.
+    tr=S[:,3]+sum(Q[:,col(k)] for k in('spine','spine2','chest')); hd=tr+Q[:,col('neck')]+Q[:,col('head')]; yw=S[:,4]+sum(Q[:,col(k)] for k in('spineY','spine2Y','chestY','neckY'))
+    l['顔は前']=((hd-3*D)**2).mean()*6+(yw**2).mean()*6; l['上体']=(relu(tr-15*D)**2+relu(0*D-tr)**2).mean()*20
+    R=c['Rw'][:,ix['head']]; l['頭を揺らさない']=(((R[1:]-R[:-1])/dt)**2).sum((1,2)).mean()*.02
+    hp=lambda s:pw[:,ix['hp'+s],1]-pw[:,ix['kn'+s],1]   # 股関節からひざまでの下がり（小さいほど、ひざが高い）
+    KN=.155; l['ふり上げるひざ']=((win(t,-.20,-.10,.02)*(hp(O)-KN)**2).mean()*300)
+    if G==O: l['おくれて上げるひざ']=(win(t,.10,.22,.02)*(hp(H)-KN)**2).mean()*300
+    else: l['かかとを引きつける']=(win(t,-.10,.04,.02)*relu(70*D-Q[:,col('kn'+H)])**2).mean()*3
+    l['やわらかく着地']=(relu(fn.sum(1)-2.9)**2).mean()*3; lk=win(t,.17,.40,.02); l['着地でつぶれない']=(lk*relu(Q[:,col('kn'+G)]-58*D)**2).mean()*8
+    a=0
+    for s in 'LR': a=a+(relu(Q[:,col('el'+s)]-98*D)**2).mean()*4+(relu(pw[:,ix['sh'+s],0].abs()+.035-pw[:,ix['el'+s],0].abs())**2).mean()*60
+    l['腕']=a; return l
+def _cross(H,G,end):
+    """H 踏み切る足、G 着地する足"""
+    O='L' if H=='R' else 'R'; X='L' if G=='R' else 'R'; s0=-1.49
+    st=[(O,-9,-.86,s0),(H,-9,-1.52,s0),(H,-1.22,-.84,-1.13),(O,-.83,-.45,-.76),(H,-.435,-.235,-.37),(G,.165,.44,.40),(X,.42,.80,.84),(G,.79,1.17,1.40),(X,1.16,1.54,1.97),(G,1.53,9,2.54)]; st=sorted([(a,b,min(c_,9.),d) for a,b,c_,d in st if b<end-.05],key=lambda k:k[1])
+    def leg(s,hp,kn,an,to=0): return {'hpF'+s:hp,'kn'+s:kn,'an'+s:an,'to'+s:to}
+    con=lambda s:leg(s,28,18,-2); mid=lambda s:leg(s,12,30,-14); off=lambda s:leg(s,-14,16,20,18); ear=lambda s:leg(s,0,58,15); swi=lambda s:leg(s,30,66,2); lat=lambda s:leg(s,36,34,0)
+    arm=lambda fwd,a=22:dict([('shF'+fwd,a),('shF'+('L' if fwd=='R' else 'R'),-a-4),('el'+fwd,82),('el'+('L' if fwd=='R' else 'R'),66)])
+    P=[(-1.95,dict(LR(hpF=0,kn=3,an=0,to=0,shF=0,shA=7,el=16,fr=75,hpA=1),spine=1)),(-1.66,dict(LR(hpF=5,kn=10,an=-6,shF=2,el=22),spine=2)),(-1.38,dict(**swi(H),**mid(O),**arm(O,10)))]; HO=dict(LR(shA=9,fr=80),spine=2)
+    seq=[(H,O,-1.22,-.83),(O,H,-.83,-.435)]; Y=[(.42,X,G,.79),(.79,G,X,1.16),(1.16,X,G,1.53),(1.53,G,X,1.90)]
+    def run(a,b,s,o): w=b-a; return [(a,dict(HO,**con(s),**ear(o),**arm(o,16))),(a+w*.35,dict(mid(s),**swi(o),**arm(o,3))),(a+w*.85,dict(off(s),**lat(o),**arm(s,20)))]
+    for s,o,a,b in seq: P+=run(a,b,s,o)
+    P+=[(-.435,dict(con(H),**ear(O),**arm(O,14))),(-.335,dict(leg(H,8,36,-16),**leg(O,38,80,0))),(-.235,dict(leg(H,-14,6,36,24),**leg(O,74,88,4),shFL=30,shFR=30,elL=80,elR=80))]
+    if G==H: P+=[(-.05,dict(leg(H,8,84,24),**leg(O,70,84,8))),(.10,dict(leg(H,34,40,10),**leg(O,50,66,8))),(.165,dict(leg(H,30,20,8),**leg(O,44,64,6)))]
+    else: P+=[(-.05,dict(leg(H,20,84,22),**leg(O,66,70,10))),(.10,dict(leg(H,62,84,10),**leg(O,38,32,12))),(.165,dict(leg(H,74,88,6),**leg(O,28,18,10)))]
+    P+=[(.27,dict(leg(G,24,40,-14),**leg(X,50 if G==H else 66,72,2),**arm(G,10)))]
+    for a,s,o,b in Y:
+        if a<end: P+=run(a,b,s,o)
+    P=[k for k in P if k[0]<end]+[(end,{})]; P[-1]=(end,P[-2][1])
+    ts=np.r_[-1.95,-1.6,np.arange(-1.4,end,.2),end]; yy=lambda t:.669 if t<-1.5 else .72 if -.3<t<-.2 else .86 if -.1<t<.05 else .66
+    return dict(name='大なわ：入って跳んで抜ける'+('（同じ足で着地）' if G==H else '（反対の足で着地）'),dur=1.95+end,t0=1.95,free=1,even=0,fps=75,knot=.045,wf=3.,asm=.015,tq=.03,smooth=.5,smb=.3,goal=cross_goal,legs=(H,G),steps=st,keep=.03,
+      cols=['spine','spine2','chest','neck','head','spineY','spine2Y','chestY','neckY','spineZ','spine2Z']+[a+s for s in 'LR' for a in('shF','shA','shR','el','fr','wr','hpF','hpA','hpR','kn','an','to')],gw=dict(fr=.5,wr=.5,to=.3,an=.4,shR=.7),
+      pose=P,pos=[(float(t),[0,yy(t),float(nawa_z(t))]) for t in ts],ori=[(-1.95,[0,0,0]),(-1.6,[3,0,0]),(-1.2,[8,0,0]),(-.5,[6,0,0]),(0,[4,0,0]),(end,[8,0,0])],hand=[(-1.95,.42,4,0,0),(-1.4,.5,3,0,0),(end,.5,3,0,0)])
+TASKS['onawa_same']=_cross('R','R',1.80); TASKS['onawa_alt']=_cross('R','L',.95)
+# 回し手。向き合う相手が +Z。縄を持つ右手（−X 側）が円をかく。dir＋1／−1＝向かい合う2人で回る向きが左右逆になる
+def turner_hand(t,d,P=1.2): a=2*np.pi*np.asarray(t)/P; return np.stack([-.076+d*.229*np.sin(a),.821-.229*np.cos(a),.306+0*a],-1)
+def turner_ext(d):
+    def f(t):   # 縄が手を引く力（仮定）：相手の方へ 8N、回っている縄の方へ 7N
+        a=2*np.pi*np.asarray(t)/1.2; return np.stack([d*7*np.sin(a),-7*np.cos(a),8+0*a],-1),turner_hand(t,d)
+    return f
+def turner_goal(c):
+    """大なわの回し手：足を前後に開いて立ち、ひざと体重の移動で大きく回す"""
+    t,D,Q,S,pw,Rw,h,fn,f,C=c['tm'],c['D'],c['Q'],c['S'],c['pw'],c['Rw'],c['h'],c['fn'],c['foot'],c['c']; ix=c['B'].ix; col=c['cols'].index; nm=c['names']; l={}; d=c['task']['dir']; sd=lambda s:f&torch.tensor([n.endswith(s) for n in nm])
+    l['足だけ']=fn[:,~f].sum(1).mean()*5; l['足をつく']=sum((relu(h[:,sd(s)].min(1).values-.002)**2).mean() for s in 'LR')*5e3
+    l['足の場所']=sum(((pw[:,ix['to'+s],2]-z)**2+(pw[:,ix['to'+s],0]-x)**2).mean() for s,x,z in(('R',-.125,.20),('L',.125,-.03)))*400
+    w=ix['wrR']; y,z=-Rw[:,w,:,1],Rw[:,w,:,2]; p=pw[:,w]+y*.045+z*.0145; T_=torch.tensor(turner_hand(t.numpy(),d),dtype=torch.float32); l['手の円']=((p-T_)**2).sum(1).mean()*600
+    l['ひじは下']=relu(pw[:,ix['elR'],1]-pw[:,ix['shR'],1]+.06).pow(2).mean()*60+relu(pw[:,ix['elR'],0]+.13).pow(2).mean()*80
+    tr=S[:,3]+sum(Q[:,col(k)] for k in('spine','spine2','chest')); yw=S[:,4]+sum(Q[:,col(k)] for k in('spineY','spine2Y','chestY'))
+    l['顔は相手']=((tr+Q[:,col('neck')]+Q[:,col('head')]-3*D)**2).mean()*6+((yw+Q[:,col('neckY')])**2).mean()*8; l['上体']=(relu(tr-12*D)**2+relu(-4*D-tr)**2).mean()*10
+    a=2*np.pi*t/1.2; l['体で回す']=((yw-(-d)*9*D*torch.sin(a))**2).mean()*3+((C[:,0]-C[:,0].mean()-d*.022*torch.sin(a))**2).mean()*300+((C[:,1]-C[:,1].mean()+.020*torch.cos(a))**2).mean()*300
+    l['ひざ']=sum((relu(10*D-Q[:,col('kn'+s)])**2+relu(Q[:,col('kn'+s)]-34*D)**2).mean() for s in 'LR')*6; return l
+for k_,d_ in(('mawasu_a',1),('mawasu_b',-1)):
+    TASKS[k_]=dict(name='大なわ：回し手',dur=1.2,cyc=1,even=1,rep=3,fps=60,knot=.075,wf=3.,asm=.02,tq=.04,smooth=.6,goal=turner_goal,dir=d_,ext=turner_ext(d_),keep=.02,
+      cols=['spine','spine2','chest','neck','head','spineY','spine2Y','chestY','neckY','spineZ','spine2Z']+[a+s for s in 'LR' for a in('shF','shA','shR','el','fr','wr','hpF','hpA','hpR','kn','an','to')],gw=dict(shFR=.05,fr=.4,wr=1.,to=.5),
+      pose=[(0,dict(LR(hpF=12,kn=22,an=-10,hpA=5,shF=4,shA=10,el=18,fr=80),hpFR=20,shFR=25,elR=28,spine=2)),(.6,dict(hpFR=17,knL=14,knR=14,shFR=38,elR=104)),(1.2,dict(LR(hpF=12,kn=22),hpFR=20,shFR=25,elR=28))],
+      pos=[(0,[0,.64,.06]),(.6,[0,.655,.06]),(1.2,[0,.64,.06])],ori=[(0,[3,0,0]),(1.2,[3,0,0])],hand=[(0,.45,4,0,0),(1.2,.45,4,0,0)],handR=[(0,.97,0,0,0),(1.2,.97,0,0,0)])

@@ -9,8 +9,9 @@ import numpy as np
 R=pathlib.Path(__file__).resolve().parents[2]; C=R/'models/child9'
 PAGES=dict(vault=dict(kaikyaku='kaikyaku',kakaekomi='kakaekomi',daijou='daijou'),roll=dict(zenten='zenten',koten='koten'),cartwheel=dict(sokuten='sokuten'),
            chestpass=dict(chest='chest'),
+           longrope=dict(same='onawa_same',alt='onawa_alt',ma='mawasu_a',mb='mawasu_b'),
            jumprope=dict(mae='nawa',kake='kakeashi',niju='nijuu',sanju='sanjuu'))
-LOOP=dict(nawa=(.48,24),kakeashi=(.84,36),nijuu=(.62,36),sanjuu=(.68,42))   # 1回の秒数, 枚数
+LOOP=dict(nawa=(.48,24),kakeashi=(.84,36),nijuu=(.62,36),sanjuu=(.68,42),mawasu_a=(1.2,36),mawasu_b=(1.2,36))   # 1回の秒数, 枚数
 b64=lambda a:base64.b64encode(a.tobytes()).decode()
 def load(f): s=(C/f).read_text(); return json.JSONDecoder().raw_decode(s[s.index('{'):])[0]
 META=load('practical.js')['meta']
@@ -30,6 +31,19 @@ def fk(names,q,p):
         P[n]=o+rot(g,np.broadcast_to(np.array(META['joints'][n],float),o.shape)); G[n]=qm(g,q[:,names.index(n)]) if n in names else g
     for n in names: go(n)
     return P
+def crew(o,nm,Q,P,d,src):
+    """大なわ（大勢）用：指は持たない。体の位置は重心の通り道からのずれにし、足首の位置と足の傾き（かかとの上がり、度）を別に持つ（lib/childcrew.js の crewClips が使う）"""
+    n=len(Q); A=fk(nm,Q,P); c=np.array(d['com'])[:,2]; cz=np.interp(np.arange(n)/o['fps'],np.arange(len(c))/d['fps'],c) if src.startswith('onawa') else np.zeros(n)
+    nx=[j for j in range(len(nm)) if not(nm[j][0]=='f' and nm[j][1].isdigit())]; P=P.copy(); P[:,2]-=cz; par={a:(META['names'][k] if k>=0 else None) for a,k in zip(META['names'],META['parent'])}
+    f=[]
+    for s in 'LR':
+        ch=[]; k='an'+s
+        while k: ch.insert(0,k); k=par[k]
+        g=Q[:,-1]
+        for k in ch:
+            if k in nm: g=qm(g,Q[:,nm.index(k)])
+        z=rot(g,np.broadcast_to([0.,0.,1.],(n,3))); a=A['an'+s].copy(); a[:,2]-=cz; f.append(np.c_[a*4096,np.degrees(np.arctan2(-z[:,1],np.hypot(z[:,0],z[:,2])))*100])
+    o.update(names=[nm[j] for j in nx],q=b64(np.round(Q[:,nx+[len(nm)]]*32767).astype('<i2')),p=b64(np.round(P*4096).astype('<i2')),foot=b64(np.round(np.concatenate(f,1)).astype('<i2')),still={})
 def clip(src):
     d=json.loads((C/'solved'/f'{src}.json').read_text()); n,f,nm=d['n'],d['fps'],d['names']; q=np.array(d['q'],float).reshape(n,-1,4); p=np.array(d['p'],float).reshape(n,3)
     for i in range(1,n): q[i]*=np.where((q[i]*q[i-1]).sum(-1,keepdims=True)<0,-1,1)
@@ -39,6 +53,7 @@ def clip(src):
     still=[j for j in range(len(nm)) if np.abs(Q[:,j]*np.sign((Q[:,j]*Q[0,j]).sum(-1,keepdims=True))-Q[0,j]).max()<2e-3]; mv=[j for j in range(len(nm)) if j not in still]+[len(nm)]
     o=dict(n=N,fps=round(fps,5),dur=round(dur,5),names=[nm[j] for j in mv[:-1]],q=b64(np.round(Q[:,mv]*32767).astype('<i2')),p=b64(np.round(P*4096).astype('<i2')),still={nm[j]:np.round(Q[0,j],4).tolist() for j in still})
     if src in LOOP: o['loop']=1
+    if src.startswith(('onawa','mawasu')): crew(o,nm,Q,P,d,src)
     for k in('rope','scene','ball'):
         if d.get(k): o[k]=json.loads(json.dumps(d[k]))
     if o.get('scene',{}).get('bend'): o['scene']['bend']=[round(v,4) for v in o['scene']['bend']]; o['sfps']=f
