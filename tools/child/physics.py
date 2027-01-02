@@ -13,9 +13,13 @@ def support(X,sc):
     """点ごとの、足場の上面の高さ。sc＝{'board':(手前z,奥z,手前の高さ,奥の高さ,幅の半分), 'box':(手前z,奥z,幅の半分,高さ)}（m、進む向き +Z）。無ければ床（0）"""
     o=X[...,1]*0
     if not sc: return o
-    if 'board' in sc: a,b,h0,h1,w=sc['board']; u=(X[...,2]-a)/(b-a); o=torch.where((u>=0)&(u<=1)&(X[...,0].abs()<w),h0+(h1-h0)*u.clamp(0,1),o)
+    if 'board' in sc: a,b,h0,h1,w=sc['board']; u=(X[...,2]-a)/(b-a); d=sc.get('bend'); d=0 if d is None else torch.as_tensor(d,dtype=X.dtype)[:,None]; o=torch.where((u>=0)&(u<=1)&(X[...,0].abs()<w),h0+(h1-h0-d)*u.clamp(0,1),o)
     if 'box' in sc: a,b,w,H=sc['box']; o=torch.where((X[...,2]>a)&(X[...,2]<b)&(X[...,0].abs()<w)&(X[...,1]>H-.10),torch.full_like(o,H),o)
     return o
+def bend(X,fn,sc):
+    """ロイター板のたわみ（高い側の端の下がり、m）。床に付く低い側の端を軸に上の板が回り、板ばねが押し返す。fn＝点ごとの押す力（N）。
+    sc['spring']＝足をつく所（端から約1/3、u=.66）で測った時のばねの強さ N/m"""
+    a,b,h0,h1,w=sc['board']; u=(X[...,2]-a)/(b-a); on=((u>=0)&(u<=1)&(X[...,0].abs()<w)&(X[...,1]<h1+.10)).to(X.dtype); return ((fn*on*u.clamp(0,1)).sum(1)/(sc['spring']*.66**2)).clamp(max=h1-.02)
 def inbox(X,sc):
     """跳び箱の横の面から、どれだけ中へ入ったか（上面のすぐ下10cmは support が受け持つ）"""
     if not sc or 'box' not in sc: return X[...,1]*0
