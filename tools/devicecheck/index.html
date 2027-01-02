@@ -16,13 +16,13 @@ button#go{background:var(--link);color:#fff}button:disabled{opacity:.45;cursor:d
 #sum{font-size:20px;font-weight:700}
 table{border-collapse:collapse;margin-bottom:16px;width:100%}th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .bad{color:var(--alert);font-weight:700}.sub{color:var(--sub)}
-#box{height:70vh;border:1px solid var(--line)}#box iframe{width:100%;height:100%;border:0;display:block}
+#box{height:72vh;margin-bottom:16px;border:1px solid var(--line)}#box iframe{width:100%;height:100%;border:0;display:block}
 </style>
 <h1>体育の動きの教材：端末での動作確認</h1>
 <p>「測る」を押すと、8つの場面を順に再生してなめらかさを測る（約1分半）。終わるまで、ほかの操作をしない。</p>
 <div class="bar"><button id="go">測る</button><button id="copy" disabled>結果をコピー</button><span id="sum" role="status"></span></div>
+<div id="box" hidden></div>
 <table><thead><tr><th>場面</th><th>判定</th><th class="n">1秒の描画回数</th><th class="n">遅れた描画</th><th class="n">開くまで</th></tr></thead><tbody id="rows"></tbody></table>
-<div id="box"></div>
 <script>
 // 学習BASE の中と同じく、jsDelivr から版を固定して読む。記録は送らない・残さない
 const NEW='a90e857088a4c913a91200f6dff4066e4b4ca572', OLD='6303db95e86c89215aba3299be9ab02e94469105';
@@ -39,12 +39,12 @@ async function one(j){ const [,ver,page,sc]=j, t0=performance.now(), r=await fet
   const h=await r.text(), got=performance.now()-t0, f=document.createElement('iframe');
   const res=new Promise((ok,ng)=>{ const tm=setTimeout(()=>ng(new Error('時間切れ')),40000); addEventListener('message',function m(e){ if(e.source!==f.contentWindow||!e.data||!e.data.tk) return; removeEventListener('message',m); clearTimeout(tm); e.data.err?ng(new Error(e.data.err)):ok(e.data); }); });
   f.srcdoc='<script>window.__SCENE='+JSON.stringify(Object.assign({loop:1,speed:'slow'},sc))+';('+probe+')();<\/script>'+h; $('box').replaceChildren(f); const o=await res; o.open+=got; return o; }
-$('go').onclick=async()=>{ $('go').disabled=$('copy').disabled=true; let bad=0; const out=[]; $('sum').className='';
+$('go').onclick=async()=>{ $('go').disabled=$('copy').disabled=true; let bad=0; const out=[]; $('sum').className=''; $('box').hidden=false;
   for(let i=0;i<JOBS.length;i++){ const c=rows.rows[i].cells, cmp=JOBS[i][1]===OLD; $('sum').textContent='測定中 '+(i+1)+'／'+JOBS.length; c[1].textContent='測定中';
     try{ const o=await one(JOBS[i]), ok=o.fps>=30&&o.slow<=.05; if(!ok&&!cmp) bad++; c[1].textContent=cmp?'―':ok?'✓ なめらか':'× 遅い'; c[1].className=ok||cmp?'':'bad'; c[2].textContent=o.fps.toFixed(0)+'回'; c[3].textContent=(o.slow*100).toFixed(0)+'%'; c[4].textContent=(o.open/1000).toFixed(1)+'秒'; }
     catch(e){ if(!cmp) bad++; c[1].textContent='× '+e.message; c[1].className='bad'; }
     out.push([...c].map(x=>x.textContent).join('\t')); }
-  $('box').replaceChildren(); const g=document.createElement('canvas').getContext('webgl'), x=g&&g.getExtension('WEBGL_debug_renderer_info');
+  $('box').replaceChildren(); $('box').hidden=true; const g=document.createElement('canvas').getContext('webgl'), x=g&&g.getExtension('WEBGL_debug_renderer_info');
   text=['版 '+NEW.slice(0,7),'画面 '+innerWidth+'x'+innerHeight+' 倍率'+devicePixelRatio+' メモリ'+(navigator.deviceMemory||'?')+'GB',x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'',...out].join('\n');
   $('sum').textContent=bad?'× 遅い場面が '+bad+'つ':'✓ 7つともなめらか'; $('sum').className=bad?'bad':''; $('go').disabled=$('copy').disabled=false; };
 $('copy').onclick=async()=>{ try{ await navigator.clipboard.writeText(text); }catch(e){ const a=document.createElement('textarea'); a.value=text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } $('copy').textContent='コピーした'; setTimeout(()=>$('copy').textContent='結果をコピー',1500); };
