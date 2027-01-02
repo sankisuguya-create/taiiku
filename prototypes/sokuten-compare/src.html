@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 寸法：児童・指・CZ1104。学習BASE の児童の画面と同じ（押す所56px・余白8px） -->
+<meta name="ui-layout" content="target=56; unit=8; reader=child">
+<!-- 動画を外へ出せないようにする：通信できる先を、部品の置き場の2つだけに絞る -->
+<meta http-equiv="Content-Security-Policy" content="connect-src blob: data: https://cdn.jsdelivr.net https://storage.googleapis.com; form-action 'none'">
+<title>側転 じぶんと くらべる</title>
+<style>
+:root{--ink:#1A1A1A;--sub:#616870;--blue:#0F5EA8;--line:#a9b8c8;--fill:#D7E8F8;--stage:#dfe8ee}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;padding:8px 16px;color:var(--ink);background:#fff;font:18px/1.5 "BIZ UDPGothic","Noto Sans CJK JP",system-ui,sans-serif;display:flex;flex-direction:column;gap:8px}
+button,label.pick{font:inherit;font-weight:700;line-height:1.2;height:56px;padding:0 8px;border:2px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);cursor:pointer;touch-action:manipulation}
+button:active,label.pick:active{background:var(--fill);transform:scale(.97)}button:focus-visible,input:focus-visible+span{outline:3px solid var(--blue);outline-offset:2px}button:disabled{opacity:.4}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+ruby rt{font-size:.5em;font-weight:400}
+/* 初めの画面 */
+#start{margin:auto;width:640px;max-width:100%}#start h1{font-size:28px;margin:0 0 16px}#start ul{margin:0 0 24px;padding-left:1.4em;line-height:2.1}
+label.pick{display:flex;align-items:center;justify-content:center;width:320px;height:72px;font-size:22px;background:var(--blue);border-color:var(--blue);color:#fff;position:relative}
+label.pick input{position:absolute;inset:0;opacity:0;cursor:pointer}#say{min-height:2em;margin:16px 0 0}#start .s{color:var(--sub);font-size:16px;margin:8px 0 0}
+.ldots{display:inline-block;width:1.6em;text-align:left}.ldots::after{content:'';animation:ldots 1.2s steps(1,end) infinite}@keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}@media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
+/* くらべる画面 */
+#main{flex:1;min-height:0;display:flex;flex-direction:column;gap:8px}
+.two{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pane{position:relative;overflow:hidden;border-radius:8px;background:var(--stage);touch-action:none}
+.pane b{position:absolute;left:8px;top:8px;z-index:2;background:#fff;padding:0 8px;border-radius:4px}
+.pane canvas,.pane video{position:absolute;left:0;top:0;display:block}.pane video{transform-origin:0 0;max-width:none}
+#foot{position:absolute;left:0;right:0;height:2px;background:#fff;opacity:.8;pointer-events:none;z-index:1}
+.moments,.play{display:grid;gap:8px}.moments{grid-template-columns:repeat(5,1fr)}.play{grid-template-columns:160px 160px 1fr 160px}
+input[type=range]{width:100%;height:56px;margin:0;accent-color:var(--blue)}
+.fix{display:grid;grid-template-columns:repeat(8,1fr);gap:8px}#hint{margin:0;min-height:1.5em}
+@media (max-width:700px){body{padding:8px;font-size:16px}button{padding:0 2px;font-size:14px}.moments button{font-size:13px;white-space:nowrap}.play{grid-template-columns:1fr 1fr 1fr}.play input{grid-column:1/-1;grid-row:2}.fix{grid-template-columns:repeat(4,1fr)}.two{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+</style>
+
+<section id="start">
+  <h1><ruby>側転<rt>そくてん</rt></ruby>を <ruby>人形<rt>にんぎょう</rt></ruby>と くらべる</h1>
+  <ul><li><ruby>端末<rt>たんまつ</rt></ruby>を <ruby>台<rt>だい</rt></ruby>に おいて、<ruby>動<rt>うご</rt></ruby>かさない</li><li><ruby>横<rt>よこ</rt></ruby>に <ruby>進<rt>すす</rt></ruby>むところを、<ruby>正面<rt>しょうめん</rt></ruby>から とる</li><li>はじめから おわりまで、<ruby>体<rt>からだ</rt></ruby>ぜんぶを <ruby>入<rt>い</rt></ruby>れる</li></ul>
+  <label class="pick"><input type="file" id="file" accept="video/*"><span><ruby>動画<rt>どうが</rt></ruby>を えらぶ</span></label>
+  <p id="say" role="status"></p>
+  <p class="s"><ruby>動画<rt>どうが</rt></ruby>は この<ruby>端末<rt>たんまつ</rt></ruby>の<ruby>中<rt>なか</rt></ruby>だけで<ruby>使<rt>つか</rt></ruby>います。どこにも おくりません。</p>
+</section>
+
+<section id="main" hidden>
+  <div class="two">
+    <div class="pane" id="pd"><b><ruby>人形<rt>にんぎょう</rt></ruby></b></div>
+    <div class="pane" id="pv"><b>じぶん</b><video id="v" playsinline muted preload="auto"></video><div id="foot" hidden></div></div>
+  </div>
+  <p id="hint" role="status"></p>
+  <div class="moments" id="ms" data-group="moments"></div>
+  <div class="play"><button id="play">▶ ながす</button><button id="slow" aria-pressed="true">ゆっくり</button><input type="range" id="seek" min="0" max="1000" value="0" aria-label="見る場所"><button id="fixB" aria-expanded="false">ずれを なおす</button></div>
+  <div class="fix" id="fix" data-group="fix" hidden>
+    <button id="bk">◀ <ruby>動画<rt>どうが</rt></ruby></button><button id="fw"><ruby>動画<rt>どうが</rt></ruby> ▶</button><button id="big">大きく</button><button id="sml">小さく</button><button id="tl">むき ↺</button><button id="tr">むき ↻</button><button id="flip"><ruby>左右<rt>さゆう</rt></ruby> かえる</button><button id="other">べつの<ruby>動画<rt>どうが</rt></ruby></button>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id), css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(), clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+//@include models/child9/practical.js
+//@include models/child9/clips/cartwheel.js
+//@include lib/mannequin.js
+//@include lib/child.js
+//@include lib/childprops.js
+//@include lib/childclip.js
+//@include lib/videofit.js
+//@include prototypes/sokuten-compare/main.js
+})();
+</script>
+</html>
