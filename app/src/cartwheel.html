@@ -159,7 +159,7 @@ function renderViews(){ // 全体の様子と、本人の目線（小窓また�
 function frame(now){
   if(playing){const dt=(now-last)/1000;last=now;setT(t+dt*speed);if(t>=DUR_S)setPlaying(false);}
   if(dirty&&W){dirty=false;
-    const dist=5.2*zoom; let cy=0.8, tz=0, tx=1.2;
+    const dist=5.2*zoom; let cy=0.8, tz=0, tx=1.2; const pv=J_.pelvis.getWorldPosition(new THREE.Vector3()); tx+=0.15*Math.log(1+Math.exp((pv.x-0.2-tx)/0.15)); // 体が右下の小窓（本人の目線）に隠れる前に、体について動く
     if(zoom<0.8){ // 近づくと、注目点を体の中心に合わせて追いかける
       const pp=new THREE.Vector3(); J_.pelvis.getWorldPosition(pp); const k=Math.min(1,(0.8-zoom)/0.4);
       tx=tx+(pp.x-tx)*k; cy=cy+(pp.y-cy)*k; }
