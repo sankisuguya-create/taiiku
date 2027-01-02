@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- 寸法：教師・指・CZ1104（5.32 CSS px/mm）。必要な大きさ10mm → 53px → 8の倍数で56px -->
+<meta name="ui-layout" content="target=56; unit=8; reader=teacher">
+<title>体育の動きの教材：端末での動作確認</title>
+<style>
+:root{--ink:#1A1A1A;--sub:#616870;--link:#0F5EA8;--alert:#C0330A;--line:#c9ced4}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;color:var(--ink);background:#fff;font:16px/1.6 "BIZ UDPGothic","Noto Sans CJK JP",system-ui,sans-serif}
+h1{font-size:20px;margin:0 0 8px}p{margin:0 0 16px}
+.bar{display:flex;gap:16px;align-items:center;margin-bottom:16px}
+button{width:176px;height:56px;border:2px solid var(--link);border-radius:8px;font:inherit;font-weight:700;line-height:1;background:#fff;color:var(--link);cursor:pointer}
+button#go{background:var(--link);color:#fff}button:disabled{opacity:.45;cursor:default}button:active{transform:scale(.97)}
+#sum{font-size:20px;font-weight:700}
+table{border-collapse:collapse;margin-bottom:16px;width:100%}th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.bad{color:var(--alert);font-weight:700}.sub{color:var(--sub)}
+#box{height:70vh;border:1px solid var(--line)}#box iframe{width:100%;height:100%;border:0;display:block}
+</style>
+<h1>体育の動きの教材：端末での動作確認</h1>
+<p>「測る」を押すと、8つの場面を順に再生してなめらかさを測る（約1分半）。終わるまで、ほかの操作をしない。</p>
+<div class="bar"><button id="go">測る</button><button id="copy" disabled>結果をコピー</button><span id="sum" role="status"></span></div>
+<table><thead><tr><th>場面</th><th>判定</th><th class="n">1秒の描画回数</th><th class="n">遅れた描画</th><th class="n">開くまで</th></tr></thead><tbody id="rows"></tbody></table>
+<div id="box"></div>
+<script>
+// 学習BASE の中と同じく、jsDelivr から版を固定して読む。記録は送らない・残さない
+const NEW='a90e857088a4c913a91200f6dff4066e4b4ca572', OLD='6303db95e86c89215aba3299be9ab02e94469105';
+const JOBS=[['跳び箱（台上前転）',NEW,'vault',{tech:'daijou'}],['マット（後転）',NEW,'roll',{tech:'koten'}],['側転',NEW,'cartwheel',{}],['チェストパス',NEW,'chestpass',{}],['縄跳び（三重跳び）',NEW,'jumprope',{tech:'sanju'}],
+ ['大なわ（みんなで続けて跳ぶ）',NEW,'longrope',{tech:'jumper',phase:5}],['大なわ（おそい子に合わせる）',NEW,'longrope',{tech:'turner',phase:2}],['比較：今公開している大なわ',OLD,'longrope',{tech:'jumper',phase:5}]];
+const $=id=>document.getElementById(id), rows=$('rows'); let text='';
+JOBS.forEach(j=>{ const r=rows.insertRow(); [j[0],'','','',''].forEach((t,i)=>{ const c=r.insertCell(); c.textContent=t; if(i>1) c.className='n'; }); });
+// ページの中で測る：再生が始まってから1.5秒おいて、6秒の間の描画の間隔
+function probe(){ addEventListener('load',()=>{ const w0=performance.now(); (function wait(){ const p=document.getElementById('play');
+  if(!(p&&/止める/.test(p.textContent))){ if(performance.now()-w0>20000) return parent.postMessage({tk:1,err:'再生が始まらない'},'*'); return setTimeout(wait,50); }
+  const open=performance.now(); setTimeout(()=>{ const d=[]; let a=0,s=0; requestAnimationFrame(function f(t){ if(a) d.push(t-a); else s=t; a=t; if(t-s<6000) return requestAnimationFrame(f); d.sort((x,y)=>x-y);
+    parent.postMessage({tk:1,fps:d.length/((a-s)/1000),slow:d.filter(x=>x>50).length/d.length,open},'*'); }); },1500); })(); }); }
+async function one(j){ const [,ver,page,sc]=j, t0=performance.now(), r=await fetch('https://cdn.jsdelivr.net/gh/sankisuguya-create/taiiku@'+ver+'/app/pages/'+page+'.html'); if(!r.ok) throw new Error('読めない '+r.status);
+  const h=await r.text(), got=performance.now()-t0, f=document.createElement('iframe');
+  const res=new Promise((ok,ng)=>{ const tm=setTimeout(()=>ng(new Error('時間切れ')),40000); addEventListener('message',function m(e){ if(e.source!==f.contentWindow||!e.data||!e.data.tk) return; removeEventListener('message',m); clearTimeout(tm); e.data.err?ng(new Error(e.data.err)):ok(e.data); }); });
+  f.srcdoc='<script>window.__SCENE='+JSON.stringify(Object.assign({loop:1,speed:'slow'},sc))+';('+probe+')();<\/script>'+h; $('box').replaceChildren(f); const o=await res; o.open+=got; return o; }
+$('go').onclick=async()=>{ $('go').disabled=$('copy').disabled=true; let bad=0; const out=[]; $('sum').className='';
+  for(let i=0;i<JOBS.length;i++){ const c=rows.rows[i].cells, cmp=JOBS[i][1]===OLD; $('sum').textContent='測定中 '+(i+1)+'／'+JOBS.length; c[1].textContent='測定中';
+    try{ const o=await one(JOBS[i]), ok=o.fps>=30&&o.slow<=.05; if(!ok&&!cmp) bad++; c[1].textContent=cmp?'―':ok?'✓ なめらか':'× 遅い'; c[1].className=ok||cmp?'':'bad'; c[2].textContent=o.fps.toFixed(0)+'回'; c[3].textContent=(o.slow*100).toFixed(0)+'%'; c[4].textContent=(o.open/1000).toFixed(1)+'秒'; }
+    catch(e){ if(!cmp) bad++; c[1].textContent='× '+e.message; c[1].className='bad'; }
+    out.push([...c].map(x=>x.textContent).join('\t')); }
+  $('box').replaceChildren(); const g=document.createElement('canvas').getContext('webgl'), x=g&&g.getExtension('WEBGL_debug_renderer_info');
+  text=['版 '+NEW.slice(0,7),'画面 '+innerWidth+'x'+innerHeight+' 倍率'+devicePixelRatio+' メモリ'+(navigator.deviceMemory||'?')+'GB',x?g.getParameter(x.UNMASKED_RENDERER_WEBGL):'',...out].join('\n');
+  $('sum').textContent=bad?'× 遅い場面が '+bad+'つ':'✓ 7つともなめらか'; $('sum').className=bad?'bad':''; $('go').disabled=$('copy').disabled=false; };
+$('copy').onclick=async()=>{ try{ await navigator.clipboard.writeText(text); }catch(e){ const a=document.createElement('textarea'); a.value=text; document.body.append(a); a.select(); document.execCommand('copy'); a.remove(); } $('copy').textContent='コピーした'; setTimeout(()=>$('copy').textContent='結果をコピー',1500); };
+</script>
+<p class="sub">「なめらか」の目安：1秒に30回以上描き、0.05秒より遅れた描画が5%以下。</p>
+</html>
