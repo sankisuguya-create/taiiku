@@ -8,6 +8,7 @@ import base64,json,pathlib
 import numpy as np
 R=pathlib.Path(__file__).resolve().parents[2]; C=R/'models/child9'
 PAGES=dict(vault=dict(kaikyaku='kaikyaku',kakaekomi='kakaekomi',daijou='daijou'),roll=dict(zenten='zenten',koten='koten'),cartwheel=dict(sokuten='sokuten'),
+           chestpass=dict(chest='chest'),
            jumprope=dict(mae='nawa',kake='kakeashi',niju='nijuu',sanju='sanjuu'))
 LOOP=dict(nawa=(.48,24),kakeashi=(.84,36),nijuu=(.62,36),sanjuu=(.68,42))   # 1回の秒数, 枚数
 b64=lambda a:base64.b64encode(a.tobytes()).decode()
@@ -38,7 +39,7 @@ def clip(src):
     still=[j for j in range(len(nm)) if np.abs(Q[:,j]*np.sign((Q[:,j]*Q[0,j]).sum(-1,keepdims=True))-Q[0,j]).max()<2e-3]; mv=[j for j in range(len(nm)) if j not in still]+[len(nm)]
     o=dict(n=N,fps=round(fps,5),dur=round(dur,5),names=[nm[j] for j in mv[:-1]],q=b64(np.round(Q[:,mv]*32767).astype('<i2')),p=b64(np.round(P*4096).astype('<i2')),still={nm[j]:np.round(Q[0,j],4).tolist() for j in still})
     if src in LOOP: o['loop']=1
-    for k in('rope','scene'):
+    for k in('rope','scene','ball'):
         if d.get(k): o[k]=json.loads(json.dumps(d[k]))
     if o.get('scene',{}).get('bend'): o['scene']['bend']=[round(v,4) for v in o['scene']['bend']]; o['sfps']=f
     if d.get('eye'): o['look']=np.round(np.array(d['eye']).reshape(n,6)[::2,3:],2).ravel().tolist()

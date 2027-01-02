@@ -362,3 +362,55 @@ def LK(hz,bz,lz,t1,t2): return [(-9,.60,hz,0),(-.95,.60,hz,0),(-.62,.12,bz,0),(-
 TASKS['kaikyaku']['look']=LK(.53,-.62,1.50,.58,.80); TASKS['kakaekomi']['look']=LK(.12,-.79,.99,.58,.80)
 TASKS['daijou']['look']=[(-9,.60,.17,0),(-.95,.60,.17,0),(-.62,.12,-.56,0),(-.22,.12,-.56,0),(.02,.60,.17,0),(.70,.60,.20,0),(.86,.60,.20,1),(1.30,0,2.6,1),(1.46,0,2.6,0),(1.78,0,2.4,0),(2.2,.85,4.2,0),(9,.95,4.2,0)]
 for id_,v,n_ in(('kaikyaku',2.7,24),('kakaekomi',2.6,24),('daijou',2.2,20)): runup(TASKS[id_],v,n_*TASKS[id_]['dur']/round(TASKS[id_]['dur']/TASKS[id_]['knot']))
+
+# ---- チェストパス（時刻は手本動画の読み取り app/src/chestpass.notes.md。放す1.37秒）
+# ボール：5号球（直径22cm・480g）。通り道を置き、手のひらをボールの面に当てさせ、ボールの重さと押し返しを体に返す
+CP=dict(R=.11,m=.48,rel=1.37,T=.19,low=(.70,.465),V=(2.0,5.2))   # low：いちばん低い所（高さ, 前後）、V：放す時のボールの速さ（上, 前。8歳の値は見つからず仮定）
+def cp_ball(t):
+    """ボールの中心（実物 m）。(x,y,z)×時刻。押し出しは速さが滑らかに上がる曲線。放した後は放物線"""
+    from scipy.interpolate import PchipInterpolator as P
+    t=np.asarray(t,float); R_,T_,V=CP['rel'],CP['T'],np.array(CP['V']); lo=np.array(CP['low']); ts=R_-T_
+    k=P([0,.28,.50,.80,.98,ts,9],np.array([[.885,.245],[.875,.25],[.80,.33],[.71,.44],lo,lo,lo]))(np.minimum(t,ts)); u=np.clip((t-ts)/T_,0,1); k=k+V*T_*(u**3-u**4/2)[:,None]
+    d=np.maximum(t-R_,0)[:,None]; k=k+V*d-np.array([4.9,0])*d*d; return np.c_[0*t,k]
+def cp_ext(t):
+    e=.005; a=(cp_ball(t+e)-2*cp_ball(t)+cp_ball(t-e))/e**2; on=1/(1+np.exp((t-CP['rel']+.01)/.006)); return -CP['m']*(np.clip(a,-60,60)+[0,9.8,0])*on[:,None],cp_ball(t)
+def cp_data(k):
+    """ページで描くボール（人形の座標）。放すまでは通り道、放した後は速さから放物線で描く"""
+    t=np.arange(int(CP['rel']*60)+2)/60; return dict(R=CP['R']*k,rel=CP['rel'],fps=60,p=np.round(cp_ball(t)[:,1:]*k,4).ravel().tolist(),at=np.round(cp_ball([CP['rel']])[0,1:]*k,4).tolist(),v=[v*k for v in CP['V']],g=9.8*k)
+def cp_goal(c):
+    """チェストパス：ボールを胸の前で持ち、下げながら一歩出て、脚→胴→腕の順に伸びて押し出す"""
+    t,D,Q,S=c['tm'],c['D'],c['Q'],c['S']; X,h,fn,f,pw,Rw=c['X'],c['h'],c['fn'],c['foot'],c['pw'],c['Rw']; l={}; g=c['guess']; ix=c['B'].ix; col=c['cols'].index; nm=c['names']; T_=CP['rel']
+    B=torch.tensor(cp_ball(t.numpy()),dtype=torch.float32); hold=torch.sigmoid((T_-.012-t)/.006); un=lambda v:v/v.norm(dim=-1,keepdim=True)
+    l['始めと終わり']=((Q[:5]-g[:5])**2).sum(1).mean()*2+(S[:,[0]]**2).mean()*20
+    l['足だけ']=fn[:,~f].sum(1).mean()*5; sd=lambda s:f&torch.tensor([n.endswith(s) for n in nm])
+    a=1-win(t,.30,.53,.02); l['踏み出す足']=(a*relu(h[:,sd('L')].min(1).values-.002)**2).mean()*3e3+((1-a)[:,None]*fn[:,sd('L')]).sum(1).mean()*3
+    l['後ろ足']=(relu(h[:,sd('R')].min(1).values-.002)**2).mean()*3e3
+    to,an=pw[:,ix['toR']],pw[:,ix['anL']]; l['足の場所']=((to[:,2]-.11)**2+(to[:,0]+.07)**2).mean()*300+(torch.sigmoid((t-.53)*80)*((an[:,2]-.46)**2+(an[:,0]-.075)**2)).mean()*300
+    e1=e2=e3=0
+    k=lambda ts,v:torch.tensor(np.stack([np.interp(t.numpy(),ts,[w[i] for w in v]) for i in range(3)],1),dtype=torch.float32)
+    TS=[0,.3,.7,1.17,1.27,1.345,1.37,1.43,1.55,1.8,2.6]; F_=[(.15,.9,.45),(.15,.9,.45),(.1,.15,1),(.1,.15,1),(.12,.55,.8),(.12,.75,.65),(.1,.5,.85),(-.1,-.1,1),(-.1,-.35,.95),(-.1,-.1,1),(-.1,0,1)]; N_=[(.6,-.1,.8),(.6,-.1,.8),(.85,.1,.45),(.85,.1,.45),(.65,-.1,.75),(.45,-.35,.85),(.2,-.7,.7),(-.5,-.75,.1),(-.8,-.5,-.1),(-.7,-.65,0),(-.55,-.8,0)]
+    for s_,sx in(('R',1.),('L',-1.)):   # 向きは右手で書き、左は左右を返す
+        w=ix['wr'+s_]; m_=torch.tensor([sx,1,1]); fv,nv=un(k(TS,F_))*m_,un(k(TS,N_))*m_; y,z=-Rw[:,w,:,1],Rw[:,w,:,2]; p=pw[:,w]+y*.045+z*.0145; d=p-B; r=d.norm(dim=1)
+        e1=e1+(hold*((r-CP['R'])**2*1500+((-(d/r[:,None])-z)**2).sum(1)*.6)).mean(); e2=e2+(((y-fv)**2).sum(1)*.35+((z-nv)**2).sum(1)*.35).mean()
+        q=pw[:,ix['el'+s_]]-pw[:,ix['sh'+s_]]; e3=e3+(hold*torch.sigmoid((1.2-t)*30)*relu(q[:,0]*-sx-.07)**2).mean()*60
+        l['放した後'+s_]=(torch.sigmoid((t-1.50)*30)*((p-torch.stack([t*0-sx*.10,t*0+1.06,pw[:,ix['sh'+s_],2]+.40],1))**2).sum(1)).mean()*8
+    l['手をボールに']=e1; l['手の向き']=e2; l['ひじは下']=e3
+    if 'front' not in c['task']:   # 胴の前の面（ボールが入りやすい所）を細かく見る
+        b_=c['B']; dn=np.array(b_.names)[b_.dom]; id_=np.nonzero(np.isin(dn,['pelvis','spine','spine2','chest','neck'])&(b_.V[:,2]>.03))[0][::3]; c['task']['front']=b_._bind(id_)
+    w_,j_,l_=c['task']['front']; Y=((torch.einsum('tpkab,pkb->tpka',Rw[:,j_],l_)+pw[:,j_])*w_[None,:,:,None]).sum(2)
+    body=torch.tensor([not(n[:2]=='wr' or(n[0]=='f' and n[:2]!='fr')) for n in nm]); l['ボールに当たらない']=(hold[:,None]*relu(CP['R']+.008-(X[:,body]-B[:,None]).norm(dim=2))**2).sum(1).mean()*2e3+(hold[:,None]*relu(CP['R']+.008-(Y-B[:,None]).norm(dim=2))**2).sum(1).mean()*3e3
+    az=Rw[:,ix['anL'],1,2]; l['かかとからつく']=(win(t,.44,.56,.03)*relu(.06-az)**2).mean()*60+(torch.sigmoid((t-.64)*60)*az**2).mean()*60
+    l['ボールの後ろに体']=(win(t,.6,1.17)*relu(S[:,2]-.215)**2).mean()*900
+    l['沈みすぎない']=(relu(.56-S[:,1])**2).mean()*300
+    l['顔は相手へ']=((S[:,3]+Q[:,[col(v) for v in('spine','spine2','chest','neck','head')]].sum(1)-2*D)**2).mean()*4+((S[:,4]+Q[:,[col(v) for v in('spineY','spine2Y','chestY','neckY')]].sum(1))**2).mean()*4
+    v=(c['c'][2:,1]-c['c'][:-2,1])/c['dt']/2; l['止まる']=(torch.sigmoid((t[1:-1]-1.85)*30)*((c['c'][2:]-c['c'][:-2])/c['dt']/2).norm(dim=1)**2).mean()*3
+    return l
+TASKS['chest']=dict(name='チェストパス',dur=2.6,even=1,fps=75,knot=.04,wf=3.,asm=.015,tq=.03,smooth=.6,smb=.3,goal=cp_goal,ext=cp_ext,ball=cp_data,keep=.02,
+  cols=['spine','spine2','chest','neck','head','spineY','spine2Y','chestY','neckY']+[a+s for s in 'LR' for a in('shF','shA','shR','el','fr','wr','wrZ','hpF','hpA','hpR','kn','an','to')],gw=dict(fr=.3,wr=.3,wrZ=.2,shR=.4,shF=.5,shA=.5,el=.5,to=.4),
+  pose=[(0,dict(LR(hpF=14,kn=22,an=-10,hpR=-4,shF=12,shA=16,shR=20,el=118,fr=120,wr=-35),spine=3,spine2=2)),(.28,dict(LR(hpF=18,kn=30,an=-14))),(.42,dict(hpFL=42,knL=40,anL=0,hpFR=8,knR=34,anR=-16,spine=8,spine2=6,chest=3)),
+    (.55,dict(LR(shF=10,el=95),hpFL=46,knL=24,anL=-2,hpFR=0,knR=36,anR=0,toR=25,spine=12,spine2=10,chest=5)),(.85,dict(hpFL=62,knL=58,anL=-14,hpFR=8,knR=52,anR=8,toR=40,spine=14,spine2=12,chest=6)),(1.15,dict(LR(el=85))),
+    (1.30,dict(LR(shF=50,el=60),hpFL=48,knL=48,anL=-14,hpFR=-6,knR=36,anR=20,spine=8,spine2=7,chest=3)),(1.38,dict(LR(shF=80,el=14,fr=150,wr=-20),hpFL=36,knL=36,anL=-14,hpFR=-14,knR=24,anR=32,spine=3,spine2=2,chest=0)),
+    (1.5,dict(LR(shF=92,el=6,fr=165,wr=30,shR=40),hpFL=28,knL=28,hpFR=-18,knR=18,anR=38,spine=0,spine2=0)),(1.8,dict(LR(wr=15))),(2.6,{})],
+  pos=[(0,[0,.65,0]),(.28,[0,.635,.01]),(.42,[0,.61,.10]),(.55,[0,.60,.16]),(.85,[0,.57,.20]),(1.15,[0,.57,.205]),(1.30,[0,.585,.27]),(1.38,[0,.595,.33]),(1.5,[0,.60,.37]),(1.8,[0,.605,.37]),(2.6,[0,.605,.37])],
+  ori=[(0,[4,0,0]),(.28,[5,0,0]),(.55,[12,0,0]),(.85,[18,0,0]),(1.15,[18,0,0]),(1.30,[12,0,0]),(1.38,[7,0,0]),(1.5,[3,0,0]),(2.6,[2,0,0])],
+  hand=[(0,.10,8,0,0),(.3,.10,8,0,0),(1.28,.12,8,0,0),(1.345,.06,7,0,0),(1.40,.10,5,0,0),(1.6,.20,4,0,0),(2.0,.26,3,0,0),(2.6,.28,3,0,0)])

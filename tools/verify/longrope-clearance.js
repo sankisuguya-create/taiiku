@@ -9,6 +9,7 @@
 // ⑤ 反対の足で着地：踏み切り足のひざも、ワンテンポ（0.15〜0.45秒）遅れて、反対の足と同じ高さ（股関節からひざまでの高さの差 1.5cm 以内）まで上がる。
 //    下ろし始めは着地のほんの少し後（2026-12-13 利用者の指摘「後で上げた方の膝を下ろすタイミングだけをほんの少しだけおくらせて」）。
 //    由来：2026-12-13 利用者の指摘「もう一方の足もワンテンポ遅れて膝を同じ高さまで上げる」
+// 2027-01-02：人形を子どもの人形に替え、足の置き場所と跳ぶ高さを決め直したので、足が床についているかは person の feet.down で見る。体の動きの検査は longrope-body.js
 //    足の加速度の急な振れ（位置の2階差分）が 1000 m/s² 未満（docs/methodology の目安。1000超は引っかかりとして見えた）。由来：2026-12-13 利用者の指摘「踏み切り足と着地足が違うパターンをジャンプ練習の場面でだけ示す」
 const { chromium } = require('playwright'); const path = require('path');
 (async () => {
@@ -43,17 +44,17 @@ const { chromium } = require('playwright'); const path = require('path');
     return out;
   });
   const hop = await p.evaluate(() => {
-    const L = window.__longrope, res = [], ah = 0.056;
+    const L = window.__longrope, res = [];
     for (const alt of [false, true]) {
-      const P = L.plan('hop', 50, false, alt);
-      // 0〜3秒＝右足で踏み切る、3〜6秒＝左足で踏み切る。着地は tb+0.24＝1.89秒
-      for (const [off, H] of [[0, 'R'], [3, 'L']]) {
-        const O = H === 'R' ? 'L' : 'R', want = alt ? O : H, other = want === 'R' ? 'L' : 'R';
-        const q = L.person(P, 0, off + 1.95);
-        const onGround = q.feet[want].y < ah + 0.01, otherUp = q.feet[other].y > ah + 0.03;
-        // 空中（踏み切り0.1秒後）は O が高い。反対の足の時は、着地0.1秒後に H が上がっている
-        const qa = L.person(P, 0, off + 1.40), lead = qa.feet[O].y > qa.feet[H].y + 0.05;
-        const qb = L.person(P, 0, off + 2.00), kneeH = !alt || qb.feet[H].y > ah + 0.08;
+      const P = L.plan('hop', 50, false, alt), X = L.gait(P, 0).cross;
+      // 0〜3秒＝右足で踏み切る、3〜6秒＝左足で踏み切る。踏み切りと着地の時刻はページの予定（cross）から取る
+      for (const [off, H, c] of [[0, 'R', X[0]], [3, 'L', X[1]]]) {
+        const O = H === 'R' ? 'L' : 'R', want = alt ? O : H, other = want === 'R' ? 'L' : 'R', low = L.dims.ankleH;
+        const q = L.person(P, 0, c.tLand + 0.05);
+        const onGround = q.feet[want].down, otherUp = !q.feet[other].down && q.feet[other].y > low + 0.03;
+        // 空中（浮いている時間の2割）は O が高い。反対の足の時は、着地0.08秒後に H が上がっている
+        const qa = L.person(P, 0, c.tTake + c.jTot * 0.2), lead = qa.feet[O].y > qa.feet[H].y + 0.05;
+        const qb = L.person(P, 0, c.tLand + 0.08), kneeH = !alt || qb.feet[H].y > low + 0.08;
         let maxAcc = 0, at = 0; const dt = 1 / 120;
         for (let t = off + 0.3; t < off + 2.6; t += dt) {
           const a = L.person(P, 0, t - dt), b = L.person(P, 0, t), c = L.person(P, 0, t + dt);

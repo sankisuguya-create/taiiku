@@ -31,6 +31,7 @@ docs/mannequin.md           人形の仕様
 docs/child-model.md         子どもの人形の仕様・出典・利用条件・測定
 lib/mannequin.js            人形の組み立て（見た目の切り替え・関節）
 lib/child.js                子どもの人形の組み立て（mannequin.js と同じ使い方）
+lib/childcrew.js            大なわ用。同じ子どもの人形を、形を使い回して大勢出す
 lib/childclip.js            力学から解いた動きを人形に着せる（データは models/child9/clips/。tools/child/clips.py で作る）
 models/child9/              子どもの人形のデータ（tools/child/ で作る生成物）
 prototypes/                 過去の試作（参照用。改修しない）。prototypes/joints/ は関節の確認ページ（src.html から組み立て）

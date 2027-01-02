@@ -67,12 +67,14 @@ class Body:
         v=(r[1:]-r[:-1])/dt; dR=Rs[1:]@Rs[:-1].transpose(-1,-2); w=torch.stack([dR[...,2,1]-dR[...,1,2],dR[...,0,2]-dR[...,2,0],dR[...,1,0]-dR[...,0,1]],-1)/2/dt
         Rm=Rs[:-1]; Iw=Rm@s.I@Rm.transpose(-1,-2); rm=(r[1:]+r[:-1])/2-((c[1:]+c[:-1])/2)[:,None]; vc=((c[1:]-c[:-1])/dt)[:,None]
         Ls=torch.cross(rm,(v-vc)*s.m[None,:,None],dim=-1)+torch.einsum('tsab,tsb->tsa',Iw,w); return c,r,v,w,Iw,Ls
-def analyse(B,Rw,pw,dt,scene=None,gap=.012,smooth=.03,pts=None):
+def analyse(B,Rw,pw,dt,scene=None,gap=.012,smooth=.03,pts=None,ext=None):
     """→ dict(時刻ごと)：c 重心, F 床が出すべき力（体重比）, unsup 床では出せない力（体重比）, cop, pen 最大の沈み(m), slip"""
     from scipy.ndimage import gaussian_filter1d as gf
     with torch.no_grad(): c,r,v,w,Iw,Ls=B.dyn(Rw,pw,dt); X=B.points(Rw,pw).numpy(); c=c.numpy().astype(float); L=Ls.sum(1).numpy().astype(float)
     su=support(torch.tensor(X),scene).numpy(); k=smooth/dt; c_=gf(c,k,axis=0,mode='nearest'); a=np.zeros_like(c); a[1:-1]=(c_[2:]-2*c_[1:-1]+c_[:-2])/dt**2; L_=gf(L,k,axis=0,mode='nearest'); dL=np.zeros_like(c); dL[1:-1]=(L_[1:]-L_[:-1])/dt
-    F=B.M*(a+[0,G,0]); T=len(c); un=np.zeros(T); cop=np.full((T,3),np.nan); fz=np.zeros((T,X.shape[1]))
+    F=B.M*(a+[0,G,0]); T=len(c)
+    if ext is not None: e_f,e_p=ext(np.arange(T)*dt); F=F-e_f; dL=dL-np.cross(e_p-c,e_f)   # 手に持った物から受ける力（N）と、その位置
+    un=np.zeros(T); cop=np.full((T,3),np.nan); fz=np.zeros((T,X.shape[1]))
     for t in range(T):
         on=np.nonzero(X[t,:,1]-su[t]<gap)[0]
         if not len(on): un[t]=np.linalg.norm(F[t])/(B.M*G); continue

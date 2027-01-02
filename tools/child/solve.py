@@ -124,6 +124,7 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
             if c.startswith('wr'): m.lo[i]=task['wrlo']*D
     wg=torch.tensor([task.get('gw',{}).get(c if c in DOF else c[:-1],1.) for c in m.cols]); hp=[i for i,c in enumerate(m.cols) if c.startswith('hpF')]; kn=[i for i,c in enumerate(m.cols) if c.startswith('kn')]
     F0=F
+    if 'ext' in task: EX=[torch.tensor(v/(W if i==0 else 1),dtype=torch.float32) for i,v in enumerate(task['ext'](tt))]
     for it in range(iters):
         F=F0[fi] if cyc else F0
         u=it/iters if init is None else .5+.5*it/iters; ph=min(1,u/.5); sc=.5*(1+math.cos(math.pi*max(0,(u-.35)/.65)))*.95+.05
@@ -132,6 +133,7 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
         fn=F[:,:,1]**2; fr_=F[:,:,[0,2]]; ft=fr_*(MU*fn/(fr_.norm(dim=-1)+1e-6)).clamp(max=1)[:,:,None]; fw=torch.stack([ft[:,:,0],fn,ft[:,:,1]],-1)   # 体重比
         a=torch.zeros_like(c); a=torch.cat([c[1:2]-c[:1],c[2:]-2*c[1:-1]+c[:-2],c[-2:-1]-c[-1:]])/dt**2; L=Ls.sum(1); dL=torch.cat([L[:1],L[1:]-L[:-1],-L[-1:]])/dt
         Xs=B.points2(Rw,pw); rf=a/G+torch.tensor([0,1.,0])-fw.sum(1); rm=dL/W-torch.cross(X-c[:,None],fw,dim=-1).sum(1)
+        if 'ext' in task: rf=rf-EX[0]; rm=rm-torch.cross(EX[1]-c,EX[0],dim=-1)   # 手に持った物から受ける力
         SB=SC; bd=None
         if SC and 'spring' in SC: bd=bend(X,fn*W,SC); SB={**SC,'bend':bd}
         h=X[:,:,1]-support(X,SB); hs=Xs[:,:,1]-support(Xs,SB); vp=torch.cat([X[1:2]-X[:1],(X[2:]-X[:-2])/2,X[-1:]-X[-2:-1]])/dt; l={}
@@ -166,7 +168,7 @@ def torque(B,m,Rw,pw,r,acc,dH,X,f):
     sg=torch.tensor([float(s) for *_,s in m.map]); o=torch.zeros(t.shape[0],len(m.cols)); n=torch.bincount(torch.tensor([i for i,*_ in m.map]),minlength=len(m.cols)).float()
     return o.index_add(1,torch.tensor([i for i,*_ in m.map]),t*sg)/n
 def report(B,Rw,pw,dt,B2=None,task={},bd=None):
-    B2=B2 or Body(600); sl=slice(2,-2) if task.get('cyc') or task.get('free') else slice(None); r=analyse(B2,torch.tensor(Rw),torch.tensor(pw),dt,task.get('scene') if bd is None else {**task['scene'],'bend':bd},smooth=task.get('asm',.03)); u=r['unsup'][sl]; r['pen']=r['pen'][sl]; return r,'床で出せない力 平均%.2f 最大%.2f 0.1超%d%% 沈み%.1fcm'%(u.mean(),u.max(),100*(u>.1).mean(),r['pen'].max()*100)
+    B2=B2 or Body(600); sl=slice(2,-2) if task.get('cyc') or task.get('free') else slice(None); r=analyse(B2,torch.tensor(Rw),torch.tensor(pw),dt,ext=task.get('ext'),scene=task.get('scene') if bd is None else {**task['scene'],'bend':bd},smooth=task.get('asm',.03)); u=r['unsup'][sl]; r['pen']=r['pen'][sl]; return r,'床で出せない力 平均%.2f 最大%.2f 0.1超%d%% 沈み%.1fcm'%(u.mean(),u.max(),100*(u>.1).mean(),r['pen'].max()*100)
 def grip(g,sp,sx,sd):
     """手の形。g 0＝開いて床をおさえる手, 0.35＝力の抜けた手, 1＝軽いこぶし。sp＝指の開き（度）。小指ほど深く曲がり、親指は握ると人さし指の側へ寄る"""
     R={}; z=lambda a:torch.zeros_like(g)+a
@@ -208,12 +210,12 @@ def export(task,path,o,name,fps=60):
     a,z=(6,6) if task.get('cyc') else (round(.05*fps),0) if task.get('free') else (0,0)     # 動いている端は、速さの計算が乱れるので余分に作って切り落とす
     if task.get('cyc'): T+=a+z
     bas=curve(task,T,K,(np.arange(T)-(a if task.get('cyc') else 0))/fps); Q,S=bas@torch.tensor(o['q']),bas@torch.tensor(o['b']); R=m.R(Q); bR=rot('y',S[:,4])@rot('x',S[:,3])@rot('z',S[:,5]); bp=S[:,:3]-bR@B.off[0]; Rw,pw=B.fk(R,bp,bR)
-    R=hands(task,B,m,Q,R,bp,bR,fps,dur); Rw,pw=B.fk(R,bp,bR); r=analyse(B,Rw,pw,1/fps,task.get('scene'),smooth=task.get('asm',.03))
+    R=hands(task,B,m,Q,R,bp,bR,fps,dur); Rw,pw=B.fk(R,bp,bR); r=analyse(B,Rw,pw,1/fps,task.get('scene'),ext=task.get('ext'),smooth=task.get('asm',.03))
     quat=lambda M:Ro.from_matrix(M.numpy()).as_quat(); qs={n:quat(M) for n,M in R.items()}; names=list(qs); q=np.stack([qs[n] for n in names]+[quat(bR)],1)
     for t in range(1,T): f=(q[t]*q[t-1]).sum(-1)<0; q[t][f]*=-1
     lk=None
     if 'look' in task: ey,tg,_=gaze(task,pw,Rw,B.ix,np.arange(T)/fps-task.get('t0',0.)); lk=np.round(np.c_[ey.numpy(),tg.numpy()][a:T-z]*B.k,3)
     e=T-z; T=e-a; q,bp=q[a:e],bp[a:e]; r={k:r[k][a:e] for k in('c','cop','F','unsup')}; dur=(T-1)/fps if a else dur
-    json.dump(dict(name=name,n=T,dur=dur,fps=fps,names=names,q=np.round(q,4).reshape(-1).tolist(),p=np.round(bp.numpy()*B.k,4).reshape(-1).tolist(),com=np.round(r['c']*B.k,3).tolist(),cop=[None if np.isnan(c[0]) else np.round(c*B.k,3).tolist() for c in r['cop']],F=np.round(r['F'],2).tolist(),unsup=np.round(r['unsup'],2).tolist(),**({'scene':{k:(ring(v[a:e],fps) if k=='bend' else v) for k,v in task['scene'].items()}} if task.get('scene') else {}),**({'rope':task['rope']} if task.get('rope') else {}),**({'eye':lk.reshape(-1).tolist()} if lk is not None else {})),open(path,'w'),ensure_ascii=False,separators=(',',':'))
+    json.dump(dict(name=name,n=T,dur=dur,fps=fps,names=names,q=np.round(q,4).reshape(-1).tolist(),p=np.round(bp.numpy()*B.k,4).reshape(-1).tolist(),com=np.round(r['c']*B.k,3).tolist(),cop=[None if np.isnan(c[0]) else np.round(c*B.k,3).tolist() for c in r['cop']],F=np.round(r['F'],2).tolist(),unsup=np.round(r['unsup'],2).tolist(),**({'scene':{k:(ring(v[a:e],fps) if k=='bend' else v) for k,v in task['scene'].items()}} if task.get('scene') else {}),**({'rope':task['rope']} if task.get('rope') else {}),**({'ball':task['ball'](B.k)} if task.get('ball') else {}),**({'eye':lk.reshape(-1).tolist()} if lk is not None else {})),open(path,'w'),ensure_ascii=False,separators=(',',':'))
 if __name__=='__main__':
     import tasks; B,m,o,dt=solve(tasks.TASKS[sys.argv[1]],int(sys.argv[3]) if len(sys.argv)>3 else 3000,init=dict(np.load(os.environ['INIT'])) if os.environ.get('INIT') else None); T_=tasks.TASKS[sys.argv[1]]; r,msg=report(B,o['Rw'],o['pw'],dt,task=tasks.TASKS[sys.argv[1]],bd=o.get('bend')); print(msg); np.savez(sys.argv[2],dt=dt,cols=m.cols,**o); export(T_,sys.argv[2].replace('.npz','.json'),o,T_.get('name',sys.argv[1]))
