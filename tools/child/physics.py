@@ -85,7 +85,7 @@ def analyse(B,Rw,pw,dt,scene=None,gap=.012,smooth=.03,pts=None):
     return dict(c=c,F=F/(B.M*G),unsup=un,cop=cop,pen=np.maximum(0,(su-X[:,:,1]).max(1)),side=inbox(torch.tensor(X),scene).numpy().max(1),X=X,fn=fz,L=L)
 def quatR(q): x,y,z,w=q.unbind(-1); return torch.stack([1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)],-1).reshape(*q.shape[:-1],3,3)
 def clip(B,c,fps):
-    dec=lambda t,k:np.frombuffer(base64.b64decode(t),np.int16)/k; n=c['n']; q=torch.tensor(dec(c['q'],32767).reshape(n,-1,4),dtype=torch.float32); q=q/q.norm(dim=-1,keepdim=True); p=torch.tensor(dec(c['p'],8192).reshape(n,3),dtype=torch.float32)/B.k
+    dec=lambda t,k:np.frombuffer(base64.b64decode(t),np.int16)/k; n=c['n']; q=torch.tensor(dec(c['q'],32767).reshape(n,-1,4),dtype=torch.float32); q=q/q.norm(dim=-1,keepdim=True); p=torch.tensor(dec(c['p'],c.get('ps',8192)).reshape(n,3),dtype=torch.float32)/B.k
     R=quatR(q); return B.fk({m:R[:,i] for i,m in enumerate(c['names'])},p,R[:,-1])
 if __name__=='__main__':
     import tasks; B=Body(600); M=load('motions.js','window.CHILD9_MOTION')

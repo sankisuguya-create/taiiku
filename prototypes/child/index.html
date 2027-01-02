@@ -542,7 +542,7 @@ const rest=joints.map((J,i)=>({q:Object.keys(J).map(n=>[J[n],J[n].quaternion.clo
 // 道具（なわ・跳び箱）。今の人形には付けない
 const props=figs.map((f,i)=>{ if(!i) return null; const p=childProps(THREE,f,joints[i]); scenes[i].add(p.group); return p; });
 const dec=(s,k)=>{ const b=atob(s), u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return Float32Array.from(new Int16Array(u.buffer),x=>x/k); };
-const clips={}; Object.entries(window.CHILD9_MOTION.clips).forEach(([id,c])=>{ clips[id]={name:c.name}; ['now','child'].forEach(k=>clips[id][k]=c[k]&&Object.assign({},c[k],{q:dec(c[k].q,32767),p:dec(c[k].p,8192)})); });
+const clips={}; Object.entries(window.CHILD9_MOTION.clips).forEach(([id,c])=>{ clips[id]={name:c.name}; ['now','child'].forEach(k=>clips[id][k]=c[k]&&Object.assign({},c[k],{q:dec(c[k].q,32767),p:dec(c[k].p,c[k].ps||8192)})); });
 const A=new THREE.Quaternion(), B=new THREE.Quaternion();
 // 1コマで90°を超えて回る関節がある所は、間を補わず近い方のコマを出す（補うと、実際には無い途中の向きが見える）
 function jumps(c,a,b,m){ c.jump=c.jump||{}; if(c.jump[a]==null){ let r=false; for(let j=0;j<m-1&&!r;j++){ if(c.names[j][0]==='f'&&c.names[j][1]!=='r') continue; A.fromArray(c.q,(a*m+j)*4).normalize(); B.fromArray(c.q,(b*m+j)*4).normalize(); r=A.angleTo(B)>Math.PI/2; } c.jump[a]=r; } return c.jump[a]; }

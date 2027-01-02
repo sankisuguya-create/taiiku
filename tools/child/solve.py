@@ -98,7 +98,7 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
     if cyc: N_=int(round(dur*task['fps'])); dt=dur/N_; K=int(round(dur/task['knot'])); tt=(np.arange(N_+4)-2)*dt; T=len(tt); tk=np.arange(K)/K*dur; fi=torch.tensor((np.arange(T)-2)%N_)
     E_=even_cyc(K,task.get('even',0)) if cyc else even_free(K,task.get('even',0)) if task.get('free') else even(K,task.get('even',1)); bas=curve(task,T,K,tt)@E_; mk=torch.ones(T)
     if cyc or task.get('free'): mk[:2]=0; mk[-2:]=0     # 両端は速さが分からないので、力の式を問わない
-    tq_=tt%dur if cyc else tt; tm=torch.tensor(tt,dtype=torch.float32)
+    T0=task.get('t0',0.); tq_=tt%dur if cyc else tt-T0; tm=torch.tensor(tt-T0,dtype=torch.float32)   # t0＝助走の分だけ先に始まる時間。技の条件の時刻は、助走を足しても変わらない
     # 手がかりの姿勢（時刻→角度）を滑らかにつないだもの
     def track(keys,t,n):
         o=np.zeros((len(t),n)); ks=np.array([k[0] for k in keys]); V=np.array([k[1] for k in keys],float)
@@ -110,14 +110,14 @@ def solve(task,iters=3000,log=True,init=None,seed=0):
         return v
     g=full(task['pose']); nz=float(os.environ.get('JIT',0))
     if nz: rg=np.random.default_rng(seed+7); g=[(t,v if i in(0,1,len(g)-1,len(g)-2) else list(np.array(v)+rg.normal(0,nz,nd))) for i,(t,v) in enumerate(g)]   # 出発点の姿勢をずらす試験（度）
-    q0=track(g,tk,nd)*D; b0=np.c_[track(task['pos'],tk,3),track(task['ori'],tk,3)*D]
+    q0=track(g,tk-T0,nd)*D; b0=np.c_[track(task['pos'],tk-T0,3),track(task['ori'],tk-T0,3)*D]
     q=torch.tensor(q0,dtype=torch.float32); b=torch.tensor(b0,dtype=torch.float32); P=len(B.pt); F=torch.zeros(T,P,3)
     if init is not None: q,b,F=[torch.tensor(init[k]) for k in('q','b','F')]
     guess=torch.tensor(track(g,tq_,nd)*D,dtype=torch.float32); gb=torch.tensor(np.c_[track(task['pos'],tq_,3),track(task['ori'],tq_,3)*D],dtype=torch.float32)
     if init is None:   # 床の力の出発点：床に近い点ほど強く
         with torch.no_grad(): Q,S=bas@q,bas@b; Rw,pw=m.fk(Q,S[:,:3],S[:,3:]); h=B.points(Rw,pw); h=h[:,:,1]-support(h,SC); e=torch.exp(-h.clamp(0)/.02)+.01; F[:,:,1]=(e/e.sum(1,keepdim=True)).sqrt(); F=F[2:-2].clone() if cyc else F
     q.requires_grad_(); b.requires_grad_(); F.requires_grad_(); W=B.M*G
-    opt=torch.optim.Adam([dict(params=[q],lr=.012),dict(params=[b],lr=.006),dict(params=[F],lr=.02)]); lr0=[g_['lr']*(1 if init is None else .3) for g_ in opt.param_groups]   # 続きから解く時は歩幅を小さく
+    opt=torch.optim.Adam([dict(params=[q],lr=.012),dict(params=[b],lr=.006),dict(params=[F],lr=.02)]); lr0=[g_['lr']*(1 if init is None else float(os.environ.get('LR','.3'))) for g_ in opt.param_groups]   # 続きから解く時は歩幅を小さく
     ptn=np.array([n.rstrip('RL') if n not in('spine',) else n for n in B.ptn]); hand=torch.tensor([n=='wr' or (n[0]=='f' and n!='fr') for n in ptn]); foot=torch.tensor([n in('an','to') for n in ptn]); headp=torch.tensor([n=='head' for n in ptn]); bh=torch.tensor([n=='head' and B.V[i,2]<B.restp[B.ix['head'],2]-.02 for n,i in zip(ptn,B.pt)]); ctx=dict(task=task,tq=torch.tensor(tq_,dtype=torch.float32),bh=bh,B=B,tm=tm,dt=dt,hand=hand,foot=foot,head=headp,names=B.ptn,D=D,W=W,m=m,cols=m.cols)
     if 'wrlo' in task:   # 体重をかけた手首は、自分で反らす時より深く反る（仮定）
         for i,c in enumerate(m.cols):
@@ -177,7 +177,7 @@ def hands(task,B,m,Q,R,bp,bR,fps,dur):
     """手の演技：手の形・手のひらの向き・手首。task['hand']＝[(時刻, 握り, 指の開き, 前腕のひねりの足し分, 手首の曲げの足し分)]。
     手は体重の約1%なので力学の解には含めず、解いた後に重ねる（重ねた後に床の力を検査し直す）。床をおさえている間は、解いた向きのまま手を開く"""
     from scipy.ndimage import gaussian_filter1d as gf; from scipy.interpolate import PchipInterpolator as P
-    T=len(Q); t=np.arange(T)/fps; Rw,pw=B.fk(R,bp,bR); hh=B.points(Rw,pw); hh=(hh[:,:,1]-support(hh,task.get('scene'))).numpy(); R=dict(R); ten=lambda a:torch.tensor(np.asarray(a),dtype=torch.float32)
+    T0=task.get('t0',0.); T=len(Q); t=np.arange(T)/fps-T0; Rw,pw=B.fk(R,bp,bR); hh=B.points(Rw,pw); hh=(hh[:,:,1]-support(hh,task.get('scene'))).numpy(); R=dict(R); ten=lambda a:torch.tensor(np.asarray(a),dtype=torch.float32)
     for sd,sx,lag,amp in(('L',1,0,1),('R',-1,.03,.9)):     # 右手はわずかに遅れ、握りも少し浅い（左右がそろいすぎると作り物に見える）
         K=task.get('hand'+sd) or task['hand']; f=P([k[0] for k in K],np.array([k[1:] for k in K],float)); v=f(np.clip(t-lag,0,dur))
         on=[i for i,n in enumerate(B.ptn) if n[-1]==sd and(n[:-1]=='wr' or(n[0]=='f' and n[:2]!='fr'))]; w=gf(np.clip((hh[:,on].min(1)-.012)/.10,0,1),.06*fps)
@@ -189,6 +189,12 @@ def hands(task,B,m,Q,R,bp,bR,fps,dur):
                 if z_ is not None: M_=M_@rot('z',DOF['wrZ'][2 if sd=='L' else 3]*Q[:,z_])
             R[b+sd]=M_
     return R
+EYE=(0.,.075,.085)   # 頭の関節から見た、両目の間の点（実物 m）
+def gaze(task,pw,Rw,ix,t):
+    """(目の点, 見る点, 顔の向き)。task['look']＝[(時刻, 高さ, 前後, 自分のへそを見る割合)]"""
+    from scipy.interpolate import PchipInterpolator as P
+    L=task['look']; v=torch.tensor(P([k[0] for k in L],np.array([k[1:] for k in L],float))(np.clip(np.asarray(t),L[0][0],L[-1][0])),dtype=torch.float32)
+    h=ix['head']; e=pw[:,h]+Rw[:,h]@torch.tensor(EYE); nv=pw[:,ix['spine']]+Rw[:,ix['spine']]@torch.tensor([0.,0.,.09]); a=torch.stack([v[:,0]*0,v[:,0],v[:,1]],1); w=v[:,2:3]; return e,a*(1-w)+nv*w,Rw[:,h,:,2]
 def ring(b,fps):
     """足が離れた後の板の揺れ（絵のため）。17Hz・減衰比0.11（踏切板の打撃試験 doi:10.3390/pr13082573 の周期0.058秒・ζ=0.114）"""
     b=np.array(b,float); on=np.nonzero(b>.002)[0]
@@ -205,7 +211,9 @@ def export(task,path,o,name,fps=60):
     R=hands(task,B,m,Q,R,bp,bR,fps,dur); Rw,pw=B.fk(R,bp,bR); r=analyse(B,Rw,pw,1/fps,task.get('scene'),smooth=task.get('asm',.03))
     quat=lambda M:Ro.from_matrix(M.numpy()).as_quat(); qs={n:quat(M) for n,M in R.items()}; names=list(qs); q=np.stack([qs[n] for n in names]+[quat(bR)],1)
     for t in range(1,T): f=(q[t]*q[t-1]).sum(-1)<0; q[t][f]*=-1
+    lk=None
+    if 'look' in task: ey,tg,_=gaze(task,pw,Rw,B.ix,np.arange(T)/fps-task.get('t0',0.)); lk=np.round(np.c_[ey.numpy(),tg.numpy()][a:T-z]*B.k,3)
     e=T-z; T=e-a; q,bp=q[a:e],bp[a:e]; r={k:r[k][a:e] for k in('c','cop','F','unsup')}; dur=(T-1)/fps if a else dur
-    json.dump(dict(name=name,n=T,dur=dur,fps=fps,names=names,q=np.round(q,4).reshape(-1).tolist(),p=np.round(bp.numpy()*B.k,4).reshape(-1).tolist(),com=np.round(r['c']*B.k,3).tolist(),cop=[None if np.isnan(c[0]) else np.round(c*B.k,3).tolist() for c in r['cop']],F=np.round(r['F'],2).tolist(),unsup=np.round(r['unsup'],2).tolist(),**({'scene':{k:(ring(v[a:e],fps) if k=='bend' else v) for k,v in task['scene'].items()}} if task.get('scene') else {}),**({'rope':task['rope']} if task.get('rope') else {})),open(path,'w'),ensure_ascii=False,separators=(',',':'))
+    json.dump(dict(name=name,n=T,dur=dur,fps=fps,names=names,q=np.round(q,4).reshape(-1).tolist(),p=np.round(bp.numpy()*B.k,4).reshape(-1).tolist(),com=np.round(r['c']*B.k,3).tolist(),cop=[None if np.isnan(c[0]) else np.round(c*B.k,3).tolist() for c in r['cop']],F=np.round(r['F'],2).tolist(),unsup=np.round(r['unsup'],2).tolist(),**({'scene':{k:(ring(v[a:e],fps) if k=='bend' else v) for k,v in task['scene'].items()}} if task.get('scene') else {}),**({'rope':task['rope']} if task.get('rope') else {}),**({'eye':lk.reshape(-1).tolist()} if lk is not None else {})),open(path,'w'),ensure_ascii=False,separators=(',',':'))
 if __name__=='__main__':
     import tasks; B,m,o,dt=solve(tasks.TASKS[sys.argv[1]],int(sys.argv[3]) if len(sys.argv)>3 else 3000,init=dict(np.load(os.environ['INIT'])) if os.environ.get('INIT') else None); T_=tasks.TASKS[sys.argv[1]]; r,msg=report(B,o['Rw'],o['pw'],dt,task=tasks.TASKS[sys.argv[1]],bd=o.get('bend')); print(msg); np.savez(sys.argv[2],dt=dt,cols=m.cols,**o); export(T_,sys.argv[2].replace('.npz','.json'),o,T_.get('name',sys.argv[1]))

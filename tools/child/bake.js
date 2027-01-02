@@ -7,7 +7,7 @@ const CLIPS=[{id:'zenten',page:'roll',tech:'zenten',name:'前転',floor:.04},{id
 const rd=f=>fs.readFileSync(path.join(R,f),'utf8');
 const pageOf=name=>rd(`app/src/${name}.html`).replace(/^\s*\/\/@include\s+(\S+)/gm,(m,f)=>rd(f)).replace(/=\s*buildMannequin\(THREE,\s*css\)/,()=>'=window.__fig=buildMannequin(THREE,css)');
 const enc=(a,k)=>Buffer.from(new Int16Array(a.map(x=>Math.round(x*k))).buffer).toString('base64');
-function solved(id){ const c=JSON.parse(rd(`models/child9/solved/${id}.json`)); return {n:c.n,dur:c.dur,fps:c.fps,floor:0,names:c.names,q:enc(c.q,32767),p:enc(c.p,8192),cop:c.cop,F:c.F,scene:c.scene,rope:c.rope}; }
+function solved(id){ const c=JSON.parse(rd(`models/child9/solved/${id}.json`)), ps=c.p.every(v=>Math.abs(v)<3.99)?8192:4096; /* 位置の刻み：±4m に収まらない技（助走つき）は粗くして±8m まで */ if(!c.p.every(v=>Math.abs(v)*ps<32767)) throw Error(id+'：位置が表せる範囲を超えた'); return {n:c.n,dur:c.dur,fps:c.fps,floor:0,names:c.names,q:enc(c.q,32767),p:enc(c.p,ps),ps,cop:c.cop,F:c.F,scene:c.scene,rope:c.rope}; }
 (async()=>{ const opt={args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']}; if(process.env.CHROME) opt.executablePath=process.env.CHROME;
   const b=await chromium.launch(opt), out={fps:30,clips:{}};
   const waitIdle=p=>p.waitForFunction(()=>{ const e=document.getElementById('busy'); return !e||e.style.display==='none'||e.style.display===''; },null,{timeout:30000});
