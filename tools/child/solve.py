@@ -11,7 +11,7 @@ D=math.pi/180; warnings.filterwarnings('ignore')
 # 自由度：名前 → (関節, 軸, 左の向き, 右の向き, 下限, 上限, 力の上限 Nm)。角度は度で、曲げを正とする。力の上限は8歳の脚・腕のおよその値（仮定）
 DOF={'spine':('spine','x',1,1,-12,33,70),'spine2':('spine2','x',1,1,-16,25,60),'chest':('chest','x',1,1,-13,12,50),'neck':('neck','x',1,1,-51,48,12),'head':('head','x',1,1,-30,22,8),
  'spineY':('spine','y',1,1,-8,8,50),'spine2Y':('spine2','y',1,1,-12,12,50),'chestY':('chest','y',1,1,-15,15,45),'spineZ':('spine','z',1,1,-10,10,60),'spine2Z':('spine2','z',1,1,-10,10,55),'chestZ':('chest','z',1,1,-10,10,50),'neckY':('neck','y',1,1,-37,37,8),'headY':('head','y',1,1,-44,44,6),'neckZ':('neck','z',1,1,-40,40,10),'headZ':('head','z',1,1,-12,12,8),
- 'shF':('sh','x',-1,-1,-60,175,26),'shA':('sh','z',1,-1,-20,175,24),'shR':('sh','y',-1,1,-100,70,12),'el':('el','x',-1,-1,0,151,18),'fr':('fr','y',-1,1,-5,171,4),'wr':('wr','x',-1,-1,-76,78,7),
+ 'shF':('sh','x',-1,-1,-60,175,26),'shA':('sh','z',1,-1,-20,175,24),'shR':('sh','y',-1,1,-100,70,12),'el':('el','x',-1,-1,0,151,18),'fr':('fr','y',-1,1,-5,171,4),'wr':('wr','x',-1,-1,-76,78,7),'wrZ':('wr','z',-1,1,-22,37,5),
  'hpF':('hp','x',-1,-1,-23,136,55),'hpA':('hp','z',1,-1,-24,46,40),'hpR':('hp','y',-1,1,-45,45,20),'kn':('kn','x',1,1,0,146,50),'an':('an','x',1,1,-50,58,35),'to':('to','x',-1,-1,-10,70,10)}
 SYM=['spine','spine2','chest','neck','head','spineY','spine2Y','chestY','spineZ','spine2Z','chestZ','neckY','headY','neckZ','headZ']
 def rot(ax,a):
@@ -29,6 +29,17 @@ def even(K,n=1):
     M=np.zeros((K,K))
     for i in range(K):
         for d,w in((-1,.25),(0,.5),(1,.25)): j=i+d; M[i,-j if j<0 else 2*(K-1)-j if j>K-1 else j]+=w
+    return torch.tensor(np.linalg.matrix_power(M,n),dtype=torch.float32)
+def even_cyc(K,n=1):
+    """周期運動用：両端をつなげて節を1:2:1でならす行列"""
+    M=np.zeros((K,K))
+    for i in range(K):
+        for d,w in((-1,.25),(0,.5),(1,.25)): M[i,(i+d)%K]+=w
+    return torch.tensor(np.linalg.matrix_power(M,n),dtype=torch.float32)
+def even_free(K,n=1):
+    """助走など両端が動く技用：両端2節は残して、内側の節だけを1:2:1でならす行列"""
+    M=np.eye(K)
+    for i in range(2,K-2): M[i]=0; M[i,i-1]=.25; M[i,i]=.5; M[i,i+1]=.25
     return torch.tensor(np.linalg.matrix_power(M,n),dtype=torch.float32)
 def curve(task,T,K,t=None):
     """時刻×節 の行列。普通の技は両端で止まる。free＝両端が動いている技（跳び箱の助走）、cyc＝くり返す技（縄跳び。dur が1回分）"""
@@ -85,7 +96,7 @@ def selfhit(B,Rw,pw):
 def solve(task,iters=3000,log=True,init=None,seed=0):
     torch.manual_seed(seed); torch.set_num_threads(2); B=Body(task.get('pts',150)); m=Model(B,task['cols']); nd=len(m.cols); dur=task['dur']; T=int(round(dur*task.get('fps',40)))+1; dt=dur/(T-1); K=int(round(dur/task.get('knot',.085)))+1; cyc=task.get('cyc'); SC=task.get('scene'); tt=np.linspace(0,dur,T); tk=np.linspace(0,dur,K)
     if cyc: N_=int(round(dur*task['fps'])); dt=dur/N_; K=int(round(dur/task['knot'])); tt=(np.arange(N_+4)-2)*dt; T=len(tt); tk=np.arange(K)/K*dur; fi=torch.tensor((np.arange(T)-2)%N_)
-    E_=even(K,0 if cyc or task.get('free') else task.get('even',1)); bas=curve(task,T,K,tt)@E_; mk=torch.ones(T)
+    E_=even_cyc(K,task.get('even',0)) if cyc else even_free(K,task.get('even',0)) if task.get('free') else even(K,task.get('even',1)); bas=curve(task,T,K,tt)@E_; mk=torch.ones(T)
     if cyc or task.get('free'): mk[:2]=0; mk[-2:]=0     # 両端は速さが分からないので、力の式を問わない
     tq_=tt%dur if cyc else tt; tm=torch.tensor(tt,dtype=torch.float32)
     # 手がかりの姿勢（時刻→角度）を滑らかにつないだもの
@@ -170,7 +181,11 @@ def hands(task,B,m,Q,R,bp,bR,fps,dur):
         on=[i for i,n in enumerate(B.ptn) if n[-1]==sd and(n[:-1]=='wr' or(n[0]=='f' and n[:2]!='fr'))]; w=gf(np.clip((hh[:,on].min(1)-.012)/.10,0,1),.06*fps)
         R.update(grip(ten(v[:,0]*amp*w),ten(v[:,1]*w+9*(1-w)),sx,sd))
         for b,c in(('fr',2),('wr',3)):
-            q_=next(i for i,j,a,_ in m.map if j==b+sd and a==DOF[b][1]); lo,hi=DOF[b][4],DOF[b][5]; q=Q[:,q_]/D; R[b+sd]=rot(DOF[b][1],DOF[b][2 if sd=='L' else 3]*(torch.where(ten(w)>.02,(q+ten(v[:,c]*w)).clamp(lo,hi),q))*D)
+            q_=next(i for i,j,a,_ in m.map if j==b+sd and a==DOF[b][1]); lo,hi=DOF[b][4],DOF[b][5]; q=Q[:,q_]/D; M_=rot(DOF[b][1],DOF[b][2 if sd=='L' else 3]*(torch.where(ten(w)>.02,(q+ten(v[:,c]*w)).clamp(lo,hi),q))*D)
+            if b=='wr':
+                z_=next((i for i,j,a,_ in m.map if j==b+sd and a=='z'),None)
+                if z_ is not None: M_=M_@rot('z',DOF['wrZ'][2 if sd=='L' else 3]*Q[:,z_])
+            R[b+sd]=M_
     return R
 def export(task,path,o,name,fps=60):
     """人形の座標（実物の scale 倍）で、全関節の向きと体の原点を JSON に書く。重心・床の力も添える（比較ページで表示する）"""

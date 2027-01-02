@@ -114,13 +114,13 @@ const RANGE=[
  ['背中を丸める',0,L.trunkFlex,(J,a)=>{J.spine.rotation.x=a*33/70*D;J.spine2.rotation.x=a*25/70*D;J.chest.rotation.x=a*12/70*D;}],
  ['背中を反らす',0,L.trunkExt,(J,a)=>{J.spine.rotation.x=-a*12/41*D;J.spine2.rotation.x=-a*16/41*D;J.chest.rotation.x=-a*13/41*D;}]];
 RANGE.forEach((r,i)=>$('joint').add(new Option(r[0],i)));
-const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,koten:0,sokuten:0,jump:0,nawa:0,kaikyaku:0,range:0},force:true,play:false};
+const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,koten:0,sokuten:0,jump:0,nawa:0,kaikyaku:90,range:0},force:true,play:false};
 const dur=()=>S.clip==='range'?2.5:clips[S.clip].child.dur;
 const C=new THREE.Vector3();
 function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x,f); grounds[i].position.y=/足首/.test(R[0])?-.4:0; }
     else { const c=clips[S.clip][i?'child':'now']; f.root.visible=!!c; if(c) clipPose(i,c,S.x*c.dur); } if(S.clip==='range') f.root.visible=true; f.root.updateMatrixWorld(true); if(props[i]){ props[i].show(S.clip==='range'?null:clips[S.clip].child); props[i].update(S.x*dur()); } force(i,S.clip==='range'?null:clips[S.clip].child,S.x*dur()); }); }
 function draw(only){ const w=stage.clientWidth, h=stage.clientHeight, cw=w/3, hg=2.45, d=hg/2/Math.tan(10*D); cam.aspect=cw/h; cam.updateProjectionMatrix();
-  figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C); const a=((i?0:S.base[S.clip])-S.az)*D;   // 今の人形の前転だけは、進む向きが X
+  figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C); const a=((i?0:S.base[S.clip])-S.az)*D;   // 今の人形の前転・開脚跳びは、進む向きが X
     cam.position.set(C.x+Math.sin(a)*d,1+.1*d,C.z+Math.cos(a)*d); cam.lookAt(C.x,1,C.z); const x0=Math.floor(i*cw), x1=Math.ceil((i+1)*cw); renderer.setViewport(x0,0,x1-x0,h); renderer.setScissor(x0,0,x1-x0+1,h); renderer.render(scenes[i],cam); }); }
 function label(){ $('now').textContent=S.clip==='range'?(r=>`${r[0]}　${Math.round(r[1]+(r[2]-r[1])*S.x)}°（範囲 ${r[1]}〜${r[2]}°）`)(RANGE[+$('joint').value]):`${clips[S.clip].name}　${(S.x*dur()).toFixed(1)}秒／${dur().toFixed(1)}秒`; }
 function show(){ pose(); draw(); label(); $('t').value=Math.round(S.x*1000); }

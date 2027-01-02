@@ -504,8 +504,10 @@ function childProps(THREE, fig, J){
   function place(s){ const h=hold(s), g=grips[s]; h.w.getWorldQuaternion(q); const d=h.d.clone().applyQuaternion(q); g.position.copy(h.w.localToWorld(h.c.clone().addScaledVector(h.d,.015*k))); g.quaternion.setFromUnitVectors(up,d); }
   const t1=V(0,0,0),t2=V(0,0,0),t3=V(0,0,0);
   function ropeAt(t){ ['R','L'].forEach(s=>{ place(s); grip(s,tip[s]); }); const th=2*Math.PI*(t-rp.tb)/rp.P;
+    const h0=.015*k;
     for(let i=0;i<=N;i++){ const u=-1+2*i/N, a=Math.abs(u), e=Math.sign(u)*(1-Math.pow(1-a,1.7)), r=Math.pow(Math.max(0,1-Math.pow(Math.abs(e),3.2)),1/2.2), f=th+.45*(1-r), R=rp.R*k*r, p=pts[i];
-      p.copy(tip.R).lerp(tip.L,(e+1)/2); p.x+=Math.sign(u)*rp.out*k*Math.sin(Math.PI*Math.min(1,r))*Math.min(1,a*1.5); p.y-=R*Math.cos(f); p.z-=R*Math.sin(f); p.y=Math.max(p.y,rad); }
+      p.copy(tip.R).lerp(tip.L,(e+1)/2); p.x+=Math.sign(u)*rp.out*k*Math.sin(Math.PI*Math.min(1,r))*Math.min(1,a*1.5); p.y-=R*Math.cos(f); p.z-=R*Math.sin(f);
+      const yr=p.y, d=yr-rad; if(d<h0){ if(d<=-h0) p.y=rad; else { const s=(d+h0)/(2*h0); p.y=rad+h0*s*s; } const ov=Math.max(0,rad+.004*k-yr); p.z-=.45*ov; } }
     return pts; }
   function tube(){ for(let i=0;i<=N;i++){ t1.copy(pts[Math.min(N,i+1)]).sub(pts[Math.max(0,i-1)]).normalize(); t2.set(0,0,1); if(Math.abs(t1.z)>.9) t2.set(0,1,0); t2.cross(t1).normalize(); t3.crossVectors(t1,t2);
       for(let j=0;j<M;j++){ const a=j/M*2*Math.PI, o=(i*M+j)*3, c=Math.cos(a)*rad, s=Math.sin(a)*rad; pos[o]=pts[i].x+t2.x*c+t3.x*s; pos[o+1]=pts[i].y+t2.y*c+t3.y*s; pos[o+2]=pts[i].z+t2.z*c+t3.z*s; } }
@@ -560,13 +562,13 @@ const RANGE=[
  ['背中を丸める',0,L.trunkFlex,(J,a)=>{J.spine.rotation.x=a*33/70*D;J.spine2.rotation.x=a*25/70*D;J.chest.rotation.x=a*12/70*D;}],
  ['背中を反らす',0,L.trunkExt,(J,a)=>{J.spine.rotation.x=-a*12/41*D;J.spine2.rotation.x=-a*16/41*D;J.chest.rotation.x=-a*13/41*D;}]];
 RANGE.forEach((r,i)=>$('joint').add(new Option(r[0],i)));
-const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,koten:0,sokuten:0,jump:0,nawa:0,kaikyaku:0,range:0},force:true,play:false};
+const S={clip:'zenten',look:'ref',az:90,x:0,base:{zenten:90,koten:0,sokuten:0,jump:0,nawa:0,kaikyaku:90,range:0},force:true,play:false};
 const dur=()=>S.clip==='range'?2.5:clips[S.clip].child.dur;
 const C=new THREE.Vector3();
 function pose(only){ figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; if(S.clip==='range'){ const r=rest[i]; r.q.forEach(([o,q])=>o.quaternion.copy(q)); f.body.position.copy(r.p); f.body.quaternion.copy(r.r); ['R','L'].forEach(s=>joints[i]['sh'+s].rotation.z=(s==='R'?-1:1)*12*D); const R=RANGE[+$('joint').value]; R[3](joints[i],R[1]+(R[2]-R[1])*S.x,f); grounds[i].position.y=/足首/.test(R[0])?-.4:0; }
     else { const c=clips[S.clip][i?'child':'now']; f.root.visible=!!c; if(c) clipPose(i,c,S.x*c.dur); } if(S.clip==='range') f.root.visible=true; f.root.updateMatrixWorld(true); if(props[i]){ props[i].show(S.clip==='range'?null:clips[S.clip].child); props[i].update(S.x*dur()); } force(i,S.clip==='range'?null:clips[S.clip].child,S.x*dur()); }); }
 function draw(only){ const w=stage.clientWidth, h=stage.clientHeight, cw=w/3, hg=2.45, d=hg/2/Math.tan(10*D); cam.aspect=cw/h; cam.updateProjectionMatrix();
-  figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C); const a=((i?0:S.base[S.clip])-S.az)*D;   // 今の人形の前転だけは、進む向きが X
+  figs.forEach((f,i)=>{ if(only!=null&&only!==i) return; f.J_.spine.getWorldPosition(C); const a=((i?0:S.base[S.clip])-S.az)*D;   // 今の人形の前転・開脚跳びは、進む向きが X
     cam.position.set(C.x+Math.sin(a)*d,1+.1*d,C.z+Math.cos(a)*d); cam.lookAt(C.x,1,C.z); const x0=Math.floor(i*cw), x1=Math.ceil((i+1)*cw); renderer.setViewport(x0,0,x1-x0,h); renderer.setScissor(x0,0,x1-x0+1,h); renderer.render(scenes[i],cam); }); }
 function label(){ $('now').textContent=S.clip==='range'?(r=>`${r[0]}　${Math.round(r[1]+(r[2]-r[1])*S.x)}°（範囲 ${r[1]}〜${r[2]}°）`)(RANGE[+$('joint').value]):`${clips[S.clip].name}　${(S.x*dur()).toFixed(1)}秒／${dur().toFixed(1)}秒`; }
 function show(){ pose(); draw(); label(); $('t').value=Math.round(S.x*1000); }
