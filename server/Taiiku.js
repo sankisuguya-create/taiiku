@@ -1,5 +1,5 @@
 // 体育のページ（学習BASE の中で動く）。learning-base の tools/bundle.cjs がこのファイルを関数に包み、
-// apps.lock.json の files（taiiku/board・taiiku/vault など）を LB_FILES に入れて渡す。約束は learning-base の docs/add-app.md。
+// apps.lock.json の files（taiiku/board）を LB_FILES に入れて渡す。動きのページは、枠だけを返して中身を jsDelivr から読む（taiikuShell_）。約束は learning-base の docs/add-app.md。
 //   …/exec?app=taiiku                         ラインポートボールの作戦ボード
 //   …/exec?app=taiiku&page=board              同じ
 //   …/exec?app=taiiku&page=vault&tech=daijou  動きの教材（跳び箱の台上前転）。tech は技（省くとページの最初の技）
@@ -21,6 +21,8 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   var key = String(p.page || 'board');
   var pg = TAIIKU_PAGES.hasOwnProperty(key) ? TAIIKU_PAGES[key] : TAIIKU_PAGES.board;
+  if (key !== 'board' && TAIIKU_PAGES.hasOwnProperty(key) && typeof LB_APP_COMMIT !== 'undefined') return taiikuShell_(key, pg, taiikuScene_(pg, p));
+  if (typeof LB_LOADER !== 'undefined' && LB_LOADER && typeof LB_LOADER.files === 'function') LB_LOADER.files('taiiku'); // 作戦ボードだけ、学習BASE の配布物から読む
   var html = (typeof LB_FILES !== 'undefined' && LB_FILES[pg.file]) || '';
   if (!html) return HtmlService.createHtmlOutput('<p>いまは ひらけません。</p>').setTitle(pg.title);
   html = String(html);
@@ -29,6 +31,35 @@ function doGet(e) {
   return HtmlService.createHtmlOutput(html)
     .setTitle(pg.title)
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** 学習BASE に「画面のファイルは先に読まなくてよい」と伝える（apps.lock.json の exports の filesLazy） */
+function taiikuFilesLazy_() { return true; }
+
+// 動きのページ：小さな枠だけを返し、中身（app/pages/<名前>.html。人形のデータを含み1枚24〜38万字）は端末のブラウザが jsDelivr から版（コミット）で固定して読む。
+// 2回目からは端末に保存した分を使う。1つ目の配信網が5秒返らない時は、次の配信網を試す
+function taiikuShell_(key, pg, sc) {
+  var path = '/gh/' + LB_APP_REPO + '@' + LB_APP_COMMIT + '/app/pages/' + key + '.html';
+  var run = function (path, sc) {
+    var hosts = ['cdn', 'fastly', 'gcore'];
+    function get(i) {
+      if (i >= hosts.length) return Promise.reject(new Error('all'));
+      var c = new AbortController(), t = setTimeout(function () { c.abort(); }, 5000);
+      return fetch('https://' + hosts[i] + '.jsdelivr.net' + path, { signal: c.signal }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (h) { clearTimeout(t); return h; }, function () { clearTimeout(t); return get(i + 1); });
+    }
+    var ready = new Promise(function (ok) { if (document.readyState !== 'loading') ok(); else document.addEventListener('DOMContentLoaded', ok); });
+    Promise.all([get(0), ready]).then(function (a) {
+      // 学習BASE が枠に足したプログラム（提出など）は、置き換えた後の文書にも付け直す
+      var tail = [].slice.call(document.querySelectorAll('script[src]')).map(function (s) { return s.outerHTML; }).join('');
+      if (sc) window.__SCENE = sc;
+      document.open(); document.write(a[0] + tail); document.close();
+    }).catch(function () { var d = document.getElementById('tkMsg'); if (d) d.textContent = 'いま ひらけません。すこし まってから、ページを ひらきなおしてね。'; });
+  };
+  var html = '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"></head><body>' +
+    '<div id="tkMsg" style="font-family:\'BIZ UDPGothic\',\'Noto Sans CJK JP\',sans-serif;font-size:20px;padding:24px">よみこみ中…</div>' +
+    '<script>(' + String(run) + ')(' + JSON.stringify(path) + ',' + JSON.stringify(sc).replace(/</g, '\\u003c') + ');<\/script></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle(pg.title).addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 // URL の指定のうち、決まった形のものだけを通す（それ以外は捨てる）
